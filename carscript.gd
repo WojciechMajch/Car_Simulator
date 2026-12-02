@@ -7,7 +7,18 @@ const AIR_DENSITY: float = 1.225
 const GRAVITY: float = 9.8
 
 @export var acceleration: float = 30.0
-@export var steering_force: float = 5.0
+
+@export_group("Steering")
+## Yaw torque per rad/s of yaw-rate error, in N*m per (rad/s).
+@export var steering_force: float = 20000.0
+## Yaw rate the car holds at full lock, in rad/s.
+@export var steering_max_yaw_rate: float = 1.2
+## Speed at which full lock is available. Below it steering fades out, so the
+## car cannot pivot on the spot.
+@export var steering_full_yaw_speed: float = 6.0
+## Lateral velocity damping in 1/s. Stands in for tyre grip until the
+## VehicleBody3D migration supplies real wheels.
+@export var lateral_grip: float = 3.0
 
 @export var drivetrain: Drivetrain
 
@@ -54,11 +65,7 @@ func _physics_process(delta: float) -> void:
 	_apply_drivetrain_force(drivetrain.get_wheel_force())
 
 	# Steering
-	if Input.is_action_pressed("steer_left") and absf(speed) > 0.5:
-		apply_torque(Vector3.UP * steering_force)
-
-	if Input.is_action_pressed("steer_right") and absf(speed) > 0.5:
-		apply_torque(Vector3.UP * -steering_force)
+	_apply_steering(speed)
 
 	# Wheel rotation
 	var rotation_amount := speed * delta / drivetrain.wheel_radius
@@ -69,10 +76,23 @@ func _physics_process(delta: float) -> void:
 	update_dashboard()
 
 
+## Steering as a yaw-rate target rather than a constant torque: a fixed torque
+## keeps accelerating the body's rotation at 1200 kg and the car spins, and it
+## cannot stop the spin once the key is released. With no steering input the
+## target is zero, so the same term damps any rotation the car picked up.
+func _apply_steering(speed: float) -> void:
+	var steer_axis: float = Input.get_axis("steer_left", "steer_right")
+	var speed_factor: float = clampf(absf(speed) / steering_full_yaw_speed, 0.0, 1.0)
+	var target_yaw_rate: float = -steer_axis * steering_max_yaw_rate * speed_factor
+	var yaw_rate: float = angular_velocity.dot(Vector3.UP)
+
+	apply_torque(Vector3.UP * (target_yaw_rate - yaw_rate) * steering_force)
+
+
 ## The only place the drivetrain pushes the car. The drive force arrives already
 ## signed along the forward axis (negative for over-rev braking), and the
-## resistance forces are computed here from the body's mass and speed. Replacing
-## this body is the whole VehicleBody3D migration.
+## resistance and grip forces are computed here from the body's mass and speed.
+## Replacing this body is the whole VehicleBody3D migration.
 func _apply_drivetrain_force(drive_force_n: float) -> void:
 	var forward: Vector3 = -global_transform.basis.z
 	var speed: float = linear_velocity.dot(forward)
@@ -82,11 +102,23 @@ func _apply_drivetrain_force(drive_force_n: float) -> void:
 	if absf(speed) >= drivetrain.max_speed / KMH_PER_MS:
 		drive_force_n = 0.0
 
-	var total_force_n: float = drive_force_n + _calculate_resistance_force(speed)
-	if is_zero_approx(total_force_n):
+	var total_force: Vector3 = forward * (drive_force_n + _calculate_resistance_force(speed))
+	total_force += _calculate_lateral_grip_force(forward, speed)
+
+	if total_force.is_zero_approx():
 		return
 
-	apply_central_force(forward * total_force_n)
+	apply_central_force(total_force)
+
+
+## Tyre grip in place of wheel contact: damps the velocity component across the
+## car's heading, so turning the car actually changes where it goes. It acts
+## only across the heading, so it cannot slow the car down the road.
+func _calculate_lateral_grip_force(forward: Vector3, speed: float) -> Vector3:
+	var lateral_velocity: Vector3 = linear_velocity - forward * speed
+	lateral_velocity.y = 0.0
+
+	return -lateral_velocity * (mass * lateral_grip)
 
 
 ## Rolling resistance and air drag, signed along the forward axis: negative while

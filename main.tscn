@@ -36,11 +36,11 @@ offset = Vector3(0, 4, 5)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Ground" unique_id=1382334993]
-transform = Transform3D(250, 0, 0, 0, 5, 0, 0, 0, 250, 0, 0, 0)
+transform = Transform3D(250, 0, 0, 0, 5, 0, 0, 0, 4000, 0, 0, 0)
 shape = SubResource("BoxShape3D_xbmls")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Ground" unique_id=2067622058]
-transform = Transform3D(250, 0, 0, 0, 5, 0, 0, 0, 250, 0, 0, 0)
+transform = Transform3D(250, 0, 0, 0, 5, 0, 0, 0, 4000, 0, 0, 0)
 material_override = SubResource("StandardMaterial3D_aqior")
 mesh = SubResource("BoxMesh_gfowc")
 
@@ -73,31 +73,41 @@ shape = SubResource("BoxShape3D_gfowc")
 [node name="Wall1" type="StaticBody3D" parent="." unique_id=1054894350]
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Wall1" unique_id=1599510711]
-transform = Transform3D(250, 0, 0, 0, 7, 0, 0, 0, 1, 0, 2.5595357, 124.498024)
+transform = Transform3D(250, 0, 0, 0, 7, 0, 0, 0, 1, 0, 2.5595357, 2000.0)
 shape = SubResource("BoxShape3D_dmk7n")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Wall1" unique_id=1818910307]
-transform = Transform3D(250, 0, 0, 0, 5, 0, 0, 0, 1, 0, 4.508141, 124.498)
+transform = Transform3D(250, 0, 0, 0, 5, 0, 0, 0, 1, 0, 4.508141, 2000.0)
 mesh = SubResource("BoxMesh_xbmls")
 
 [node name="Wall2" type="StaticBody3D" parent="." unique_id=21474344]
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Wall2" unique_id=165880189]
-transform = Transform3D(1, 0, 0, 0, 7, 0, 0, 0, 250, -124.6945, 5.7029, -1.4060516)
+transform = Transform3D(1, 0, 0, 0, 7, 0, 0, 0, 4000, -124.6945, 5.7029, -1.4060516)
 shape = SubResource("BoxShape3D_dmk7n")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Wall2" unique_id=356003732]
-transform = Transform3D(1, 0, 0, 0, 5, 0, 0, 0, 250, -124.695, 4.601899, -1.406)
+transform = Transform3D(1, 0, 0, 0, 5, 0, 0, 0, 4000, -124.695, 4.601899, -1.406)
 mesh = SubResource("BoxMesh_xbmls")
 
 [node name="Wall3" type="StaticBody3D" parent="." unique_id=673932607]
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Wall3" unique_id=1262671411]
-transform = Transform3D(-4.371139e-08, 0, 250, 0, 7, 0, -1, 0, -1.0927847e-05, 0.081451416, 5.7029, -123.89345)
+transform = Transform3D(-4.371139e-08, 0, 250, 0, 7, 0, -1, 0, -1.0927847e-05, 0.081451416, 5.7029, -2000.0)
 shape = SubResource("BoxShape3D_dmk7n")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Wall3" unique_id=1382776860]
-transform = Transform3D(-4.371139e-08, 0, 250, 0, 5, 0, -1, 0, -1.0927847e-05, -0.8839836, 4.601899, -123.650314)
+transform = Transform3D(-4.371139e-08, 0, 250, 0, 5, 0, -1, 0, -1.0927847e-05, -0.8839836, 4.601899, -2000.0)
+mesh = SubResource("BoxMesh_xbmls")
+
+[node name="Wall4" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Wall4"]
+transform = Transform3D(1, 0, 0, 0, 7, 0, 0, 0, 4000, 124.6945, 5.7029, -1.4060516)
+shape = SubResource("BoxShape3D_dmk7n")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Wall4"]
+transform = Transform3D(1, 0, 0, 0, 5, 0, 0, 0, 4000, 124.695, 4.601899, -1.406)
 mesh = SubResource("BoxMesh_xbmls")
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]

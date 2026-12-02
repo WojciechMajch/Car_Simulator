@@ -268,7 +268,25 @@ Both oppose travel and are summed with the drivetrain force inside `_apply_drive
 
 **Why friction must be 0 and not small:** friction is a constant `mu * m * g`. At 1200 kg even `mu = 0.02` is 235 N, which caps 4th at ~111 km/h against its 675 N of drive; only ~0 leaves the D-14 rolling resistance as the rolling term, so the per-gear redline speeds and the 153 km/h top speed are what the car actually does.
 
-**Consequences, accepted:** no lateral grip, no static hold on a slope and no free motion damping until the `VehicleBody3D` migration supplies wheel contact. Two further limits are recorded rather than fixed here: `steering_force = 5.0` N·m against the body's ~3100 kg·m² yaw inertia is effectively zero (it was ~1.9 rad/s² at 1 kg), so steering needs its own decision outside this change; and the map's straight is about 120-240 m, so 1st-gear redline is reachable but 2nd and above are not, which limits what the playtest can measure.
+**Consequences, accepted:** static hold on a slope and free motion damping stay absent until the `VehicleBody3D` migration supplies wheel contact. Two further limits were recorded here rather than fixed inside group 11 - steering being effectively zero at this mass, and the map's straight being too short for 2nd gear and above - and both are addressed by D-17 and D-18.
+
+### D-17 Steering becomes a yaw-rate target, with lateral grip
+
+**Decision:** `carscript.gd` gains `steering_max_yaw_rate = 1.2` rad/s, `steering_full_yaw_speed = 6.0` m/s and `lateral_grip = 3.0`/s. `steering_force` keeps its name but now means yaw torque per rad/s of yaw-rate error (`20000.0`). `_apply_steering()` turns the steer axis into a target yaw rate, scales it by speed, and applies `(target - actual) * steering_force` as torque. `_apply_drivetrain_force()` adds `-mass * lateral_grip * v_lateral` (vertical component removed) beside the drive and resistance forces, still through the single `apply_central_force` call.
+
+**Rationale:** Both problems are consequences of D-11. `steering_force = 5` N·m against ~3100 kg·m² of yaw inertia is 0.0016 rad/s² - the wheel does nothing. And a constant torque is the wrong shape for a body with no friction: it keeps accelerating rotation, so holding the key spins the car and releasing it leaves the spin. A target yaw rate is self-limiting, returns to zero when released, and behaves the same at any mass. Lateral grip is needed because the frictionless body of D-16 preserves the velocity direction: turning the heading alone would make the car slide sideways forever rather than go where it points.
+
+**Measured:** at 10 m/s, full left reaches 1.18 rad/s against the 1.2 target in ~0.5 s (0.25 s: 0.97), turns the heading 126° in 2 s, and the yaw rate decays to 0.00 rad/s within 0.25 s of release.
+
+**Alternatives:** raising `steering_force` alone to ~6000 N·m - restores authority but keeps the spin-up problem; writing `angular_velocity.y` directly - perfectly predictable, but it overrides collisions and reads as cheating rather than as a placeholder for tyres.
+
+### D-18 The test map's runway is lengthened to 2 km
+
+**Decision:** `Ground` becomes 250 x 4000 m (was 250 x 250), `Wall1` and `Wall3` move to z = +2000 / -2000, `Wall2` stretches to the new length, and a mirrored `Wall4` closes the open +x side. No other scene property changes and the existing sub-resources are reused.
+
+**Rationale:** The measured acceleration limits (D-11, D-16) need about 135 m for 1st-gear redline, ~450 m for 2nd and ~1.5 km for 3rd, so the old 250 m map could only reach 1st. With 2 km ahead of the start line all three are now reachable. 4th is not: its ~153 km/h drag equilibrium is several kilometres away, so 4th is verified as "never above the gearing limit and still climbing", not as a settled speed. The fourth wall only matters now that steering works - without it the first right turn drives off the 250 m-wide ground.
+
+**Alternatives:** widening the map too - not needed, the car only needs straight road; a `WorldEnvironment` skybox change - unrelated.
 
 ## Sanity calculations (checked by hand against the exports)
 
@@ -323,6 +341,17 @@ Five incremental steps, each leaving a loadable, drivable project (detailed in `
 - **Gears 1-3 are redline-limited**, so their top speed is exactly the gearing figure and the limiter is what enforces it. **4th is drag-limited at ~153 km/h**, below its 183 km/h redline - the honest outcome for a 675 N drive force, and the reason `max_speed = 180` is now unreachable.
 - **1st reaches its redline in about 14 s** from rest with drag, so the playtest has a measurable expectation instead of "instantly".
 - **The car is now bounded from above by physics, not by a clamp:** at 1st-gear redline speed the net force is still +1270 N, but the next 0.1 m/s of speed puts the driveline past the redline, the limiter cuts drive, and the proportional over-rev brake plus drag bring it back. That is the loop the 500 km/h result was missing.
+
+### Measured against the calculation (headless, after D-16 to D-18)
+
+| Gear | Calculated | Measured top speed | Deviation |
+| --- | --- | --- | --- |
+| 1 | 68.7 km/h | 68.3 km/h | -0.6% |
+| 2 | 104.7 km/h | 104.0 km/h | -0.7% |
+| 3 | 146.6 km/h | 145.5 km/h | -0.8% (still climbing at 110 s) |
+| 4 | 183.3 km/h gearing, ~153 km/h drag equilibrium | 115.1 km/h after 100 s from rest | drag-limited, far from equilibrium in that distance |
+
+The first three sit just under the gearing limit because the limiter cuts within `limiter_band_rpm = 50` of the redline - about 0.8% at 6500 RPM - so the deviation has the expected sign and size. 4th's figure is not a shortfall against a reachable limit: its best acceleration in top gear is 0.42 m/s² and its equilibrium is several kilometres away.
 
 ## Open Questions
 
