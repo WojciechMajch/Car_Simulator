@@ -13,7 +13,10 @@ extends Node
 const NEUTRAL_NAME: String = "N"
 const REVERSE_NAME: String = "R"
 
-@export var gear_ratios: Array[float] = [-3.2, 0.0, 3.2, 2.1, 1.5, 1.2]
+## Reverse, neutral, then six forward gears matched to the speeds the car is
+## meant to use: the redline arrives at about 45, 75, 115, 155, 195 and
+## 229 km/h, with the steps narrowing from 1.67 down to 1.18.
+@export var gear_ratios: Array[float] = [-3.2, 0.0, 4.89, 2.93, 1.91, 1.42, 1.13, 0.96]
 @export var final_drive: float = 3.9
 
 @export_group("Shifting")
@@ -100,6 +103,11 @@ func is_neutral() -> bool:
 
 func is_reverse() -> bool:
 	return _current_index == _reverse_index
+
+
+## True for the first forward gear in the map, which is where idle creep acts.
+func is_first_gear() -> bool:
+	return not _forward_indices.is_empty() and _current_index == _forward_indices[0]
 
 
 func get_gear_name() -> String:

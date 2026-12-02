@@ -8,6 +8,11 @@ extends Node
 ## per design D-3. The returned force is already signed along the vehicle's
 ## forward axis: the gear ratio's sign for drive (so reverse needs no special
 ## case), the direction of travel for over-rev braking and engine braking.
+##
+## Two extra terms ride in that same force: stall braking, which stops a stalled
+## car quickly, and idle creep, which moves it forward in 1st at closed throttle.
+
+const KMH_PER_MS: float = 3.6
 
 @export var engine: CarEngine
 @export var clutch: Clutch
@@ -16,11 +21,32 @@ extends Node
 @export_group("Vehicle")
 @export var max_engine_force: float = 5400.0
 @export var wheel_radius: float = 0.35
-@export var max_speed: float = 180.0
+## Above this road speed the drive force is suppressed. It sits above 6th gear's
+## redline speed, so the car is limited by drag rather than by this cap.
+@export var max_speed: float = 240.0
 
 @export_group("Engine Braking")
 ## Below this speed engine braking fades out, so it cannot reverse the car.
 @export var engine_braking_epsilon: float = 0.1
+
+@export_group("Idle Creep")
+## Speed idle creep settles at in 1st gear, in km/h. With the throttle closed
+## and the clutch released the car pulls away on its own up to about this.
+@export var creep_speed: float = 8.0
+## Wheel force creep applies at full strength, in N. It fades out over
+## creep_fade_band below creep_speed, so the car settles slightly under it.
+@export var creep_force: float = 2500.0
+## Width of the fade band under creep_speed, in km/h.
+@export var creep_fade_band: float = 0.7
+## Creep acts only at or below this throttle, so pressing W drives normally.
+@export var creep_max_throttle: float = 0.05
+
+@export_group("Stall Braking")
+## Force that slows a stalled car in gear, in N. The stalled engine still drags
+## on the wheels, so the car stops quickly instead of coasting.
+@export var stall_braking_force: float = 12000.0
+## Below this speed the stall braking fades out, so it cannot reverse the car.
+@export var stall_braking_epsilon: float = 0.5
 
 var _wheel_force: float = 0.0
 var _throttle: float = 0.0
@@ -68,6 +94,12 @@ func update(
 
 	var driveline_rpm: float = absf(transmission.get_driveline_ratio()) * _wheel_rpm
 
+	# Idle creep stands in for clutch slip: while the car is slower than the
+	# creep speed the clutch lets the engine turn at least at that speed's
+	# driveline speed, instead of dragging it below the stall speed.
+	if _is_creeping():
+		driveline_rpm = maxf(driveline_rpm, _get_creep_driveline_rpm())
+
 	# Hold the rev-match until the clutch is back in, so releasing it does not
 	# drop the needle toward idle. Below idle driveline speed (a launch from
 	# rest) the engine must be free to rev, so the match ends there.
@@ -112,6 +144,11 @@ func _calculate_wheel_force() -> float:
 	if transmission.is_neutral():
 		return 0.0
 
+	# A stalled engine drags on the wheels through the engaged clutch, so the
+	# car sheds speed quickly instead of coasting on resistance alone.
+	if engine.is_stalled():
+		return _stall_brake_force()
+
 	# Over the redline the drive force is gone and only engine braking is left.
 	var brake_torque: float = engine.get_over_rev_braking_torque()
 	if brake_torque > 0.0:
@@ -136,7 +173,11 @@ func _calculate_wheel_force() -> float:
 		* clutch.get_engagement()
 	)
 
-	return signf(transmission.get_ratio()) * drive_force + _engine_braking_force()
+	return (
+		signf(transmission.get_ratio()) * drive_force
+		+ _engine_braking_force()
+		+ _get_creep_force()
+	)
 
 
 ## Closed-throttle drag at the wheels, opposing travel. It scales with engine
@@ -156,6 +197,54 @@ func _engine_braking_force() -> float:
 	var fade: float = clampf(absf(_forward_speed) / engine_braking_epsilon, 0.0, 1.0)
 
 	return -signf(_forward_speed) * brake_force * fade
+
+
+## Creep acts only in the first forward gear, at closed throttle, with the
+## clutch biting and the car below creep_speed. Pressing the throttle, rolling
+## in another gear or holding the clutch in all leave it off.
+func _is_creeping() -> bool:
+	if not engine.is_running() or not transmission.is_first_gear():
+		return false
+	if _throttle > creep_max_throttle or clutch.get_engagement() <= 0.0:
+		return false
+
+	return _forward_speed * KMH_PER_MS < creep_speed
+
+
+## The engine speed a slipping clutch would let 1st gear turn at creep_speed.
+func _get_creep_driveline_rpm() -> float:
+	var creep_wheel_rpm: float = (creep_speed / KMH_PER_MS) / wheel_radius * 60.0 / TAU
+
+	return absf(transmission.get_driveline_ratio()) * creep_wheel_rpm
+
+
+## Forward wheel force that pulls the car up to creep_speed, fading out over
+## creep_fade_band so it eases in instead of overshooting.
+func _get_creep_force() -> float:
+	if not _is_creeping():
+		return 0.0
+
+	var deficit_kmh: float = creep_speed - _forward_speed * KMH_PER_MS
+	var fade: float = 1.0 if deficit_kmh > 0.0 else 0.0
+	if creep_fade_band > 0.0:
+		fade = clampf(deficit_kmh / creep_fade_band, 0.0, 1.0)
+
+	return signf(transmission.get_ratio()) * creep_force * clutch.get_engagement() * fade
+
+
+## Braking force for a stalled car, opposing travel. It scales with clutch
+## engagement, so holding the clutch in releases the car, and fades out near a
+## standstill so it cannot push it backwards.
+func _stall_brake_force() -> float:
+	var engagement: float = clutch.get_engagement()
+	if engagement <= 0.0:
+		return 0.0
+
+	var fade: float = 1.0
+	if stall_braking_epsilon > 0.0:
+		fade = clampf(absf(_forward_speed) / stall_braking_epsilon, 0.0, 1.0)
+
+	return -signf(_forward_speed) * stall_braking_force * engagement * fade
 
 
 ## Engine braking opposes travel, not the gear direction, so a car rolling
@@ -185,6 +274,10 @@ func get_gear_name() -> String:
 
 func is_engine_running() -> bool:
 	return engine.is_running()
+
+
+func is_stalled() -> bool:
+	return engine.is_stalled()
 
 
 func toggle_engine() -> void:

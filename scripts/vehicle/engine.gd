@@ -10,6 +10,13 @@ extends Node
 ## is back in, the engine targets the newly selected gear at the faster
 ## coupled rate.
 ##
+## Stalling is the other side of that link: while the clutch is engaged the
+## engine is dragged toward the driveline speed, and only its own torque, scaled
+## by throttle, holds it up. Staying below stall_rpm for stall_duration stalls
+## the engine, which then makes no torque and runs down to zero. The stall is
+## remembered in _stalled and reported by is_stalled(), so the drivetrain can
+## tell a stall from an engine switched off with the key.
+##
 ## Named CarEngine because "Engine" is a native Godot class and cannot be
 ## used as a script class name.
 
@@ -32,8 +39,20 @@ extends Node
 ## engine speed; the caller scales it by how far the throttle is closed.
 @export var engine_braking_torque_at_redline: float = 40.0
 
+@export_group("Stalling")
+## Engine speed the engine's own torque can hold against an engaged clutch at
+## full throttle, in RPM. Scaled by throttle, so a held-throttle launch survives
+## while a closed-throttle clutch dump stalls.
+@export var throttle_support_rpm: float = 1500.0
+## Engine speed below which a coupled engine counts as stalled, in RPM.
+@export var stall_rpm: float = 900.0
+## How long engine speed must stay below stall_rpm before the engine stalls, in
+## seconds. One frame of dip is not a stall.
+@export var stall_duration: float = 0.25
+
 signal engine_started
 signal engine_stopped
+signal engine_stalled
 signal rpm_changed(rpm: float)
 
 var engine_running: bool = false
@@ -47,6 +66,11 @@ var _external_torque_allowed: bool = true
 var _governing_rpm: float = 0.0
 ## Engine braking torque for the current over-rev. Zero while in range.
 var _over_rev_braking_torque: float = 0.0
+## Seconds engine speed has spent below stall_rpm while coupled to the wheels.
+var _stall_timer: float = 0.0
+## Set by stall() and cleared by set_running(true), so a stall can be told
+## apart from an engine switched off with the key.
+var _stalled: bool = false
 
 
 func set_running(running: bool) -> void:
@@ -54,8 +78,10 @@ func set_running(running: bool) -> void:
 		return
 
 	engine_running = running
+	_stall_timer = 0.0
 
 	if engine_running:
+		_stalled = false
 		engine_started.emit()
 	else:
 		engine_stopped.emit()
@@ -65,8 +91,26 @@ func toggle_running() -> void:
 	set_running(not engine_running)
 
 
+## Switches a running engine off and reports why: no torque, RPM running down
+## to zero, and _stalled set so the drivetrain brakes the rolling car. An engine
+## switched off with the key ends in the same state minus _stalled, and coasts.
+func stall() -> void:
+	if not engine_running:
+		return
+
+	set_running(false)
+	_stalled = true
+	engine_stalled.emit()
+
+
 func is_running() -> bool:
 	return engine_running
+
+
+## True after stall() and until set_running(true), unlike is_running(), which is
+## also false for an engine stopped with the key.
+func is_stalled() -> bool:
+	return _stalled
 
 
 func get_rpm() -> float:
@@ -120,8 +164,11 @@ func update(
 		var free_rev_rpm: float = idle_rpm + throttle * (redline_rpm - idle_rpm)
 		var blended_rpm: float = lerpf(free_rev_rpm, driveline_rpm, speed_coupling)
 		# Clamping the target, not the current value, keeps the initial rise
-		# from zero smooth while stopping the engine settling below idle.
-		target_rpm = clampf(blended_rpm, idle_rpm, redline_rpm)
+		# from zero smooth. The floor is the speed the engine's own torque
+		# supports rather than idle_rpm: at closed throttle nothing holds it
+		# up, so a slow driveline drags the engine down through the stall speed.
+		var supported_rpm: float = throttle_support_rpm * clampf(throttle, 0.0, 1.0)
+		target_rpm = clampf(blended_rpm, supported_rpm, redline_rpm)
 
 	var response_rate: float = lerpf(rpm_response, coupled_rpm_response, speed_coupling)
 	var response: float = clampf(response_rate * delta, 0.0, 1.0)
@@ -132,11 +179,27 @@ func update(
 	if not engine_running and engine_rpm < 1.0:
 		engine_rpm = 0.0
 
+	if engine_running:
+		_update_stall(delta, speed_coupling)
+
 	_update_governing_rpm(driveline_rpm, engagement)
 	_update_over_rev_braking(engagement)
 
 	if not is_equal_approx(previous_rpm, engine_rpm):
 		rpm_changed.emit(engine_rpm)
+
+
+## Only a clutch coupling the engine to a slow driveline can stall it, so a
+## free-revving engine at idle is left alone. The grace period stops a single
+## frame at the boundary from switching the engine off.
+func _update_stall(delta: float, speed_coupling: float) -> void:
+	if speed_coupling <= 0.0 or engine_rpm >= stall_rpm:
+		_stall_timer = 0.0
+		return
+
+	_stall_timer += delta
+	if _stall_timer >= stall_duration:
+		stall()
 
 
 ## With the clutch fully engaged this is exactly the driveline speed, which is
