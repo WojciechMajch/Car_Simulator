@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_0xm2m"]
 [ext_resource type="PackedScene" path="res://scripts/vehicle/drivetrain.tscn" id="1_dtrn"]
 [ext_resource type="Script" uid="uid://rw0irfl17gdc" path="res://CameraFollowCar.gd" id="1_h2yge"]
+[ext_resource type="Script" uid="uid://benm1fgasvog1" path="res://scripts/world/highway.gd" id="1_hwy"]
 [ext_resource type="PackedScene" uid="uid://d0c2cld6itg7i" path="res://Models/Car_model.glb" id="1_ig7tw"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_xbmls"]
@@ -41,10 +42,15 @@ shape = SubResource("BoxShape3D_xbmls")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Ground" unique_id=2067622058]
 transform = Transform3D(250, 0, 0, 0, 5, 0, 0, 0, 4000, 0, 0, 0)
+visible = false
 material_override = SubResource("StandardMaterial3D_aqior")
 mesh = SubResource("BoxMesh_gfowc")
 
+[node name="Highway" type="Node3D" parent="." unique_id=13335679]
+script = ExtResource("1_hwy")
+
 [node name="Car" type="RigidBody3D" parent="." unique_id=1015222783 node_paths=PackedStringArray("drivetrain")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.4, 0, 0)
 mass = 1200.0
 physics_material_override = SubResource("PhysicsMaterial_car")
 linear_damp_mode = 1
@@ -66,6 +72,7 @@ shape = SubResource("BoxShape3D_gfowc")
 [node name="Drivetrain" parent="Car" unique_id=409579379 instance=ExtResource("1_dtrn")]
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1286134088]
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 80, 0)
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=187348888]
 
@@ -77,6 +84,7 @@ shape = SubResource("BoxShape3D_dmk7n")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Wall1" unique_id=1818910307]
 transform = Transform3D(250, 0, 0, 0, 5, 0, 0, 0, 1, 0, 4.508141, 2000)
+visible = false
 mesh = SubResource("BoxMesh_xbmls")
 
 [node name="Wall2" type="StaticBody3D" parent="." unique_id=21474344]
@@ -87,6 +95,7 @@ shape = SubResource("BoxShape3D_dmk7n")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Wall2" unique_id=356003732]
 transform = Transform3D(1, 0, 0, 0, 5, 0, 0, 0, 4000, -124.695, 4.601899, -1.406)
+visible = false
 mesh = SubResource("BoxMesh_xbmls")
 
 [node name="Wall3" type="StaticBody3D" parent="." unique_id=673932607]
@@ -97,6 +106,7 @@ shape = SubResource("BoxShape3D_dmk7n")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Wall3" unique_id=1382776860]
 transform = Transform3D(-4.371139e-08, 0, 250, 0, 5, 0, -1, 0, -1.0927847e-05, -0.8839836, 4.601899, -2000)
+visible = false
 mesh = SubResource("BoxMesh_xbmls")
 
 [node name="Wall4" type="StaticBody3D" parent="." unique_id=511766076]
@@ -107,6 +117,7 @@ shape = SubResource("BoxShape3D_dmk7n")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Wall4" unique_id=859789982]
 transform = Transform3D(1, 0, 0, 0, 5, 0, 0, 0, 4000, 124.695, 4.601899, -1.406)
+visible = false
 mesh = SubResource("BoxMesh_xbmls")
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]
