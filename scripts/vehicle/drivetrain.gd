@@ -1,0 +1,132 @@
+class_name Drivetrain
+extends Node
+## Coordinator for the engine, clutch and transmission.
+##
+## The vehicle script talks to this node only: it passes raw input in and reads
+## engine speed, gear name, force direction and one wheel force out. The chain is
+## engine torque -> clutch engagement -> gear ratio * final drive -> wheel force,
+## per design D-3. Force direction comes from the sign of the gear ratio, so
+## reverse needs no special case.
+
+@export var engine: CarEngine
+@export var clutch: Clutch
+@export var transmission: Transmission
+
+@export_group("Vehicle")
+@export var max_engine_force: float = 1800.0
+@export var wheel_radius: float = 0.35
+@export var max_speed: float = 180.0
+
+var _wheel_force: float = 0.0
+var _throttle: float = 0.0
+var _forward_speed: float = 0.0
+var _wheel_rpm: float = 0.0
+var _pending_shift_direction: int = 0
+var _is_configured: bool = false
+
+
+func _ready() -> void:
+	_is_configured = engine != null and clutch != null and transmission != null
+
+	if not _is_configured:
+		push_error("Drivetrain: engine, clutch and transmission must all be assigned.")
+
+
+func update(
+	delta: float,
+	accelerate_input: float,
+	reverse_input: float,
+	clutch_input: float,
+	forward_speed: float
+) -> void:
+	if not _is_configured:
+		return
+
+	clutch.update(delta, clutch_input)
+
+	_forward_speed = forward_speed
+	_wheel_rpm = (absf(forward_speed) / wheel_radius) * 60.0 / TAU
+
+	transmission.tick(delta)
+
+	# A requested shift is judged against this frame's engagement and road
+	# speed, so the decision and the transmitted torque use the same sample.
+	if _pending_shift_direction != 0:
+		_try_shift(_pending_shift_direction)
+		_pending_shift_direction = 0
+
+	_throttle = reverse_input if transmission.is_reverse() else accelerate_input
+
+	var driveline_rpm: float = absf(transmission.get_driveline_ratio()) * _wheel_rpm
+
+	# In neutral there is no driveline link, so engagement must not pull the
+	# engine toward a zero driveline speed - the engine free-revs instead.
+	var rpm_engagement: float = 0.0 if transmission.is_neutral() else clutch.get_engagement()
+
+	engine.update(delta, _throttle, driveline_rpm, rpm_engagement, is_torque_allowed())
+
+	_wheel_force = _calculate_wheel_force()
+
+
+func request_shift(direction: int) -> void:
+	_pending_shift_direction = direction
+
+
+func _try_shift(direction: int) -> void:
+	transmission.try_shift(
+		direction,
+		clutch.get_engagement(),
+		_forward_speed,
+		_wheel_rpm,
+		engine.redline_rpm
+	)
+
+
+func is_torque_allowed() -> bool:
+	return transmission.is_torque_allowed()
+
+
+func _calculate_wheel_force() -> float:
+	if not engine.is_torque_allowed() or transmission.is_neutral():
+		return 0.0
+
+	var reference_ratio: float = transmission.get_lowest_forward_driveline_ratio()
+	if is_zero_approx(reference_ratio):
+		return 0.0
+
+	# Recomputed from the exports rather than cached, so inspector tuning takes
+	# effect immediately.
+	var engine_torque_equivalent: float = max_engine_force * wheel_radius / reference_ratio
+	var driveline_ratio: float = absf(transmission.get_driveline_ratio())
+
+	return (
+		engine_torque_equivalent
+		* _throttle
+		* driveline_ratio
+		/ wheel_radius
+		* clutch.get_engagement()
+	)
+
+
+func get_wheel_force() -> float:
+	return _wheel_force
+
+
+func get_force_direction() -> float:
+	return signf(transmission.get_ratio())
+
+
+func get_engine_rpm() -> float:
+	return engine.get_rpm()
+
+
+func get_gear_name() -> String:
+	return transmission.get_gear_name()
+
+
+func is_engine_running() -> bool:
+	return engine.is_running()
+
+
+func toggle_engine() -> void:
+	engine.toggle_running()

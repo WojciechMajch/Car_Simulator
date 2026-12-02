@@ -1,32 +1,49 @@
 schema: spec-driven
 
-# Project context (optional)
-# Add only constraints that should guide OpenSpec artifacts and workflows.
-# Include constraints an agent cannot infer by reading the code.
-# Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  # Project Context
+  We are developing an existing 3D car simulator using Godot 4.x and GDScript.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+  ## Important development rules
+  - This is an existing project. Never treat it as a new project.
+  - Preserve existing working functionality.
+  - Inspect existing scripts and scenes before making changes.
+  - Do not rewrite working systems unless explicitly requested.
+  - Prefer incremental improvements over complete rewrites.
+  - Use Godot's built-in VehicleBody3D and VehicleWheel3D physics.
+  - Use modular GDScript architecture.
+  - Keep systems independent where practical.
+  - Coordinate changes to shared scripts with the team.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+  ## Existing functionality
+  - A basic manual transmission system already exists.
+  - The transmission currently works but needs improvements.
+  - The vehicle project has already been started in Godot.
+
+  ## Development priorities
+  1. Improve existing manual transmission.
+  2. Implement engine ignition and starter mechanics.
+  3. Implement engine RPM and stalling.
+  4. Implement removable engine components.
+  5. Improve suspension and tire physics.
+  6. Implement dashboard and diagnostics.
+
+  ## Compatibility
+  All changes must remain compatible with the existing Godot project and its current architecture.
+
+rules:
+  proposal:
+    - Treat this as a change to an existing project, never a new one.
+    - State which existing scripts and scenes are affected and which working functionality must be preserved.
+    - Flag any changes to shared scripts so they can be coordinated with the team.
+  specs:
+    - Describe changes as incremental modifications to existing behavior, not rewrites.
+    - Keep each system (transmission, ignition, engine RPM, etc.) independent where practical.
+  design:
+    - Inspect existing scripts and scenes first, and reference them in the design.
+    - Build on Godot's built-in VehicleBody3D and VehicleWheel3D physics.
+    - Use modular GDScript architecture and stay compatible with the current project structure.
+  tasks:
+    - Include an initial task to inspect the relevant existing scripts and scenes.
+    - Do not include tasks that rewrite working systems unless explicitly requested.
+    - Order work in line with the development priorities listed in the context.

@@ -1,0 +1,21 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/drivetrain.gd" id="1_dt"]
+[ext_resource type="Script" path="res://scripts/vehicle/clutch.gd" id="2_cl"]
+[ext_resource type="Script" path="res://scripts/vehicle/engine.gd" id="3_en"]
+[ext_resource type="Script" path="res://scripts/vehicle/transmission.gd" id="4_tr"]
+
+[node name="Drivetrain" type="Node" node_paths=PackedStringArray("engine", "clutch", "transmission")]
+script = ExtResource("1_dt")
+engine = NodePath("Engine")
+clutch = NodePath("Clutch")
+transmission = NodePath("Transmission")
+
+[node name="Engine" type="Node" parent="."]
+script = ExtResource("3_en")
+
+[node name="Clutch" type="Node" parent="."]
+script = ExtResource("2_cl")
+
+[node name="Transmission" type="Node" parent="."]
+script = ExtResource("4_tr")

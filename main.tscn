@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://bnyl8efb3p0ag"]
 
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_0xm2m"]
+[ext_resource type="PackedScene" path="res://scripts/vehicle/drivetrain.tscn" id="1_dtrn"]
 [ext_resource type="Script" uid="uid://rw0irfl17gdc" path="res://CameraFollowCar.gd" id="1_h2yge"]
 [ext_resource type="PackedScene" uid="uid://d0c2cld6itg7i" path="res://Models/Car_model.glb" id="1_ig7tw"]
 
@@ -40,8 +41,9 @@ transform = Transform3D(250, 0, 0, 0, 5, 0, 0, 0, 250, 0, 0, 0)
 material_override = SubResource("StandardMaterial3D_aqior")
 mesh = SubResource("BoxMesh_gfowc")
 
-[node name="Car" type="RigidBody3D" parent="." unique_id=1015222783]
+[node name="Car" type="RigidBody3D" parent="." unique_id=1015222783 node_paths=PackedStringArray("drivetrain")]
 script = ExtResource("1_0xm2m")
+drivetrain = NodePath("Drivetrain")
 
 [node name="car_model" parent="Car" unique_id=1525055993 instance=ExtResource("1_ig7tw")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2940884, 0)
@@ -54,6 +56,8 @@ disabled = true
 [node name="CollisionShape3D2" type="CollisionShape3D" parent="Car" unique_id=1331423213]
 transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 5.2, 0, 2.9712086, 0)
 shape = SubResource("BoxShape3D_gfowc")
+
+[node name="Drivetrain" parent="Car" unique_id=409579379 instance=ExtResource("1_dtrn")]
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1286134088]
 
