@@ -5,8 +5,9 @@ extends Node
 ## The vehicle script talks to this node only: it passes raw input in and reads
 ## engine speed, gear name, force direction and one wheel force out. The chain is
 ## engine torque -> clutch engagement -> gear ratio * final drive -> wheel force,
-## per design D-3. Force direction comes from the sign of the gear ratio, so
-## reverse needs no special case.
+## per design D-3. The returned force is already signed along the vehicle's
+## forward axis: the gear ratio's sign for drive (so reverse needs no special
+## case), the direction of travel for over-rev braking.
 
 @export var engine: CarEngine
 @export var clutch: Clutch
@@ -87,7 +88,15 @@ func is_torque_allowed() -> bool:
 
 
 func _calculate_wheel_force() -> float:
-	if not engine.is_torque_allowed() or transmission.is_neutral():
+	if transmission.is_neutral():
+		return 0.0
+
+	# Over the redline the drive force is gone and only engine braking is left.
+	var brake_torque: float = engine.get_over_rev_braking_torque()
+	if brake_torque > 0.0:
+		return _over_rev_brake_force(brake_torque)
+
+	if not engine.is_torque_allowed():
 		return 0.0
 
 	var reference_ratio: float = transmission.get_lowest_forward_driveline_ratio()
@@ -98,8 +107,7 @@ func _calculate_wheel_force() -> float:
 	# effect immediately.
 	var engine_torque_equivalent: float = max_engine_force * wheel_radius / reference_ratio
 	var driveline_ratio: float = absf(transmission.get_driveline_ratio())
-
-	return (
+	var drive_force: float = (
 		engine_torque_equivalent
 		* _throttle
 		* driveline_ratio
@@ -107,17 +115,28 @@ func _calculate_wheel_force() -> float:
 		* clutch.get_engagement()
 	)
 
+	return signf(transmission.get_ratio()) * drive_force
+
+
+## Engine braking opposes travel, not the gear direction, so a car rolling
+## backwards in a forward gear is slowed instead of pushed further back.
+func _over_rev_brake_force(brake_torque: float) -> float:
+	var driveline_ratio: float = absf(transmission.get_driveline_ratio())
+	var brake_force: float = brake_torque * driveline_ratio / wheel_radius * clutch.get_engagement()
+
+	return -signf(_forward_speed) * brake_force
+
 
 func get_wheel_force() -> float:
 	return _wheel_force
 
 
-func get_force_direction() -> float:
-	return signf(transmission.get_ratio())
-
-
 func get_engine_rpm() -> float:
 	return engine.get_rpm()
+
+
+func get_governing_rpm() -> float:
+	return engine.get_governing_rpm()
 
 
 func get_gear_name() -> String:

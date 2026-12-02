@@ -18,6 +18,9 @@ extends Node
 ## A band is needed because the convergence is asymptotic, so an exact
 ## equality test against redline_rpm would never fire.
 @export var limiter_band_rpm: float = 50.0
+## Braking torque per RPM the governing speed exceeds the redline, applied while
+## the clutch is engaged and road speed over-revs the engine.
+@export var over_rev_braking_torque_per_rpm: float = 0.05
 
 signal engine_started
 signal engine_stopped
@@ -28,6 +31,12 @@ var engine_rpm: float = 0.0
 
 ## Conditions from outside the engine (shift in progress, neutral, engine off).
 var _external_torque_allowed: bool = true
+
+## The speed that governs torque and braking: the wheel-coupled speed blended
+## toward the held engine speed by clutch engagement, per design D-12.
+var _governing_rpm: float = 0.0
+## Engine braking torque for the current over-rev. Zero while in range.
+var _over_rev_braking_torque: float = 0.0
 
 
 func set_running(running: bool) -> void:
@@ -54,8 +63,19 @@ func get_rpm() -> float:
 	return engine_rpm
 
 
+func get_governing_rpm() -> float:
+	return _governing_rpm
+
+
+func get_over_rev_braking_torque() -> float:
+	return _over_rev_braking_torque
+
+
 func is_limiter_active() -> bool:
-	return engine_running and engine_rpm >= redline_rpm - limiter_band_rpm
+	# Tests the governing speed, not engine_rpm: engine_rpm's target is clamped to
+	# the redline, so testing it could never catch an over-rev coming from the
+	# wheels.
+	return engine_running and _governing_rpm >= redline_rpm - limiter_band_rpm
 
 
 func is_torque_allowed() -> bool:
@@ -91,5 +111,26 @@ func update(
 	if not engine_running and engine_rpm < 1.0:
 		engine_rpm = 0.0
 
+	_update_governing_rpm(driveline_rpm, engagement)
+	_update_over_rev_braking(engagement)
+
 	if not is_equal_approx(previous_rpm, engine_rpm):
 		rpm_changed.emit(engine_rpm)
+
+
+## With the clutch fully engaged this is exactly the driveline speed, which is
+## what the engine is physically forced to turn at. With the clutch released it
+## is the held engine speed, which is what a free-revving engine should be
+## limited by.
+func _update_governing_rpm(driveline_rpm: float, engagement: float) -> void:
+	_governing_rpm = lerpf(engine_rpm, driveline_rpm, clampf(engagement, 0.0, 1.0))
+
+
+func _update_over_rev_braking(engagement: float) -> void:
+	var overspeed_rpm: float = _governing_rpm - redline_rpm
+
+	if not engine_running or overspeed_rpm <= 0.0 or engagement <= 0.0:
+		_over_rev_braking_torque = 0.0
+		return
+
+	_over_rev_braking_torque = overspeed_rpm * over_rev_braking_torque_per_rpm

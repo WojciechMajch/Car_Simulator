@@ -255,6 +255,21 @@ Both oppose travel and are summed with the drivetrain force inside `_apply_drive
 
 **Rationale:** The playtest reported 500 km/h and the hand-derivation above explains the mechanism, but only a measurement confirms which term dominates. Two prints per second is readable in the Godot output panel and cheap enough not to disturb the frame. Removing it in the same group means the change cannot be archived with debug output in it.
 
+### D-16 The body's contact friction and linear damping are removed
+
+**Decision:** `Car` gets a `PhysicsMaterial` with `friction = 0.0` as `physics_material_override`, and `linear_damp_mode = 1` (replace) with `linear_damp = 0.0`. Rolling contact and motion resistance are the explicit forces of D-14, not engine defaults.
+
+**Rationale, both measured.** At 1 kg nothing could stall the car - 1800 N is 1800 m/s² - so two engine defaults were invisible. At 1200 kg each of them is larger than the drive force:
+
+- **Contact friction.** The only enabled collider is a box resting on the ground (`CollisionShape3D2`: box bottom y≈1.97 against the ground's top surface at y=2.0), and neither body had a physics material, so the coefficient was the default `1.0` - about 11,760 N against 1800 N of drive. A headless run with the engine running, 1st selected and full throttle reported `get_wheel_force() = 1800 N` while the car stayed at **0.0 km/h for 8 s**. With the car's friction at 0 the same run moved and accelerated exactly as D-11 predicts.
+- **Linear damping.** `physics/3d/default_linear_damp` is `0.1`/s and `RigidBody3D`'s `linear_damp_mode` defaults to *combine*, so setting `linear_damp = 0.0` alone changes nothing - measured: a byte-for-byte identical speed curve. The combined term is `0.1 * m * v`, i.e. about 1.2 kN at 10 m/s, which is why the car reached only 39 km/h at 0.42 m/s² instead of 1.35. Replacing the mode and zeroing the damp gives a flat 1.35 m/s².
+
+**End-to-end measurement after both fixes:** engine started, 1st selected at 1.58 s, full throttle on a 240 m runway - 0 to 61.3 km/h in 14.5 s, **68.3 km/h at 16.5 s, then 68.2 km/h with `force = 0 N`** for the rest of the run. That is the 1st-gear redline speed (68.7 km/h calculated; the 50 RPM limiter band accounts for the difference) being held, which is the behaviour the 500 km/h report was missing.
+
+**Why friction must be 0 and not small:** friction is a constant `mu * m * g`. At 1200 kg even `mu = 0.02` is 235 N, which caps 4th at ~111 km/h against its 675 N of drive; only ~0 leaves the D-14 rolling resistance as the rolling term, so the per-gear redline speeds and the 153 km/h top speed are what the car actually does.
+
+**Consequences, accepted:** no lateral grip, no static hold on a slope and no free motion damping until the `VehicleBody3D` migration supplies wheel contact. Two further limits are recorded rather than fixed here: `steering_force = 5.0` N·m against the body's ~3100 kg·m² yaw inertia is effectively zero (it was ~1.9 rad/s² at 1 kg), so steering needs its own decision outside this change; and the map's straight is about 120-240 m, so 1st-gear redline is reachable but 2nd and above are not, which limits what the playtest can measure.
+
 ## Sanity calculations (checked by hand against the exports)
 
 `wheel_radius = 0.35`, `final_drive = 3.9`, `idle_rpm = 900`, `redline_rpm = 6500`, ratios `[R -3.2, N 0.0, 1: 3.2, 2: 2.1, 3: 1.5, 4: 1.2]`.
