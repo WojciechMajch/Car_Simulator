@@ -33,6 +33,10 @@ const GRAVITY: float = 9.8
 ## stationary car backwards or make it oscillate around zero.
 @export var rolling_epsilon: float = 0.1
 
+@export_group("Braking")
+## Brake force at full input, in N.
+@export var brake_force: float = 9000.0
+
 @onready var wheel_front: Node3D = $car_model/FBX_Root/Car/wheels/Symmetry_1/wheel
 @onready var wheel_rear: Node3D = $car_model/FBX_Root/Car/wheels/Symmetry_1_2/wheel_3
 
@@ -49,6 +53,7 @@ func _physics_process(delta: float) -> void:
 	var accelerate_input := Input.get_action_strength("accelerate")
 	var reverse_input := Input.get_action_strength("reverse")
 	var clutch_input := Input.get_action_strength("clutch")
+	var brake_input := Input.get_action_strength("brake")
 
 	if Input.is_action_just_pressed("engine_start_stop"):
 		drivetrain.toggle_engine()
@@ -62,7 +67,7 @@ func _physics_process(delta: float) -> void:
 	drivetrain.update(delta, accelerate_input, reverse_input, clutch_input, speed)
 
 	# Drivetrain force
-	_apply_drivetrain_force(drivetrain.get_wheel_force())
+	_apply_drivetrain_force(drivetrain.get_wheel_force(), brake_input)
 
 	# Steering
 	_apply_steering(speed)
@@ -93,7 +98,7 @@ func _apply_steering(speed: float) -> void:
 ## signed along the forward axis (negative for over-rev braking), and the
 ## resistance and grip forces are computed here from the body's mass and speed.
 ## Replacing this body is the whole VehicleBody3D migration.
-func _apply_drivetrain_force(drive_force_n: float) -> void:
+func _apply_drivetrain_force(drive_force_n: float, brake_input: float) -> void:
 	var forward: Vector3 = -global_transform.basis.z
 	var speed: float = linear_velocity.dot(forward)
 
@@ -102,7 +107,9 @@ func _apply_drivetrain_force(drive_force_n: float) -> void:
 	if absf(speed) >= drivetrain.max_speed / KMH_PER_MS:
 		drive_force_n = 0.0
 
-	var total_force: Vector3 = forward * (drive_force_n + _calculate_resistance_force(speed))
+	var total_force: Vector3 = forward * (
+		drive_force_n + _calculate_resistance_force(speed) + _calculate_brake_force(speed, brake_input)
+	)
 	total_force += _calculate_lateral_grip_force(forward, speed)
 
 	if total_force.is_zero_approx():
@@ -134,6 +141,20 @@ func _calculate_resistance_force(speed: float) -> float:
 	var momentum_per_step: float = mass * absf(speed) / get_physics_process_delta_time()
 
 	return clampf(resistance_n, -momentum_per_step, momentum_per_step)
+
+
+## Brake force opposing travel. It fades out near a standstill and is never
+## larger than the momentum available in one step, because 9000 N at 0.1 m/s
+## would otherwise reverse the car within a single physics frame.
+func _calculate_brake_force(speed: float, brake_input: float) -> float:
+	if brake_input <= 0.0:
+		return 0.0
+
+	var fade: float = clampf(absf(speed) / rolling_epsilon, 0.0, 1.0)
+	var brake_n: float = brake_force * brake_input * fade
+	var momentum_per_step: float = mass * absf(speed) / get_physics_process_delta_time()
+
+	return -signf(speed) * minf(brake_n, momentum_per_step)
 
 
 func update_dashboard() -> void:
