@@ -40,6 +40,12 @@ const GRAVITY: float = 9.8
 ## Brake force at full input, in N.
 @export var brake_force: float = 9000.0
 
+@export_group("Occupancy")
+## Set by the driver's seat. While false the car still simulates - engine, idle,
+## audio and dashboard keep running - but every driving input is ignored and the
+## brake is held, so a car left idling stays where it was parked.
+@export var controls_enabled: bool = true
+
 @onready var wheel_front: Node3D = $car_model/FBX_Root/Car/wheels/Symmetry_1/wheel
 @onready var wheel_rear: Node3D = $car_model/FBX_Root/Car/wheels/Symmetry_1_2/wheel_3
 
@@ -63,7 +69,16 @@ func _physics_process(delta: float) -> void:
 	var clutch_input := Input.get_action_strength("clutch")
 	var brake_input := Input.get_action_strength("brake")
 
-	if Input.is_action_just_pressed("engine_start_stop"):
+	# Nobody is in the seat: the car is parked. The engine keeps its state and the
+	# drivetrain keeps simulating, but no key reaches them. The clutch is held in
+	# so a car left in gear cannot creep away, and the brake holds the car.
+	if not controls_enabled:
+		accelerate_input = 0.0
+		reverse_input = 0.0
+		clutch_input = 1.0
+		brake_input = 1.0
+
+	if controls_enabled and Input.is_action_just_pressed("engine_start_stop"):
 		drivetrain.toggle_engine()
 
 		# The sounds follow the key: starting runs the crank -> ignition -> idle
@@ -76,13 +91,13 @@ func _physics_process(delta: float) -> void:
 	# Ctrl switches the acceleration mode. Light is the default: the engine holds
 	# about 3200 RPM instead of running to the redline, and the audio lane that
 	# answers W changes with it.
-	if Input.is_action_just_pressed("toggle_acceleration_mode"):
+	if controls_enabled and Input.is_action_just_pressed("toggle_acceleration_mode"):
 		drivetrain.toggle_acceleration_mode()
 
-	if Input.is_action_just_pressed("shift_up"):
+	if controls_enabled and Input.is_action_just_pressed("shift_up"):
 		drivetrain.request_shift(1)
 
-	if Input.is_action_just_pressed("shift_down"):
+	if controls_enabled and Input.is_action_just_pressed("shift_down"):
 		drivetrain.request_shift(-1)
 
 	drivetrain.update(delta, accelerate_input, reverse_input, clutch_input, speed)
@@ -130,7 +145,9 @@ func _physics_process(delta: float) -> void:
 ## cannot stop the spin once the key is released. With no steering input the
 ## target is zero, so the same term damps any rotation the car picked up.
 func _apply_steering(speed: float) -> void:
-	var steer_axis: float = Input.get_axis("steer_left", "steer_right")
+	var steer_axis: float = 0.0
+	if controls_enabled:
+		steer_axis = Input.get_axis("steer_left", "steer_right")
 	var speed_factor: float = clampf(absf(speed) / steering_full_yaw_speed, 0.0, 1.0)
 	var target_yaw_rate: float = -steer_axis * steering_max_yaw_rate * speed_factor
 	var yaw_rate: float = angular_velocity.dot(Vector3.UP)
@@ -208,3 +225,11 @@ func update_dashboard() -> void:
 	gear_label.text = "GEAR: " + drivetrain.get_gear_name()
 	speed_label.text = "SPEED: %d km/h" % int(speed)
 	mode_label.text = "MODE: " + ("LIGHT" if drivetrain.is_light_acceleration() else "HARD")
+
+
+## Called by the driver's seat when the player enters or leaves. Nothing in the
+## drivetrain is touched here, so the engine keeps whatever state it had: it
+## idles on after the player walks away if it was running, and stays off if it
+## was off. Only the keys stop reaching it.
+func set_controls_enabled(value: bool) -> void:
+	controls_enabled = value
