@@ -15,7 +15,8 @@ extends Node3D
 ## Height of the road surface. The scene's ground collision top is at 2.0.
 @export var surface_height: float = 2.01
 @export var road_thickness: float = 0.1
-## Width of the visible terrain between the invisible boundary walls.
+## Width of the flat verge the highway lays down, and the strip buildings are
+## clamped to. The generated desert continues outside it.
 @export var world_width: float = 249.0
 @export var lanes_per_direction: int = 3
 @export var lane_width: float = 3.6
@@ -77,7 +78,7 @@ extends Node3D
 @export var suburban_height_min: float = 3.2
 @export var suburban_height_max: float = 5.4
 @export var roof_height: float = 2.0
-## Buildings are kept this far from the invisible boundary walls.
+## Buildings are kept this far inside `world_width`.
 @export var world_margin: float = 6.0
 
 @export_group("Median Barrier")
@@ -113,7 +114,7 @@ extends Node3D
 @export var sign_district_font_size: int = 32
 
 @export_group("Look")
-@export var terrain_color: Color = Color(0.22, 0.34, 0.18)
+@export var terrain_color: Color = Color(0.74, 0.65, 0.5)
 @export var asphalt_color: Color = Color(0.16, 0.16, 0.17)
 @export var marking_color: Color = Color(0.92, 0.92, 0.9)
 @export var median_color: Color = Color(0.85, 0.68, 0.15)
