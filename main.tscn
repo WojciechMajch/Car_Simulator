@@ -5,6 +5,9 @@
 [ext_resource type="Script" uid="uid://rw0irfl17gdc" path="res://CameraFollowCar.gd" id="1_h2yge"]
 [ext_resource type="Script" uid="uid://benm1fgasvog1" path="res://scripts/world/highway.gd" id="1_hwy"]
 [ext_resource type="PackedScene" uid="uid://d0c2cld6itg7i" path="res://Models/Car_model.glb" id="1_ig7tw"]
+[ext_resource type="PackedScene" path="res://scripts/audio/engine_audio.tscn" id="1_aud"]
+[ext_resource type="PackedScene" path="res://scripts/audio/acceleration_audio.tscn" id="1_acl"]
+[ext_resource type="PackedScene" path="res://scripts/audio/hard_acceleration_audio.tscn" id="1_aha"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_xbmls"]
 
@@ -49,13 +52,16 @@ mesh = SubResource("BoxMesh_gfowc")
 [node name="Highway" type="Node3D" parent="." unique_id=13335679]
 script = ExtResource("1_hwy")
 
-[node name="Car" type="RigidBody3D" parent="." unique_id=1015222783 node_paths=PackedStringArray("drivetrain")]
+[node name="Car" type="RigidBody3D" parent="." unique_id=1015222783 node_paths=PackedStringArray("drivetrain", "engine_audio", "acceleration_audio", "hard_acceleration_audio")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.4, 0, 0)
 mass = 1200.0
 physics_material_override = SubResource("PhysicsMaterial_car")
 linear_damp_mode = 1
 script = ExtResource("1_0xm2m")
 drivetrain = NodePath("Drivetrain")
+engine_audio = NodePath("EngineAudio")
+acceleration_audio = NodePath("AccelerationAudio")
+hard_acceleration_audio = NodePath("HardAccelerationAudio")
 
 [node name="car_model" parent="Car" unique_id=1525055993 instance=ExtResource("1_ig7tw")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2940884, 0)
@@ -70,6 +76,12 @@ transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 5.2, 0, 2.9712086, 0)
 shape = SubResource("BoxShape3D_gfowc")
 
 [node name="Drivetrain" parent="Car" unique_id=409579379 instance=ExtResource("1_dtrn")]
+
+[node name="EngineAudio" parent="Car" unique_id=1749021259 instance=ExtResource("1_aud")]
+
+[node name="AccelerationAudio" parent="Car" unique_id=1610527489 instance=ExtResource("1_acl")]
+
+[node name="HardAccelerationAudio" parent="Car" unique_id=1875660320 instance=ExtResource("1_aha")]
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=1286134088]
 transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 80, 0)
@@ -142,4 +154,7 @@ layout_mode = 2
 layout_mode = 2
 
 [node name="Gearlabel" type="Label" parent="Dashboard/panel/VBoxContainer" unique_id=237456649]
+layout_mode = 2
+
+[node name="Modelabel" type="Label" parent="Dashboard/panel/VBoxContainer" unique_id=1202884291]
 layout_mode = 2

@@ -21,6 +21,9 @@ const GRAVITY: float = 9.8
 @export var lateral_grip: float = 3.0
 
 @export var drivetrain: Drivetrain
+@export var engine_audio: EngineAudio
+@export var acceleration_audio: AccelerationAudio
+@export var hard_acceleration_audio: AccelerationAudio
 
 @export_group("Resistance")
 ## Rolling resistance as a fraction of the car's weight.
@@ -43,6 +46,11 @@ const GRAVITY: float = 9.8
 @onready var rpm_label: Label = $"../Dashboard/panel/VBoxContainer/RPMlabel"
 @onready var gear_label: Label = $"../Dashboard/panel/VBoxContainer/Gearlabel"
 @onready var speed_label: Label = $"../Dashboard/panel/VBoxContainer/Speedlabel"
+@onready var mode_label: Label = $"../Dashboard/panel/VBoxContainer/Modelabel"
+
+## Engine state at the end of the last frame, so the shut-down sound can be
+## played once per shutdown instead of every frame the engine stays off.
+var _engine_was_running: bool = false
 
 
 func _physics_process(delta: float) -> void:
@@ -58,6 +66,19 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed("engine_start_stop"):
 		drivetrain.toggle_engine()
 
+		# The sounds follow the key: starting runs the crank -> ignition -> idle
+		# sequence, and switching off silences whatever is playing.
+		if drivetrain.is_engine_running():
+			engine_audio.play_start_sequence()
+		else:
+			engine_audio.stop()
+
+	# Ctrl switches the acceleration mode. Light is the default: the engine holds
+	# about 3200 RPM instead of running to the redline, and the audio lane that
+	# answers W changes with it.
+	if Input.is_action_just_pressed("toggle_acceleration_mode"):
+		drivetrain.toggle_acceleration_mode()
+
 	if Input.is_action_just_pressed("shift_up"):
 		drivetrain.request_shift(1)
 
@@ -65,6 +86,29 @@ func _physics_process(delta: float) -> void:
 		drivetrain.request_shift(-1)
 
 	drivetrain.update(delta, accelerate_input, reverse_input, clutch_input, speed)
+
+	var engine_running: bool = drivetrain.is_engine_running()
+
+	# A stall stops the engine without the key, so the audio follows its state.
+	if not engine_running:
+		engine_audio.stop()
+
+	# The shut-down sound is an edge, not a state: it plays on the frame the engine
+	# stops, whether the key did it or a stall did, and is left to finish.
+	if _engine_was_running and not engine_running:
+		engine_audio.play_stop_sound()
+
+	_engine_was_running = engine_running
+
+	# One lane per acceleration mode, and only the selected one sounds. The lanes
+	# are exclusive with the idle loop: it waits while one of them sounds and
+	# comes back when its release track has finished.
+	var light_acceleration: bool = drivetrain.is_light_acceleration()
+	acceleration_audio.update(accelerate_input, engine_running, light_acceleration)
+	hard_acceleration_audio.update(accelerate_input, engine_running, not light_acceleration)
+	engine_audio.set_idle_suppressed(
+		acceleration_audio.is_active() or hard_acceleration_audio.is_active()
+	)
 
 	# Drivetrain force
 	_apply_drivetrain_force(drivetrain.get_wheel_force(), brake_input)
@@ -163,3 +207,4 @@ func update_dashboard() -> void:
 	rpm_label.text = "RPM: %d" % int(drivetrain.get_engine_rpm())
 	gear_label.text = "GEAR: " + drivetrain.get_gear_name()
 	speed_label.text = "SPEED: %d km/h" % int(speed)
+	mode_label.text = "MODE: " + ("LIGHT" if drivetrain.is_light_acceleration() else "HARD")

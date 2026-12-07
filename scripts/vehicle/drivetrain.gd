@@ -25,6 +25,21 @@ const KMH_PER_MS: float = 3.6
 ## redline speed, so the car is limited by drag rather than by this cap.
 @export var max_speed: float = 240.0
 
+@export_group("Acceleration Modes")
+## Drive force in light acceleration as a fraction of the hard-mode force. Light
+## mode is the gentle one: the car pulls away and builds speed more slowly,
+## while the engine's 3200 RPM ceiling stays reachable in every gear.
+@export var light_acceleration_force_scale: float = 0.7
+
+@export_group("Gear Force Compensation")
+## Extra force given to the taller gears, as a fraction of 1st gear's force. The
+## engine has one flat torque figure, so each gear multiplies it by its own
+## ratio and 6th would pull about a fifth as hard as 1st. This blends every
+## forward gear's force back toward 1st gear's, so the car still builds speed -
+## and sheds revs on a lift-off - in 5th and 6th. 1st gear and reverse are left
+## unchanged.
+@export var tall_gear_force_boost: float = 1.2
+
 @export_group("Engine Braking")
 ## Below this speed engine braking fades out, so it cannot reverse the car.
 @export var engine_braking_epsilon: float = 0.1
@@ -173,6 +188,11 @@ func _calculate_wheel_force() -> float:
 		* clutch.get_engagement()
 	)
 
+	if engine.is_light_acceleration():
+		drive_force *= light_acceleration_force_scale
+
+	drive_force *= _get_tall_gear_force_factor()
+
 	return (
 		signf(transmission.get_ratio()) * drive_force
 		+ _engine_braking_force()
@@ -194,9 +214,27 @@ func _engine_braking_force() -> float:
 	var brake_force: float = (
 		drag_torque * driveline_ratio / wheel_radius * clutch.get_engagement()
 	)
+	brake_force *= _get_tall_gear_force_factor()
 	var fade: float = clampf(absf(_forward_speed) / engine_braking_epsilon, 0.0, 1.0)
 
 	return -signf(_forward_speed) * brake_force * fade
+
+
+## How much extra force the selected forward gear gets for being taller than
+## 1st, as a multiplier: 1st returns 1.0 and top gear returns
+## 1 + tall_gear_force_boost, scaled by how much shorter its driveline ratio is.
+## Reverse is left alone, so backing up is exactly as strong as the gearing says.
+func _get_tall_gear_force_factor() -> float:
+	if tall_gear_force_boost <= 0.0 or transmission.is_reverse() or transmission.is_neutral():
+		return 1.0
+
+	var reference_ratio: float = transmission.get_lowest_forward_driveline_ratio()
+	if is_zero_approx(reference_ratio):
+		return 1.0
+
+	var ratio_fraction: float = absf(transmission.get_driveline_ratio()) / reference_ratio
+
+	return 1.0 + tall_gear_force_boost * clampf(1.0 - ratio_fraction, 0.0, 1.0)
 
 
 ## Creep acts only in the first forward gear, at closed throttle, with the
@@ -282,3 +320,18 @@ func is_stalled() -> bool:
 
 func toggle_engine() -> void:
 	engine.toggle_running()
+
+
+## Switches the acceleration mode the engine's rev limit follows: light caps engine
+## speed at `light_acceleration_rpm`, hard runs to the redline. Idle, creep,
+## stalling and engine braking are unaffected.
+func toggle_acceleration_mode() -> void:
+	engine.set_light_acceleration(not engine.is_light_acceleration())
+
+
+func is_light_acceleration() -> bool:
+	return engine.is_light_acceleration()
+
+
+func get_rev_limit_rpm() -> float:
+	return engine.get_rev_limit_rpm()

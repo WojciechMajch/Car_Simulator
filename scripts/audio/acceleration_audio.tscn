@@ -1,0 +1,21 @@
+[gd_scene format=3 uid="uid://dk2mp8xq4vrnc"]
+
+[ext_resource type="Script" path="res://scripts/audio/acceleration_audio.gd" id="1_acc"]
+[ext_resource type="AudioStream" uid="uid://cf1pqog7g52c1" path="res://Sounds/car_sounds_acceleration_light.mp3" id="2_atk"]
+[ext_resource type="AudioStream" uid="uid://b7qs8c12sd4ik" path="res://Sounds/car_sounds_acceleration_light_loop.mp3" id="3_hlp"]
+[ext_resource type="AudioStream" uid="uid://c00mhu7icglpa" path="res://Sounds/car_sounds_acceleration_light_release.mp3" id="4_rel"]
+
+[node name="AccelerationAudio" type="Node" unique_id=1946283175 node_paths=PackedStringArray("attack_player", "loop_player", "release_player")]
+script = ExtResource("1_acc")
+attack_player = NodePath("Attack")
+loop_player = NodePath("Loop")
+release_player = NodePath("Release")
+
+[node name="Attack" type="AudioStreamPlayer" parent="." unique_id=1102457938]
+stream = ExtResource("2_atk")
+
+[node name="Loop" type="AudioStreamPlayer" parent="." unique_id=1827336406]
+stream = ExtResource("3_hlp")
+
+[node name="Release" type="AudioStreamPlayer" parent="." unique_id=1456089237]
+stream = ExtResource("4_rel")

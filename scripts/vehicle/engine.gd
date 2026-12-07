@@ -22,8 +22,20 @@ extends Node
 
 @export var idle_rpm: float = 900.0
 @export var redline_rpm: float = 6500.0
+
+@export_group("Acceleration Modes")
+## Highest engine speed light acceleration may reach, in RPM. Light is the
+## default acceleration mode, so the car pulls away gently and holds this speed
+## in every gear instead of running to the redline. Hard acceleration removes
+## the cap.
+@export var light_acceleration_rpm: float = 3200.0
 ## Convergence rate while the engine free-revs, in 1/s.
 @export var rpm_response: float = 3.0
+## Convergence rate while engine speed falls toward a lower target, in 1/s.
+## Faster than rpm_response, so closing the throttle sheds revs in the time an
+## engine really takes instead of letting the needle hang. Coupled running is
+## unaffected: there the driveline sets the fall, at coupled_rpm_response.
+@export var rpm_fall_response: float = 8.0
 ## Convergence rate while the clutch ties the engine to the wheels, in 1/s.
 ## Much faster than rpm_response: once coupled, the car's inertia rather than
 ## the engine's sets the speed.
@@ -36,8 +48,10 @@ extends Node
 ## the clutch is engaged and road speed over-revs the engine.
 @export var over_rev_braking_torque_per_rpm: float = 0.05
 ## Closed-throttle drag torque at the redline, in N*m. Scales linearly with
-## engine speed; the caller scales it by how far the throttle is closed.
-@export var engine_braking_torque_at_redline: float = 40.0
+## engine speed; the caller scales it by how far the throttle is closed. High
+## enough that lifting off actually sheds revs - the car, not the needle, sets
+## the rate while the clutch is engaged.
+@export var engine_braking_torque_at_redline: float = 80.0
 
 @export_group("Stalling")
 ## Engine speed the engine's own torque can hold against an engaged clutch at
@@ -71,6 +85,8 @@ var _stall_timer: float = 0.0
 ## Set by stall() and cleared by set_running(true), so a stall can be told
 ## apart from an engine switched off with the key.
 var _stalled: bool = false
+## True while light acceleration limits the engine, which is the default.
+var _light_acceleration: bool = true
 
 
 func set_running(running: bool) -> void:
@@ -101,6 +117,23 @@ func stall() -> void:
 	set_running(false)
 	_stalled = true
 	engine_stalled.emit()
+
+
+## Switches the acceleration mode: light caps engine speed at
+## light_acceleration_rpm, hard runs to redline_rpm. The cap is enforced the same
+## way the redline is - by cutting torque, not by limiting the road speed - so
+## the car settles at the speed that mode allows in the gear it is in.
+func set_light_acceleration(light: bool) -> void:
+	_light_acceleration = light
+
+
+func is_light_acceleration() -> bool:
+	return _light_acceleration
+
+
+## The engine speed the current acceleration mode may not exceed, in RPM.
+func get_rev_limit_rpm() -> float:
+	return light_acceleration_rpm if _light_acceleration else redline_rpm
 
 
 func is_running() -> bool:
@@ -135,9 +168,17 @@ func get_engine_braking_torque() -> float:
 
 func is_limiter_active() -> bool:
 	# Tests the governing speed, not engine_rpm: engine_rpm's target is clamped to
-	# the redline, so testing it could never catch an over-rev coming from the
+	# the rev limit, so testing it could never catch an over-rev coming from the
 	# wheels.
-	return engine_running and _governing_rpm >= redline_rpm - limiter_band_rpm
+	return engine_running and _governing_rpm >= get_rev_limit_rpm() - get_limiter_band_rpm()
+
+
+## How far below the rev limit the limiter fires, in RPM. Only the redline needs
+## the band, because engine speed only approaches it asymptotically. Light
+## acceleration holds its limit exactly, so the car reaches
+## light_acceleration_rpm in every gear instead of settling a band below it.
+func get_limiter_band_rpm() -> float:
+	return 0.0 if _light_acceleration else limiter_band_rpm
 
 
 func is_torque_allowed() -> bool:
@@ -155,25 +196,34 @@ func update(
 	_external_torque_allowed = torque_allowed
 
 	var previous_rpm: float = engine_rpm
+	var rev_limit_rpm: float = get_rev_limit_rpm()
 	var target_rpm: float = 0.0
 	# A shift is treated as coupled to the driveline even though the clutch is
 	# out, so the needle is rev-matched to the gear being selected.
 	var speed_coupling: float = 1.0 if shift_sync else clampf(engagement, 0.0, 1.0)
 
 	if engine_running:
-		var free_rev_rpm: float = idle_rpm + throttle * (redline_rpm - idle_rpm)
+		var free_rev_rpm: float = idle_rpm + throttle * (rev_limit_rpm - idle_rpm)
 		var blended_rpm: float = lerpf(free_rev_rpm, driveline_rpm, speed_coupling)
 		# Clamping the target, not the current value, keeps the initial rise
 		# from zero smooth. The floor is the speed the engine's own torque
 		# supports rather than idle_rpm: at closed throttle nothing holds it
 		# up, so a slow driveline drags the engine down through the stall speed.
 		var supported_rpm: float = throttle_support_rpm * clampf(throttle, 0.0, 1.0)
-		target_rpm = clampf(blended_rpm, supported_rpm, redline_rpm)
+		target_rpm = clampf(blended_rpm, supported_rpm, rev_limit_rpm)
 
 	var response_rate: float = lerpf(rpm_response, coupled_rpm_response, speed_coupling)
+
+	# Falling toward a lower target is quicker than rising toward a higher one, so
+	# lifting off the accelerator drops the needle instead of letting it hang.
+	# With the clutch engaged the driveline already sets the rate, so this only
+	# speeds up the free-revving case.
+	if target_rpm < previous_rpm:
+		response_rate = lerpf(rpm_fall_response, coupled_rpm_response, speed_coupling)
+
 	var response: float = clampf(response_rate * delta, 0.0, 1.0)
 	engine_rpm = lerpf(engine_rpm, target_rpm, response)
-	engine_rpm = clampf(engine_rpm, 0.0, redline_rpm)
+	engine_rpm = clampf(engine_rpm, 0.0, rev_limit_rpm)
 
 	# Settle a stopped engine at exactly zero instead of approaching it forever.
 	if not engine_running and engine_rpm < 1.0:
