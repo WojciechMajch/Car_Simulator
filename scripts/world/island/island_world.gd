@@ -1,0 +1,317 @@
+@tool
+class_name IslandWorld
+extends Node3D
+## Builds the official island map from `data/island_layout.json`.
+##
+## The world is generated deterministically: the same layout, cell size and seed
+## always produce the same island. Everything is a child of this node, named by
+## system, so the terrain, the perimeter range, the roads, the highway furniture,
+## the camp sites and the scatter can be found and adjusted in the scene tree.
+##
+## The island is normally loaded from a baked scene: `tools/build_island_map.gd`
+## runs this generator once from the editor and writes every mesh, material and
+## collision shape to `res://scenes/island_map.tscn`, which can be opened and
+## edited on its own. That scene is what the game uses, so nothing has to be
+## generated at run time and the editor does not rebuild the island every time
+## the project is opened.
+##
+## If the baked scene is missing, this node falls back to generating the island
+## from `layout_path`, which is how the map was first made and how the bake tool
+## itself builds it.
+
+@export_file("*.json") var layout_path: String = "res://data/island_layout.json"
+## The baked map. Cleared, the island is generated every time instead.
+@export_file("*.tscn") var generated_scene_path: String = "res://scenes/island_map.tscn"
+
+@export_group("Grid")
+## Sample spacing of the height field, in metres. Divides both axes evenly.
+@export var cell_size: float = 12.5
+@export var terrain_seed: int = 20261208
+
+@export_group("Detail")
+## Side of one terrain mesh and collision chunk, in metres.
+@export var chunk_size: float = 500.0
+## Distance at which the chunk meshes hand over to the far mesh, in metres.
+@export var lod_distance: float = 2600.0
+## Sample spacing of the far terrain mesh, in metres.
+@export var far_cell_size: float = 50.0
+@export var scatter_enabled: bool = true
+
+@export_group("Generation")
+## Build the island while the scene is open in the editor. Turn off to open the
+## scene quickly and generate only when the game runs.
+@export var build_in_editor: bool = true
+
+@export_group("Spawns")
+## The car, placed on the highway at load.
+@export var vehicle: Node3D
+## The player, placed on the shoulder beside the car.
+@export var player: Node3D
+## Where along the highway the car starts, as `0..1` from the western cliff.
+@export_range(0.0, 1.0) var spawn_along_highway: float = 0.14
+
+## The height field every other system reads.
+var heightfield: IslandHeightfield
+var layout: IslandLayout
+
+## Set by `tools/build_island_map.gd` before `build()`: the bake needs the runtime
+## map, with its distance culling and far mesh, not the lighter editor preview.
+var baking: bool = false
+
+var _built: bool = false
+
+
+func _ready() -> void:
+	if Engine.is_editor_hint() and not build_in_editor:
+		return
+	build()
+
+
+## Loads or builds the whole island once. Safe to call from other scripts.
+func build() -> void:
+	if _built:
+		return
+	_built = true
+
+	var started := Time.get_ticks_msec()
+	if _load_generated_scene():
+		print("[IslandWorld] loaded %s in %d ms" % [
+			generated_scene_path.get_file(),
+			Time.get_ticks_msec() - started,
+		])
+	else:
+		_generate()
+
+	if not Engine.is_editor_hint():
+		_place_spawns()
+
+
+## Instantiates the baked map when there is one.
+func _load_generated_scene() -> bool:
+	if generated_scene_path.is_empty():
+		return false
+	if not ResourceLoader.exists(generated_scene_path):
+		return false
+
+	var packed := load(generated_scene_path) as PackedScene
+	if packed == null:
+		push_error("IslandWorld: %s is not a scene." % generated_scene_path)
+		return false
+
+	var map := packed.instantiate()
+	if map == null:
+		return false
+
+	map.name = "IslandMap"
+	add_child(map)
+
+	if Engine.is_editor_hint():
+		_show_unculled(map)
+
+	return true
+
+
+## Makes the baked map behave like the generated preview while it is open in the
+## editor. Its meshes carry the visibility ranges the game uses, and the editor
+## camera is culled by them too, so looking at the whole island from above would
+## hide the terrain outside `lod_distance` and draw the coarse far tiles instead.
+## Here the far tiles are hidden and the chunks are shown at every distance, so
+## the perimeter range is in the viewport wherever the camera goes. This changes
+## nothing that is saved: the bake keeps its LOD.
+func _show_unculled(map: Node) -> void:
+	for node in map.find_children("*", "GeometryInstance3D", true, false):
+		var geometry := node as GeometryInstance3D
+		if geometry == null:
+			continue
+		if geometry.name.begins_with("TerrainFar_"):
+			geometry.visible = false
+		else:
+			geometry.visibility_range_end = 0.0
+
+
+## Runs the procedural generator. This is the fallback, and the path the bake tool
+## drives when it writes the map out.
+func _generate() -> void:
+	var started := Time.get_ticks_msec()
+
+	layout = IslandLayout.load_from_file(layout_path)
+	if layout == null:
+		push_error("IslandWorld: could not load %s" % layout_path)
+		return
+
+	heightfield = IslandHeightfield.new()
+	heightfield.configure(
+		layout,
+		layout.width,
+		layout.depth,
+		cell_size,
+		terrain_seed
+	)
+	heightfield.build()
+
+	_build_terrain()
+	_build_backdrop()
+	_build_roads()
+	_build_highway()
+	_build_camps()
+	if scatter_enabled:
+		_build_scatter()
+
+	_build_bounds()
+	_build_spawn_anchor()
+
+	var elapsed := Time.get_ticks_msec() - started
+	print("[IslandWorld] %s built in %d ms (%d x %d samples, %d roads)" % [
+		layout_path.get_file(),
+		elapsed,
+		heightfield.cols + 1,
+		heightfield.rows + 1,
+		heightfield.roads.size(),
+	])
+
+
+func _build_terrain() -> void:
+	var terrain := IslandTerrain.new()
+	terrain.name = "Terrain"
+	terrain.chunk_size = chunk_size
+	terrain.lod_distance = lod_distance
+	terrain.far_cell_size = far_cell_size
+	add_child(terrain)
+	# The editor camera is culled by the same visibility ranges as the game camera,
+	# so the editor gets the map without them; the bake gets the LOD.
+	terrain.build(heightfield, Engine.is_editor_hint() and not baking)
+
+
+## The ranges beyond the map, so the skyline over the perimeter is more desert
+## rather than the cut edge of the terrain mesh.
+func _build_backdrop() -> void:
+	var backdrop := IslandBackdrop.new()
+	backdrop.name = "Backdrop"
+	add_child(backdrop)
+	backdrop.build(heightfield)
+
+
+func _build_roads() -> void:
+	var roads := IslandRoads.new()
+	roads.name = "Roads"
+	add_child(roads)
+	roads.build(heightfield)
+
+
+func _build_highway() -> void:
+	var highway := IslandHighway.new()
+	highway.name = "Highway"
+	add_child(highway)
+	highway.build(heightfield)
+
+
+func _build_camps() -> void:
+	var camps := IslandCamps.new()
+	camps.name = "Camps"
+	add_child(camps)
+	camps.build(heightfield)
+
+
+func _build_scatter() -> void:
+	var scatter := IslandScatter.new()
+	scatter.name = "Scatter"
+	add_child(scatter)
+	scatter.build(heightfield)
+
+
+## Invisible walls on the edges of the 8 x 5 km world, behind and above the
+## perimeter range. The rock is the barrier the player actually meets; these only
+## catch something that somehow got over a crest, so a vehicle cannot leave the
+## map entirely.
+func _build_bounds() -> void:
+	var half_width := layout.width * 0.5
+	var half_depth := layout.depth * 0.5
+	var bottom := -400.0
+	var top := 1100.0
+	var height := top - bottom
+	var center_y := (top + bottom) * 0.5
+
+	var walls := [
+		{"size": Vector3(layout.width, height, 4.0), "at": Vector3(0.0, center_y, -half_depth)},
+		{"size": Vector3(layout.width, height, 4.0), "at": Vector3(0.0, center_y, half_depth)},
+		{"size": Vector3(4.0, height, layout.depth), "at": Vector3(-half_width, center_y, 0.0)},
+		{"size": Vector3(4.0, height, layout.depth), "at": Vector3(half_width, center_y, 0.0)},
+	]
+
+	var bounds := Node3D.new()
+	bounds.name = "Bounds"
+	add_child(bounds)
+
+	for wall: Dictionary in walls:
+		var body := StaticBody3D.new()
+		body.position = wall["at"]
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = wall["size"]
+		shape.shape = box
+		body.add_child(shape)
+		bounds.add_child(body)
+
+
+## Places the car and the player at the spawn anchor, which is part of the
+## generated map. Reading it from the map rather than from the height field keeps
+## the spawn working when the island is loaded from a baked scene.
+func _place_spawns() -> void:
+	var anchor := find_child("SpawnAnchor", true, false) as Marker3D
+	if anchor == null:
+		return
+
+	if vehicle != null:
+		# The car's collision box hangs about 2 m above its origin, so drop the
+		# origin that far into the road to let it settle onto the surface.
+		vehicle.global_position = anchor.global_position - Vector3.UP * 1.9
+		vehicle.global_rotation = Vector3(0.0, anchor.global_rotation.y, 0.0)
+
+	if player != null:
+		player.global_position = (
+			anchor.global_position + anchor.global_basis.x * 7.0 + Vector3.UP * 0.2
+		)
+
+
+## Marks where the car starts, on the highway, facing down the road.
+func _build_spawn_anchor() -> void:
+	var points := _highway_points()
+	if points.is_empty():
+		return
+
+	var index := clampi(
+		int(round(spawn_along_highway * float(points.size() - 1))),
+		0,
+		points.size() - 1
+	)
+	var point := points[index]
+	var direction := _highway_direction(points, index)
+
+	var anchor := Marker3D.new()
+	anchor.name = "SpawnAnchor"
+	anchor.position = point
+	# The car's forward axis is -Z, so this faces it down the road.
+	anchor.rotation = Vector3(0.0, atan2(-direction.x, -direction.z), 0.0)
+	add_child(anchor)
+
+
+func _highway_points() -> PackedVector3Array:
+	if heightfield == null:
+		return PackedVector3Array()
+
+	for road: Dictionary in heightfield.roads:
+		if road["paved"]:
+			return road["points"]
+
+	return PackedVector3Array()
+
+
+func _highway_direction(points: PackedVector3Array, index: int) -> Vector3:
+	var a := points[maxi(index - 2, 0)]
+	var b := points[mini(index + 2, points.size() - 1)]
+	var direction := b - a
+	direction.y = 0.0
+	if direction.length_squared() < 0.0001:
+		return Vector3.RIGHT
+
+	return direction.normalized()

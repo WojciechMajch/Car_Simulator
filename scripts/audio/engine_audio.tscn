@@ -4,7 +4,7 @@
 [ext_resource type="AudioStream" uid="uid://b0xlh3xaemxio" path="res://Sounds/car_sounds_crank1.mp3" id="2_17hgr"]
 [ext_resource type="AudioStream" uid="uid://cvrr2ewt5h6ue" path="res://Sounds/car_sounds_Ignition.mp3" id="3_ign"]
 [ext_resource type="AudioStream" uid="uid://dslq0uu4l4mvu" path="res://Sounds/car_sounds_idle.mp3" id="4_idl"]
-[ext_resource type="AudioStream" path="res://Sounds/car_sounds_engine_stop.mp3" id="5_stp"]
+[ext_resource type="AudioStream" uid="uid://c1ufas08ukj3a" path="res://Sounds/car_sounds_engine_stop.mp3" id="5_stp"]
 
 [node name="EngineAudio" type="Node" unique_id=1194857755 node_paths=PackedStringArray("crank_player", "ignition_player", "idle_player", "stop_player")]
 script = ExtResource("1_aud")

@@ -1,0 +1,153 @@
+{
+  "name": "Main Island",
+  "version": 1,
+  "notes": "The basin outline, mountains and camps are in reference-drawing pixels (1124 x 622). Roads and highway widths are in world metres. The perimeter mountain range stands just outside the basin outline.",
+  "world": {
+    "width": 8000.0,
+    "depth": 5000.0,
+    "image_size": [1124, 622]
+  },
+  "basin_pixels": [
+    [58, 96], [66, 66], [84, 48], [108, 44], [128, 60], [142, 82], [156, 98],
+    [168, 76], [184, 62], [206, 72], [232, 62], [252, 74], [276, 84], [300, 82],
+    [318, 60], [342, 42], [362, 48], [378, 72], [400, 86], [424, 80], [444, 62],
+    [462, 44], [486, 46], [512, 58], [536, 60], [554, 76], [566, 104], [578, 74],
+    [592, 56], [610, 58], [624, 84], [646, 108], [668, 100], [692, 76], [716, 62],
+    [740, 56], [766, 44], [792, 40], [818, 52], [840, 40], [866, 30], [892, 26],
+    [918, 34], [940, 56], [962, 78], [984, 88], [1006, 98], [1018, 116],
+    [1002, 134], [982, 152], [966, 176], [954, 200], [940, 228], [930, 258],
+    [932, 288], [946, 318], [960, 346], [956, 376], [948, 404], [940, 434],
+    [928, 464], [912, 492], [896, 516], [882, 532], [874, 546], [888, 566],
+    [908, 592], [920, 612], [906, 600], [888, 574], [864, 556], [842, 552],
+    [820, 558], [800, 546], [778, 540], [756, 532], [734, 520], [712, 534],
+    [690, 542], [666, 532], [646, 514], [630, 488], [616, 454], [606, 416],
+    [602, 380], [608, 354], [616, 332], [600, 340], [584, 360], [570, 388],
+    [560, 418], [554, 448], [558, 478], [568, 504], [582, 526], [596, 544],
+    [580, 558], [556, 568], [530, 574], [504, 578], [480, 572], [456, 560],
+    [432, 546], [410, 534], [388, 548], [366, 560], [342, 570], [316, 578],
+    [288, 576], [262, 564], [244, 546], [232, 524], [236, 502], [226, 484],
+    [208, 474], [186, 466], [164, 456], [144, 470], [122, 476], [102, 462],
+    [88, 440], [76, 414], [64, 382], [54, 348], [46, 314], [38, 280], [28, 246],
+    [40, 214], [54, 184], [50, 152], [52, 122]
+  ],
+  "mountains": [
+    { "name": "West Rim", "px": [100, 175], "radius_px": [46, 32], "height": 175.0, "plateau": 0.34, "rotation": 20.0, "roughness": 8.0, "sharpness": 1.2 },
+    { "name": "West Butte", "px": [70, 258], "radius_px": [26, 34], "height": 150.0, "plateau": 0.4, "rotation": -12.0, "roughness": 7.0, "sharpness": 1.0 },
+    { "name": "Northwest Ridge", "px": [232, 158], "radius_px": [66, 28], "height": 205.0, "plateau": 0.28, "rotation": -6.0, "roughness": 10.0, "sharpness": 1.3 },
+    { "name": "Little Mesa", "px": [332, 202], "radius_px": [38, 22], "height": 140.0, "plateau": 0.44, "rotation": 8.0, "roughness": 6.0, "sharpness": 1.0 },
+    { "name": "North Spur", "px": [508, 192], "radius_px": [36, 27], "height": 165.0, "plateau": 0.3, "rotation": -15.0, "roughness": 8.0, "sharpness": 1.1 },
+    { "name": "High Plains Ridge", "px": [452, 248], "radius_px": [64, 26], "height": 195.0, "plateau": 0.24, "rotation": -4.0, "roughness": 9.0, "sharpness": 1.2 },
+    { "name": "North Central", "px": [655, 220], "radius_px": [44, 45], "height": 235.0, "plateau": 0.2, "rotation": 0.0, "roughness": 12.0, "sharpness": 1.4 },
+    { "name": "Northeast Massif", "px": [835, 220], "radius_px": [58, 54], "height": 295.0, "plateau": 0.16, "rotation": 12.0, "roughness": 14.0, "sharpness": 1.5 },
+    { "name": "East Range", "px": [920, 290], "radius_px": [52, 48], "height": 270.0, "plateau": 0.22, "rotation": -10.0, "roughness": 13.0, "sharpness": 1.4 },
+    { "name": "Central Mountain", "px": [580, 292], "radius_px": [62, 52], "height": 335.0, "plateau": 0.12, "rotation": 0.0, "roughness": 16.0, "sharpness": 1.6 },
+    { "name": "South Central Ridge", "px": [395, 390], "radius_px": [62, 30], "height": 215.0, "plateau": 0.26, "rotation": 6.0, "roughness": 10.0, "sharpness": 1.3 },
+    { "name": "Southwest Hill", "px": [190, 395], "radius_px": [44, 34], "height": 180.0, "plateau": 0.36, "rotation": -8.0, "roughness": 8.0, "sharpness": 1.1 },
+    { "name": "Southwest Mesa", "px": [295, 468], "radius_px": [28, 22], "height": 145.0, "plateau": 0.46, "rotation": 14.0, "roughness": 6.0, "sharpness": 1.0 },
+    { "name": "South Coast Ridge", "px": [435, 452], "radius_px": [48, 27], "height": 190.0, "plateau": 0.3, "rotation": -6.0, "roughness": 9.0, "sharpness": 1.2 },
+    { "name": "South East Mesa", "px": [665, 405], "radius_px": [41, 31], "height": 180.0, "plateau": 0.38, "rotation": 10.0, "roughness": 8.0, "sharpness": 1.1 },
+    { "name": "East Spur", "px": [795, 360], "radius_px": [36, 21], "height": 150.0, "plateau": 0.42, "rotation": -12.0, "roughness": 6.0, "sharpness": 1.0 },
+    { "name": "Southeast Massif", "px": [880, 365], "radius_px": [50, 37], "height": 255.0, "plateau": 0.2, "rotation": 6.0, "roughness": 12.0, "sharpness": 1.4 },
+    { "name": "Southeast Spur", "px": [860, 430], "radius_px": [24, 20], "height": 165.0, "plateau": 0.4, "rotation": 0.0, "roughness": 7.0, "sharpness": 1.1 }
+  ],
+  "camps": [
+    { "name": "West Bluff", "px": [100, 82], "radius": 85.0, "access": "gravel", "advantage": "Isolated coastal plateau above the western ranges" },
+    { "name": "North Flats", "px": [245, 105], "radius": 90.0, "access": "dirt", "advantage": "Open flat with the best road access on the island" },
+    { "name": "Coyote Wash", "px": [465, 100], "radius": 90.0, "access": "dirt", "advantage": "Near the northern mountains and their mineral seams" },
+    { "name": "North East Arm", "px": [900, 62], "radius": 80.0, "access": "dirt", "advantage": "Remote northern arm, hard to reach and easy to hold" },
+    { "name": "Southwest Draw", "px": [250, 455], "radius": 85.0, "access": "dirt", "advantage": "Defensible draw between the southwest hills" },
+    { "name": "Cove Head", "px": [505, 440], "radius": 85.0, "access": "gravel", "advantage": "Roadhead camp with the shortest run to the sealed tunnel" },
+    { "name": "South Bay", "px": [688, 480], "radius": 80.0, "access": "offroad", "advantage": "Remote bay with room for scrapyard and fuel works" },
+    { "name": "East Gate", "px": [905, 420], "radius": 80.0, "access": "offroad", "advantage": "Coastal shelf below the eastern massifs" }
+  ],
+  "highway": {
+    "name": "Route 9",
+    "surface": "paved",
+    "width": 16.0,
+    "max_grade": 0.055,
+    "blend": 40.0,
+    "points_px": [[57, 318], [200, 318], [340, 320], [470, 317], [533, 316]]
+  },
+  "roads": [
+    {
+      "name": "Northwest Service Road",
+      "surface": "gravel",
+      "width": 7.0,
+      "max_grade": 0.12,
+      "blend": 26.0,
+      "points": [[-2590, 56], [-2800, -200], [-3050, -620], [-3290, -1080], [-3380, -1480], [-3288, -1841]]
+    },
+    {
+      "name": "North Track",
+      "surface": "dirt",
+      "width": 5.5,
+      "max_grade": 0.14,
+      "blend": 22.0,
+      "points": [[-1470, 56], [-1620, -420], [-1440, -1000], [-1080, -1440], [-800, -1650], [-690, -1696]]
+    },
+    {
+      "name": "North Flat Track",
+      "surface": "dirt",
+      "width": 5.0,
+      "max_grade": 0.15,
+      "blend": 20.0,
+      "points": [[-1440, -1000], [-1700, -1420], [-1950, -1780], [-2256, -1656]]
+    },
+    {
+      "name": "Mining Access Road",
+      "surface": "gravel",
+      "width": 6.5,
+      "max_grade": 0.13,
+      "blend": 24.0,
+      "points": [[-690, -1696], [-300, -1560], [140, -1400], [420, -1330], [500, -1250]]
+    },
+    {
+      "name": "Northeast Pass",
+      "surface": "dirt",
+      "width": 5.5,
+      "max_grade": 0.15,
+      "blend": 22.0,
+      "points": [[-690, -1696], [-300, -1780], [150, -1800], [600, -1880], [1100, -1920], [1700, -1980], [2100, -2000], [2406, -2002]]
+    },
+    {
+      "name": "Southwest Spur",
+      "surface": "dirt",
+      "width": 5.5,
+      "max_grade": 0.14,
+      "blend": 22.0,
+      "points": [[-2100, 56], [-2300, 420], [-2400, 800], [-2360, 1050], [-2221, 1158]]
+    },
+    {
+      "name": "South Loop",
+      "surface": "gravel",
+      "width": 6.0,
+      "max_grade": 0.13,
+      "blend": 24.0,
+      "points": [[-2221, 1158], [-1850, 1240], [-1400, 1300], [-1100, 1450], [-800, 1420], [-560, 1280], [-406, 1037]]
+    },
+    {
+      "name": "Cove Trail",
+      "surface": "dirt",
+      "width": 5.0,
+      "max_grade": 0.15,
+      "blend": 20.0,
+      "points": [[-406, 1037], [-180, 1180], [80, 1300], [380, 1420], [640, 1420], [790, 1400], [897, 1359]]
+    },
+    {
+      "name": "Southeast Trail",
+      "surface": "offroad",
+      "width": 4.2,
+      "max_grade": 0.18,
+      "blend": 16.0,
+      "points": [[897, 1359], [1250, 1480], [1600, 1560], [1900, 1500], [2150, 1350], [2300, 1150], [2441, 876]]
+    },
+    {
+      "name": "Mesa Pass",
+      "surface": "offroad",
+      "width": 4.0,
+      "max_grade": 0.18,
+      "blend": 16.0,
+      "points": [[-406, 1037], [-560, 880], [-720, 650], [-820, 380], [-900, 180], [-980, 56]]
+    }
+  ]
+}
