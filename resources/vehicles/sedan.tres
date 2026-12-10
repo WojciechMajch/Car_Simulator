@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="VehicleStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_stats.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+vehicle_name = "Sedan"
+mass = 1200.0
+steering_force = 20000.0
+max_steering_yaw_rate = 1.2
+steering_full_yaw_speed = 6.0
+lateral_grip = 3.0
+brake_force = 9000.0
+rolling_resistance_coefficient = 0.015
+drag_coefficient = 0.3
+frontal_area = 1.5
+rolling_epsilon = 0.1
+suspension_spring_stiffness = 30000.0
+suspension_damping = 3000.0
+suspension_rest_length = 0.35
+suspension_max_travel = 0.25

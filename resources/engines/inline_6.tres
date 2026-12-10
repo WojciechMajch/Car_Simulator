@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="EngineSpecs" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/engine_specs.gd" id="1_specs"]
+
+[resource]
+script = ExtResource("1_specs")
+engine_name = "Inline 6, 6-speed"
+max_engine_force = 5400.0
+idle_rpm = 900.0
+redline_rpm = 6500.0
+light_acceleration_rpm = 3200.0
+rpm_response = 3.0
+rpm_fall_response = 8.0
+coupled_rpm_response = 12.0
+limiter_band_rpm = 50.0
+over_rev_braking_torque_per_rpm = 0.05
+engine_braking_torque_at_redline = 80.0
+throttle_support_rpm = 1500.0
+stall_rpm = 900.0
+stall_duration = 0.25
+gear_ratios = [-3.1999998, 0.0, 4.8899999, 2.9300001, 1.91, 1.4199999, 1.13, 0.95999998]
+final_drive = 3.9
+shift_clutch_threshold = 0.15
+shift_time = 0.25
+reverse_shift_speed_limit = 1.0

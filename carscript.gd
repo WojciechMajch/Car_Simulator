@@ -8,37 +8,21 @@ const GRAVITY: float = 9.8
 
 @export var acceleration: float = 30.0
 
-@export_group("Steering")
-## Yaw torque per rad/s of yaw-rate error, in N*m per (rad/s).
-@export var steering_force: float = 20000.0
-## Yaw rate the car holds at full lock, in rad/s.
-@export var steering_max_yaw_rate: float = 1.2
-## Speed at which full lock is available. Below it steering fades out, so the
-## car cannot pivot on the spot.
-@export var steering_full_yaw_speed: float = 6.0
-## Lateral velocity damping in 1/s. Stands in for tyre grip until the
-## VehicleBody3D migration supplies real wheels.
-@export var lateral_grip: float = 3.0
+@export_group("Configuration")
+## Chassis configuration for this vehicle. Mass, steering, brakes and resistance
+## are copied from here when the car enters the tree, so another vehicle is
+## another .tres instead of another controller. Engine and gearbox numbers stay
+## on the Drivetrain's own nodes.
+@export var stats: VehicleStats
+## Engine and gearbox configuration for this vehicle, forwarded to `drivetrain`
+## when the car enters the tree. Empty keeps whatever the Drivetrain's own nodes
+## are set to, so a car without a resource still runs.
+@export var engine_specs: EngineSpecs
 
 @export var drivetrain: Drivetrain
 @export var engine_audio: EngineAudio
 @export var acceleration_audio: AccelerationAudio
 @export var hard_acceleration_audio: AccelerationAudio
-
-@export_group("Resistance")
-## Rolling resistance as a fraction of the car's weight.
-@export var rolling_resistance_coefficient: float = 0.015
-## Aerodynamic drag coefficient, dimensionless.
-@export var drag_coefficient: float = 0.30
-## Frontal area in square metres.
-@export var frontal_area: float = 1.5
-## Below this speed rolling resistance fades out, so it cannot push a
-## stationary car backwards or make it oscillate around zero.
-@export var rolling_epsilon: float = 0.1
-
-@export_group("Braking")
-## Brake force at full input, in N.
-@export var brake_force: float = 9000.0
 
 @export_group("Occupancy")
 ## Set by the driver's seat. While false the car still simulates - engine, idle,
@@ -46,8 +30,27 @@ const GRAVITY: float = 9.8
 ## brake is held, so a car left idling stays where it was parked.
 @export var controls_enabled: bool = true
 
-@onready var wheel_front: Node3D = $car_model/FBX_Root/Car/wheels/Symmetry_1/wheel
-@onready var wheel_rear: Node3D = $car_model/FBX_Root/Car/wheels/Symmetry_1_2/wheel_3
+## Chassis values, copied from `stats` when the car enters the tree. They keep
+## the names and the defaults they had as exports, so a car with no resource
+## still drives exactly as before.
+var steering_force: float = 20000.0
+var steering_max_yaw_rate: float = 1.2
+var steering_full_yaw_speed: float = 6.0
+var lateral_grip: float = 3.0
+var brake_force: float = 9000.0
+var rolling_resistance_coefficient: float = 0.015
+var drag_coefficient: float = 0.30
+var frontal_area: float = 1.5
+var rolling_epsilon: float = 0.1
+
+## Wheels that spin with road speed. Looked up optionally, because a vehicle
+## whose model has no wheel nodes simply has none to turn.
+@onready var wheel_front: Node3D = get_node_or_null(
+	^"car_model/FBX_Root/Car/wheels/Symmetry_1/wheel"
+) as Node3D
+@onready var wheel_rear: Node3D = get_node_or_null(
+	^"car_model/FBX_Root/Car/wheels/Symmetry_1_2/wheel_3"
+) as Node3D
 
 @onready var rpm_label: Label = $"../Dashboard/panel/VBoxContainer/RPMlabel"
 @onready var gear_label: Label = $"../Dashboard/panel/VBoxContainer/Gearlabel"
@@ -57,6 +60,55 @@ const GRAVITY: float = 9.8
 ## Engine state at the end of the last frame, so the shut-down sound can be
 ## played once per shutdown instead of every frame the engine stays off.
 var _engine_was_running: bool = false
+
+
+func _ready() -> void:
+	apply_stats()
+	apply_engine_specs()
+
+	# A parked car writes the labels once, so the panel reads 0 / N / 0 instead of
+	# being blank while the player is on foot. Both cars write the same values at
+	# rest, so the order they load in does not matter.
+	update_dashboard()
+
+
+## Copies the chassis configuration onto the body. Called when the car enters
+## the tree, so the physics loop reads plain floats; call it again after
+## swapping `stats` at runtime. A car with no resource keeps the defaults
+## declared above rather than erroring every frame.
+func apply_stats() -> void:
+	if stats == null:
+		push_warning(
+			"carscript: %s has no VehicleStats; using built-in chassis defaults." % name
+		)
+		return
+
+	mass = stats.mass
+	steering_force = stats.steering_force
+	steering_max_yaw_rate = stats.max_steering_yaw_rate
+	steering_full_yaw_speed = stats.steering_full_yaw_speed
+	lateral_grip = stats.lateral_grip
+	brake_force = stats.brake_force
+	rolling_resistance_coefficient = stats.rolling_resistance_coefficient
+	drag_coefficient = stats.drag_coefficient
+	frontal_area = stats.frontal_area
+	rolling_epsilon = stats.rolling_epsilon
+
+
+## Copies the engine and gearbox configuration onto the Drivetrain. The engine
+## settings themselves stay owned by `CarEngine` and `Transmission`; this only
+## hands them the resource the vehicle carries.
+func apply_engine_specs() -> void:
+	if engine_specs == null:
+		return
+
+	if drivetrain == null:
+		push_warning(
+			"carscript: %s has EngineSpecs but no Drivetrain to apply them to." % name
+		)
+		return
+
+	drivetrain.apply_specs(engine_specs)
 
 
 func _physics_process(delta: float) -> void:
@@ -131,13 +183,18 @@ func _physics_process(delta: float) -> void:
 	# Steering
 	_apply_steering(speed)
 
-	# Wheel rotation
+	# Wheel rotation, where the model has wheels to turn.
 	var rotation_amount := speed * delta / drivetrain.wheel_radius
-	wheel_front.rotate_x(rotation_amount)
-	wheel_rear.rotate_x(rotation_amount)
+	if wheel_front != null:
+		wheel_front.rotate_x(rotation_amount)
+	if wheel_rear != null:
+		wheel_rear.rotate_x(rotation_amount)
 
-	# Dashboard
-	update_dashboard()
+	# Dashboard. Every vehicle in the level shares the same labels, so only the
+	# car the player is sitting in writes them; a parked car would otherwise
+	# overwrite the readout of the one being driven.
+	if controls_enabled:
+		update_dashboard()
 
 
 ## Steering as a yaw-rate target rather than a constant torque: a fixed torque
@@ -219,6 +276,10 @@ func _calculate_brake_force(speed: float, brake_input: float) -> float:
 
 
 func update_dashboard() -> void:
+	# A vehicle assembled without the level's dashboard has no labels to write.
+	if rpm_label == null:
+		return
+
 	var speed := linear_velocity.length() * KMH_PER_MS
 	
 	rpm_label.text = "RPM: %d" % int(drivetrain.get_engine_rpm())

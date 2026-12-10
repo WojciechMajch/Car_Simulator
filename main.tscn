@@ -1,21 +1,25 @@
 [gd_scene format=3 uid="uid://bnyl8efb3p0ag"]
 
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_0xm2m"]
+[ext_resource type="PackedScene" uid="uid://dk2mp8xq4vrnc" path="res://scripts/audio/acceleration_audio.tscn" id="1_acl"]
+[ext_resource type="PackedScene" uid="uid://bdq4hm2xk8rta" path="res://scripts/audio/hard_acceleration_audio.tscn" id="1_aha"]
+[ext_resource type="Script" uid="uid://bn1m8dk0l4o7m" path="res://scripts/world/desert_atmosphere.gd" id="1_atm"]
+[ext_resource type="PackedScene" uid="uid://b4lyrdtm22753" path="res://scripts/audio/engine_audio.tscn" id="1_aud"]
 [ext_resource type="PackedScene" path="res://scripts/vehicle/drivetrain.tscn" id="1_dtrn"]
+[ext_resource type="Resource" path="res://resources/engines/inline_6.tres" id="1_espec"]
 [ext_resource type="Script" uid="uid://rw0irfl17gdc" path="res://CameraFollowCar.gd" id="1_h2yge"]
 [ext_resource type="Script" uid="uid://benm1fgasvog1" path="res://scripts/world/highway.gd" id="1_hwy"]
 [ext_resource type="PackedScene" uid="uid://d0c2cld6itg7i" path="res://Models/Car_model.glb" id="1_ig7tw"]
-[ext_resource type="PackedScene" path="res://scripts/audio/engine_audio.tscn" id="1_aud"]
-[ext_resource type="PackedScene" path="res://scripts/audio/acceleration_audio.tscn" id="1_acl"]
-[ext_resource type="PackedScene" path="res://scripts/audio/hard_acceleration_audio.tscn" id="1_aha"]
-[ext_resource type="Script" path="res://scripts/world/terrain.gd" id="1_terr"]
-[ext_resource type="Script" path="res://scripts/world/desert_scatter.gd" id="1_veg"]
-[ext_resource type="Script" path="res://scripts/world/desert_atmosphere.gd" id="1_atm"]
-[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="1_ply"]
-[ext_resource type="Script" path="res://scripts/player/player_camera.gd" id="1_pcam"]
-[ext_resource type="Script" path="res://scripts/player/vehicle_interaction.gd" id="1_vint"]
-[ext_resource type="Script" path="res://scripts/vehicle/driver_seat.gd" id="1_seat"]
-[ext_resource type="Script" path="res://scripts/system/quit_handler.gd" id="1_quit"]
+[ext_resource type="Script" uid="uid://bacjx31lsgrsp" path="res://scripts/player/player_camera.gd" id="1_pcam"]
+[ext_resource type="Script" uid="uid://cagvwwpioowqb" path="res://scripts/player/player_controller.gd" id="1_ply"]
+[ext_resource type="Script" uid="uid://bxq7n4m2vktae" path="res://scripts/system/quit_handler.gd" id="1_quit"]
+[ext_resource type="PackedScene" path="res://Models/Crawford_Rancher/Crawford_Rancher.tscn" id="1_rmodel"]
+[ext_resource type="Resource" path="res://resources/vehicles/rancher.tres" id="1_rstat"]
+[ext_resource type="Script" uid="uid://dorwkkjv0mjpk" path="res://scripts/vehicle/driver_seat.gd" id="1_seat"]
+[ext_resource type="Script" uid="uid://p54dawdotiy8" path="res://scripts/world/terrain.gd" id="1_terr"]
+[ext_resource type="Script" uid="uid://bk6225kjefou0" path="res://scripts/world/desert_scatter.gd" id="1_veg"]
+[ext_resource type="Script" uid="uid://cstgfvee6h03n" path="res://scripts/player/vehicle_interaction.gd" id="1_vint"]
+[ext_resource type="Resource" path="res://resources/vehicles/sedan.tres" id="1_vstat"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_xbmls"]
 
@@ -32,20 +36,23 @@ data = PackedVector3Array(-71.685295, -29.074598, 192.21739, -82.631195, -28.662
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_gfowc"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_dmk7n"]
-
-[sub_resource type="BoxMesh" id="BoxMesh_xbmls"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_rancher"]
+size = Vector3(2.8, 2, 7.4)
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
 height = 1.8
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_player"]
+albedo_color = Color(0.28, 0.32, 0.36, 1)
+
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_player"]
 radius = 0.35
 height = 1.8
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_player"]
-albedo_color = Color(0.28, 0.32, 0.36, 1)
+[sub_resource type="BoxShape3D" id="BoxShape3D_dmk7n"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_xbmls"]
 
 [node name="Main" type="Node3D" unique_id=1422428275]
 
@@ -78,6 +85,8 @@ mass = 1200.0
 physics_material_override = SubResource("PhysicsMaterial_car")
 linear_damp_mode = 1
 script = ExtResource("1_0xm2m")
+stats = ExtResource("1_vstat")
+engine_specs = ExtResource("1_espec")
 drivetrain = NodePath("Drivetrain")
 engine_audio = NodePath("EngineAudio")
 acceleration_audio = NodePath("AccelerationAudio")
@@ -111,6 +120,43 @@ shape = SubResource("BoxShape3D_gfowc")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 5)
 script = ExtResource("1_h2yge")
 offset = Vector3(0, 4, 5)
+
+[node name="Rancher" type="RigidBody3D" parent="." unique_id=352069887 node_paths=PackedStringArray("drivetrain", "engine_audio", "acceleration_audio", "hard_acceleration_audio")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 7.4, 1.2907085, -14)
+mass = 2600.0
+physics_material_override = SubResource("PhysicsMaterial_car")
+linear_damp_mode = 1
+script = ExtResource("1_0xm2m")
+stats = ExtResource("1_rstat")
+engine_specs = ExtResource("1_espec")
+drivetrain = NodePath("Drivetrain")
+engine_audio = NodePath("EngineAudio")
+acceleration_audio = NodePath("AccelerationAudio")
+hard_acceleration_audio = NodePath("HardAccelerationAudio")
+
+[node name="DriverSeat" type="Marker3D" parent="Rancher" unique_id=2100785034]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 2.1, 0.6)
+script = ExtResource("1_seat")
+
+[node name="car_model" parent="Rancher" unique_id=1552502557 instance=ExtResource("1_rmodel")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0, 1.27, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Rancher" unique_id=201181070]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -0.7238226)
+shape = SubResource("BoxShape3D_rancher")
+
+[node name="Drivetrain" parent="Rancher" unique_id=2124395786 instance=ExtResource("1_dtrn")]
+
+[node name="EngineAudio" parent="Rancher" unique_id=212091106 instance=ExtResource("1_aud")]
+
+[node name="AccelerationAudio" parent="Rancher" unique_id=1879249266 instance=ExtResource("1_acl")]
+
+[node name="HardAccelerationAudio" parent="Rancher" unique_id=304931352 instance=ExtResource("1_aha")]
+
+[node name="DrivingCamera" type="Camera3D" parent="Rancher" unique_id=2102652318]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.5, 8.5)
+script = ExtResource("1_h2yge")
+offset = Vector3(0, 4.5, 8.5)
 
 [node name="Player" type="CharacterBody3D" parent="." unique_id=941010 node_paths=PackedStringArray("camera", "collision_shape")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 2.1, -3)

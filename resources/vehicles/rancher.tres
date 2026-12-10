@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="VehicleStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_stats.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+vehicle_name = "Crawford Rancher"
+mass = 2600.0
+steering_force = 24000.0
+max_steering_yaw_rate = 0.75
+steering_full_yaw_speed = 9.0
+lateral_grip = 3.6
+brake_force = 16000.0
+rolling_resistance_coefficient = 0.03
+drag_coefficient = 0.55
+frontal_area = 3.2
+rolling_epsilon = 0.15
+suspension_spring_stiffness = 45000.0
+suspension_damping = 4500.0
+suspension_rest_length = 0.42
+suspension_max_travel = 0.32

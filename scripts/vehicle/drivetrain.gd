@@ -81,6 +81,23 @@ func _ready() -> void:
 		push_error("Drivetrain: engine, clutch and transmission must all be assigned.")
 
 
+## Replaces the engine, the gearbox and the engine's output with an
+## `EngineSpecs` resource. Called by the vehicle controller when the car enters
+## the tree, so the same drivetrain scene carries a different engine as data.
+## The chassis numbers stay on the body; only what the engine and gearbox produce
+## is copied here.
+func apply_specs(specs: EngineSpecs) -> void:
+	if specs == null:
+		return
+
+	if engine != null:
+		engine.apply_specs(specs)
+	if transmission != null:
+		transmission.apply_specs(specs)
+
+	max_engine_force = specs.max_engine_force
+
+
 func update(
 	delta: float,
 	accelerate_input: float,

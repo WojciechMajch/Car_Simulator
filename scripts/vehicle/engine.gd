@@ -89,6 +89,24 @@ var _stalled: bool = false
 var _light_acceleration: bool = true
 
 
+## Replaces the engine's settings with an `EngineSpecs` resource. Called by the
+## drivetrain when the vehicle supplies one, so a different engine is a different
+## resource instead of a different node or script.
+func apply_specs(specs: EngineSpecs) -> void:
+	idle_rpm = specs.idle_rpm
+	redline_rpm = specs.redline_rpm
+	light_acceleration_rpm = specs.light_acceleration_rpm
+	rpm_response = specs.rpm_response
+	rpm_fall_response = specs.rpm_fall_response
+	coupled_rpm_response = specs.coupled_rpm_response
+	limiter_band_rpm = specs.limiter_band_rpm
+	over_rev_braking_torque_per_rpm = specs.over_rev_braking_torque_per_rpm
+	engine_braking_torque_at_redline = specs.engine_braking_torque_at_redline
+	throttle_support_rpm = specs.throttle_support_rpm
+	stall_rpm = specs.stall_rpm
+	stall_duration = specs.stall_duration
+
+
 func set_running(running: bool) -> void:
 	if running == engine_running:
 		return

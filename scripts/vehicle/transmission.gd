@@ -65,6 +65,21 @@ func _rebuild_gear_map() -> void:
 		push_error("Transmission: gear_ratios has no forward gear.")
 
 
+## Replaces the gearbox's settings with an `EngineSpecs` resource and rebuilds the
+## gear map from the new ratios. The box lands in neutral: the ratios it held
+## before no longer describe the gear it was in.
+func apply_specs(specs: EngineSpecs) -> void:
+	gear_ratios = specs.gear_ratios.duplicate()
+	final_drive = specs.final_drive
+	shift_clutch_threshold = specs.shift_clutch_threshold
+	shift_time = specs.shift_time
+	reverse_shift_speed_limit = specs.reverse_shift_speed_limit
+
+	_rebuild_gear_map()
+	_current_index = _neutral_index
+	shift_timer = 0.0
+
+
 func tick(delta: float) -> void:
 	shift_timer = maxf(shift_timer - delta, 0.0)
 
