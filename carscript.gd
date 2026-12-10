@@ -24,6 +24,11 @@ const GRAVITY: float = 9.8
 @export var acceleration_audio: AccelerationAudio
 @export var hard_acceleration_audio: AccelerationAudio
 
+@export_group("Wheels")
+## Wheel nodes that roll with road speed, one entry per wheel. A model whose
+## wheels are part of the body simply leaves this empty and has none to turn.
+@export var wheels: Array[Node3D] = []
+
 @export_group("Occupancy")
 ## Set by the driver's seat. While false the car still simulates - engine, idle,
 ## audio and dashboard keep running - but every driving input is ignored and the
@@ -43,19 +48,20 @@ var drag_coefficient: float = 0.30
 var frontal_area: float = 1.5
 var rolling_epsilon: float = 0.1
 
-## Wheels that spin with road speed. Looked up optionally, because a vehicle
-## whose model has no wheel nodes simply has none to turn.
-@onready var wheel_front: Node3D = get_node_or_null(
-	^"car_model/FBX_Root/Car/wheels/Symmetry_1/wheel"
-) as Node3D
-@onready var wheel_rear: Node3D = get_node_or_null(
-	^"car_model/FBX_Root/Car/wheels/Symmetry_1_2/wheel_3"
-) as Node3D
-
-@onready var rpm_label: Label = $"../Dashboard/panel/VBoxContainer/RPMlabel"
-@onready var gear_label: Label = $"../Dashboard/panel/VBoxContainer/Gearlabel"
-@onready var speed_label: Label = $"../Dashboard/panel/VBoxContainer/Speedlabel"
-@onready var mode_label: Label = $"../Dashboard/panel/VBoxContainer/Modelabel"
+## The level's dashboard, looked up softly because a vehicle scene also loads on
+## its own; a car without a dashboard simply writes no readout.
+@onready var rpm_label: Label = get_node_or_null(
+	^"../Dashboard/panel/VBoxContainer/RPMlabel"
+) as Label
+@onready var gear_label: Label = get_node_or_null(
+	^"../Dashboard/panel/VBoxContainer/Gearlabel"
+) as Label
+@onready var speed_label: Label = get_node_or_null(
+	^"../Dashboard/panel/VBoxContainer/Speedlabel"
+) as Label
+@onready var mode_label: Label = get_node_or_null(
+	^"../Dashboard/panel/VBoxContainer/Modelabel"
+) as Label
 
 ## Engine state at the end of the last frame, so the shut-down sound can be
 ## played once per shutdown instead of every frame the engine stays off.
@@ -184,11 +190,7 @@ func _physics_process(delta: float) -> void:
 	_apply_steering(speed)
 
 	# Wheel rotation, where the model has wheels to turn.
-	var rotation_amount := speed * delta / drivetrain.wheel_radius
-	if wheel_front != null:
-		wheel_front.rotate_x(rotation_amount)
-	if wheel_rear != null:
-		wheel_rear.rotate_x(rotation_amount)
+	_roll_wheels(speed, delta)
 
 	# Dashboard. Every vehicle in the level shares the same labels, so only the
 	# car the player is sitting in writes them; a parked car would otherwise
@@ -210,6 +212,59 @@ func _apply_steering(speed: float) -> void:
 	var yaw_rate: float = angular_velocity.dot(Vector3.UP)
 
 	apply_torque(Vector3.UP * (target_yaw_rate - yaw_rate) * steering_force)
+
+
+## Rolls every wheel that `wheels` names, each about its own axle. Two things
+## are worked out per wheel instead of assumed: the axle is the car's lateral
+## axis mapped into the wheel's own space, so a wheel node that is mirrored or
+## already rotated turns the way it points, and the turn happens around the
+## middle of the wheel's mesh rather than the node's origin, which on the
+## imported models sits off the axle - turning the node as it is would swing the
+## wheel out of its arch instead of rolling it.
+func _roll_wheels(speed: float, delta: float) -> void:
+	if wheels.is_empty():
+		return
+
+	var lateral: Vector3 = global_transform.basis.x.normalized()
+
+	for wheel: Node3D in wheels:
+		if wheel == null or not wheel.is_inside_tree():
+			continue
+
+		# Forward travel turns the wheels the other way round the right-hand
+		# axis, so a positive road speed is a negative roll angle.
+		var angle: float = -speed * delta / _wheel_radius(wheel)
+		if is_zero_approx(angle):
+			continue
+
+		var axle: Vector3 = wheel.global_transform.basis.inverse() * lateral
+		var centre: Vector3 = _wheel_centre(wheel)
+		wheel.transform = wheel.transform \
+			* Transform3D(Basis.IDENTITY, centre) \
+			* Transform3D(Basis(axle.normalized(), angle), Vector3.ZERO) \
+			* Transform3D(Basis.IDENTITY, -centre)
+
+
+## A wheel's rolling radius, taken from its own mesh so a model with larger
+## wheels does not appear to slip. A wheel that is not a mesh of its own falls
+## back to the radius the drivetrain is geared for.
+func _wheel_radius(wheel: Node3D) -> float:
+	var mesh_instance: MeshInstance3D = wheel as MeshInstance3D
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return drivetrain.wheel_radius
+
+	var size: Vector3 = mesh_instance.mesh.get_aabb().size
+	return maxf(maxf(size.x, size.y), size.z) * 0.5
+
+
+## The middle of a wheel's mesh, in the wheel node's own space. That is the point
+## the wheel spins around; the node's origin is not on the axle in these models.
+func _wheel_centre(wheel: Node3D) -> Vector3:
+	var mesh_instance: MeshInstance3D = wheel as MeshInstance3D
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return Vector3.ZERO
+
+	return mesh_instance.mesh.get_aabb().get_center()
 
 
 ## The only place the drivetrain pushes the car. The drive force arrives already

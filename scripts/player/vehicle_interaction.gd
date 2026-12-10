@@ -141,7 +141,10 @@ func _enter(seat: DriverSeat) -> void:
 	if seat_camera != null:
 		seat_camera.set_active(true)
 	walking_camera.set_active(false)
-	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+	# The mouse stays captured while driving so the chase camera can be orbited.
+	# The car takes no mouse input of its own, and the keys are what drive it.
+	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 	_show_message("")
 	if prompt_label != null:

@@ -1,13 +1,47 @@
 class_name DrivingCamera
 extends Camera3D
+## Third-person chase camera for a vehicle.
+##
+## The camera orbits the car on two independent angles: `_yaw` is added to the
+## car's own heading, so it turns the camera around the car, and `_pitch` only
+## lifts the camera up or down. Pitch is clamped short of straight down, so no
+## vertical movement can carry the camera over the car and leave it in front of
+## it, and the camera's up vector never rolls over.
+##
+## The orbit is built around the world up axis from the car's heading alone: the
+## car may pitch on a ramp or roll into a slide, and the camera still keeps its
+## place behind it.
+##
+## `offset` describes the resting view - `z` is how far behind the car the
+## camera sits and `y` how far above it - so the orbit radius and the starting
+## pitch come from the offset and the view at rest is the one the scene asked
+## for.
 
 @export var target: Node3D
+## Resting view from the car, in m. `x` is unused.
 @export var offset: Vector3 = Vector3(0.0, 3.0, 6.0)
 @export var follow_speed: float = 8.0
 @export var look_ahead: Vector3 = Vector3(0.0, 1.0, 0.0)
 
+@export_group("Orbit")
+## Radians of orbit per pixel of mouse motion.
+@export var mouse_sensitivity: float = 0.0022
+## Lowest pitch in degrees: negative drops the camera below the car.
+@export var min_pitch_degrees: float = -20.0
+## Highest pitch in degrees, kept clear of straight down so looking almost
+## straight at the car still leaves the view the right way up.
+@export var max_pitch_degrees: float = 80.0
+
 ## False while the player is on foot and the walking camera is current.
 var active: bool = true
+
+## Orbit angles in radians. `_yaw` is relative to the car's heading, so 0 always
+## means directly behind it.
+var _yaw: float = 0.0
+var _pitch: float = 0.0
+## Orbit radius and resting pitch, both taken from `offset`.
+var _distance: float = 1.0
+var _rest_pitch: float = 0.0
 
 ## Set on activation so the camera snaps behind the car instead of sweeping in
 ## from wherever it was left while the player was walking.
@@ -19,13 +53,45 @@ func _ready() -> void:
 	if target == null and get_parent() is Node3D:
 		target = get_parent() as Node3D
 
+	_distance = maxf(Vector2(offset.z, offset.y).length(), 0.1)
+	_rest_pitch = atan2(offset.y, offset.z)
+	_pitch = _rest_pitch
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not active or not (event is InputEventMouseMotion):
+		return
+	if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		return
+
+	var motion: InputEventMouseMotion = event as InputEventMouseMotion
+
+	# Horizontal motion turns the orbit around the car; vertical motion only
+	# tilts it. `_pitch` is clamped, so the two never mix and the orbit can never
+	# come round the other way because of the tilt.
+	_yaw -= motion.relative.x * mouse_sensitivity
+	_pitch = clampf(
+		_pitch + motion.relative.y * mouse_sensitivity,
+		deg_to_rad(min_pitch_degrees),
+		deg_to_rad(max_pitch_degrees)
+	)
 
 func _physics_process(delta: float) -> void:
 	if not target or not active:
 		return
 
-	# Calculate the desired position behind the car based on its rotation
-	var desired_position = target.global_transform * offset
+	# The car's heading with the car's own pitch and roll removed, so the orbit
+	# stays level while the car climbs, dives or leans.
+	var behind: Vector3 = Vector3(target.global_basis.z.x, 0.0, target.global_basis.z.z)
+	if behind.length_squared() < 0.0001:
+		behind = Vector3.BACK
+	behind = behind.normalized().rotated(Vector3.UP, _yaw)
+
+	# Yaw moves the camera around the ring, pitch moves it up and down that ring,
+	# and both are applied to the same radius, so the horizontal angle is the same
+	# at every pitch.
+	var desired_position: Vector3 = target.global_position \
+		+ behind * (_distance * cos(_pitch)) \
+		+ Vector3.UP * (_distance * sin(_pitch))
 
 	if _snap:
 		global_position = desired_position
@@ -36,11 +102,13 @@ func _physics_process(delta: float) -> void:
 	# Look slightly above the car's center
 	look_at(target.global_position + look_ahead, Vector3.UP)
 
-
 ## Called by VehicleInteraction when the player takes or leaves the seat.
 func set_active(value: bool) -> void:
 	active = value
 
 	if active:
+		# Come back behind the car, whatever the view was left at.
+		_yaw = 0.0
+		_pitch = _rest_pitch
 		_snap = true
 		make_current()
