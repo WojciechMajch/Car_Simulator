@@ -163,6 +163,14 @@ func update(
 	_wheel_force = _calculate_wheel_force()
 
 
+func reset_motion() -> void:
+	_pending_shift_direction = 0
+	_rev_matching = false
+	_drive_throttle = 0.0
+	_wheel_force = 0.0
+	transmission.select_neutral()
+
+
 func request_shift(direction: int) -> void:
 	_pending_shift_direction = direction
 
