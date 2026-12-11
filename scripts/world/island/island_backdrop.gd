@@ -28,7 +28,7 @@ var heightfield: IslandHeightfield
 ## How far the backdrop is tinted towards the fog colour. The engine's fog does
 ## most of the work; this keeps the far side of the band from ending in a hard
 ## silhouette.
-@export var haze_color: Color = Color(0.7, 0.75, 0.88)
+@export var haze_color: Color = Color(0.9, 0.78, 0.64)
 @export_range(0.0, 1.0) var haze: float = 0.35
 
 var _ridge := FastNoiseLite.new()

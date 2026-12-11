@@ -37,6 +37,20 @@ extends Node3D
 @export var far_cell_size: float = 50.0
 @export var scatter_enabled: bool = true
 
+@export_group("Atmosphere")
+## Distant ground near the horizon wavers in the heat (a full-screen pass).
+@export var heat_shimmer: bool = true:
+	set(value):
+		heat_shimmer = value
+		if _atmosphere != null:
+			_atmosphere.set_heat_shimmer(value)
+## Dust motes and faint sand clouds drifting with the wind around the camera.
+@export var dust_particles: bool = true:
+	set(value):
+		dust_particles = value
+		if _atmosphere != null:
+			_atmosphere.set_dust(value)
+
 @export_group("Generation")
 ## Build the island while the scene is open in the editor. Turn off to open the
 ## scene quickly and generate only when the game runs.
@@ -67,6 +81,7 @@ var baking: bool = false
 var _built: bool = false
 var _road_index: IslandRoadIndex
 var _props: IslandProps
+var _atmosphere: IslandAtmosphere
 var _landmarks: IslandLandmarks
 
 
@@ -170,6 +185,7 @@ func _generate() -> void:
 	if scatter_enabled:
 		_build_scatter()
 	_build_details()
+	_build_atmosphere()
 
 	_build_bounds()
 	_build_spawn_anchor()
@@ -236,6 +252,16 @@ func _build_scatter() -> void:
 	scatter.road_index = _road_index
 	add_child(scatter)
 	scatter.build(heightfield)
+
+
+## Heat shimmer and blowing dust; only in the running game, not in the editor.
+func _build_atmosphere() -> void:
+	if Engine.is_editor_hint() or baking:
+		return
+	_atmosphere = IslandAtmosphere.new()
+	_atmosphere.name = "Atmosphere"
+	add_child(_atmosphere)
+	_atmosphere.build(heightfield, heat_shimmer, dust_particles)
 
 
 ## Power line, wrecks, pumpjacks, drums, fences and bones.
