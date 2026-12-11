@@ -18,11 +18,11 @@ The island atmosphere SHALL use a stylized, warm and saturated grade: colour sat
 
 ### Requirement: The sky and distance are hazy
 
-The island sky SHALL be a soft colour gradient with a warm glow around the sun and a few light clouds, and the scene SHALL fade distant terrain into fog in the sky's horizon colour (aerial perspective), so depth reads clearly without a hard map edge.
+The island sky SHALL be a soft colour gradient with a warm glow around the sun and a few light clouds, and the scene SHALL fade distant terrain into a warm, sand-coloured haze (aerial perspective), never a blue one, so depth reads clearly without a hard map edge.
 
 #### Scenario: Looking across the basin
 - **WHEN** the car looks toward distant mountains
-- **THEN** they fade smoothly into the sky colour and the nearer ground stays saturated
+- **THEN** they fade smoothly into a sandy haze and the nearer ground stays saturated
 
 #### Scenario: Looking down the highway
 - **WHEN** the car looks along the highway
@@ -53,3 +53,19 @@ The sun SHALL sit at about `30°` elevation with shadows on and a shadow distanc
 #### Scenario: Driving past scenery
 - **WHEN** the car passes rocks, trees and props
 - **THEN** their shadows are crisp and the car casts a clear shadow on the road
+
+### Requirement: Hot, dusty air
+
+The island SHALL show heat shimmer that makes distant ground near the horizon waver, and dust motes and faint sand clouds that drift with the wind around the camera. Both SHALL be visual only, switchable separately, and off in the editor.
+
+#### Scenario: Looking down a long straight
+- **WHEN** the player looks along the highway toward the horizon
+- **THEN** the far ground wavers slightly while the near road stays sharp
+
+#### Scenario: Switching it off
+- **WHEN** heat shimmer or dust is turned off on the island world
+- **THEN** that effect disappears and nothing else changes
+
+#### Scenario: Standing still
+- **WHEN** the player stands still in the open
+- **THEN** specks of dust and thin veils of sand drift past with the wind

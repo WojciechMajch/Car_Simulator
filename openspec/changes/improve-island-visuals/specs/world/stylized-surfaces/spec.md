@@ -46,7 +46,7 @@ Every road SHALL be cut into the terrain as a flat bed wider than the road, blen
 
 ### Requirement: Shading changes do not touch collision
 
-Shading changes SHALL NOT add, remove or alter any collision shape of the terrain, roads or props.
+Shading changes SHALL NOT add, remove or alter any collision shape. The terrain collision changes only through the height field (road beds, dunes, dry lakes), from which mesh and collision are built together; vehicle collision and driving physics stay unchanged.
 
 #### Scenario: Driving after the change
 - **WHEN** the car drives the same route as before the change

@@ -1,12 +1,12 @@
 ## Purpose
 
-Defines the small details along the island's roads (surface decals and roadside markers) that make the roads look used and readable.
+Defines the details along the island's roads and in the open desert (decals, markers, guardrails, power line, props and cover) that make the map look used, readable and playable.
 
 ## ADDED Requirements
 
-### Requirement: Roads carry dust and tyre marks
+### Requirement: Roads carry dust, tyre marks and sand drifts
 
-Roads SHALL show tyre marks and dust patches as decals placed deterministically along them, which do not affect physics and fade out with distance.
+Roads SHALL show tyre marks, dust patches and tongues of sand blown over their edges as decals placed deterministically along them, which do not affect physics and fade out with distance.
 
 #### Scenario: Driving the highway
 - **WHEN** the car drives the highway
@@ -39,3 +39,27 @@ Paved and gravel roads SHALL have a strip of loose gravel along both edges that 
 #### Scenario: Road edge
 - **WHEN** the player looks at the edge of the highway or a gravel road
 - **THEN** a gravel strip lies between the road and the terrain
+
+### Requirement: A power line follows the highway
+
+Wooden power poles SHALL line one side of the highway at regular intervals, some slightly leaning, carrying three sagging wires between them. Poles SHALL have collision; wires SHALL NOT.
+
+#### Scenario: Driving the highway
+- **WHEN** the car drives the highway
+- **THEN** a line of poles with sagging wires runs beside it, off the road
+
+### Requirement: Cover for gunfights
+
+Rusted car wrecks (upright, on their side or on their roof), cover rocks and oil drums SHALL be placed beside roads, around camps and in the open desert, each with collision, so players find cover in most places. They SHALL stand off every road surface and leave room to drive between them.
+
+#### Scenario: Taking cover
+- **WHEN** a player crouches behind a wreck, rock or drum
+- **THEN** it blocks shots and the car cannot drive through it
+
+### Requirement: Small desert props
+
+Animal skulls and bones and runs of old wooden fence with gaps SHALL be scattered in the desert and along dirt and gravel roads, without collision, so they never block driving.
+
+#### Scenario: Driving through a fence
+- **WHEN** the car drives through an old fence
+- **THEN** it passes without being stopped

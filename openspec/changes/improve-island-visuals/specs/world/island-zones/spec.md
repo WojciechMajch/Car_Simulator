@@ -1,20 +1,20 @@
 ## Purpose
 
-Defines the island's biome zones (desert, steppe, forest, coast), where they lie and how they blend, so each part of the map is recognisable.
+Defines the island's four desert zones, where they lie and how they blend, so each part of the map is recognisable.
 
 ## ADDED Requirements
 
-### Requirement: The island has four recognisable zones
+### Requirement: The island has four recognisable desert zones
 
-The basin floor SHALL be divided into desert, steppe, forest and coast zones, each with its own ground colours and plant species, blended over soft, noise-warped transitions of a few hundred metres. Zones SHALL only change colour and decoration, never terrain height or collision.
+The basin floor SHALL be divided into four desert moods: golden sand in the west, bleached flats in the centre, terracotta badlands in the east and a pale dune sea in the south. Each SHALL have its own ground colours and plant density, blended over soft, noise-warped transitions of a few hundred metres. Nothing on the island SHALL be green.
 
 #### Scenario: Driving east from the spawn
 - **WHEN** the car drives the highway from the western spawn toward the east
-- **THEN** warm desert sand with cacti gives way to golden steppe grass with scattered round trees, and later to green forest with pines
+- **THEN** golden sand gives way to pale flats and later to red-brown badlands
 
 #### Scenario: Southern shore
 - **WHEN** the car reaches the south of the basin around the bay camps
-- **THEN** the ground turns to pale sand with palms and dune grass
+- **THEN** the ground turns to pale dune sand with sparse dry grass
 
 #### Scenario: Zone border
 - **WHEN** the car crosses from one zone to the next
