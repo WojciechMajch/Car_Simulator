@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://vehicles/sedan.tscn" id="18_sedan"]
 [ext_resource type="PackedScene" path="res://vehicles/rancher.tscn" id="19_rancher"]
 [ext_resource type="PackedScene" path="res://vehicles/billiard.tscn" id="20_billiard"]
+[ext_resource type="PackedScene" path="res://vehicles/kingsley_eldoro.tscn" id="22_eldoro"]
 [ext_resource type="Environment" path="res://resources/environment/island_environment.tres" id="21_env"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
@@ -75,7 +76,7 @@ shadow_max_distance = 300.0
 script = ExtResource("1_isl")
 vehicle = NodePath("../Car")
 player = NodePath("../Player")
-parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard")]
+parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath("../KingsleyEldoro")]
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]
 
@@ -151,3 +152,6 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -316
 
 [node name="Billiard" parent="." unique_id=1552428992 instance=ExtResource("20_billiard")]
 transform = Transform3D(0.001978, 0, -0.999998, 0, 1, 0, 0.999998, 0, 0.001978, -3157.287, 35.62, 58.28033)
+
+[node name="KingsleyEldoro" parent="." instance=ExtResource("22_eldoro")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3147, 35, 66)
