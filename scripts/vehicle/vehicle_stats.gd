@@ -19,16 +19,15 @@ extends Resource
 @export_range(0.0, 2.0, 0.005, "suffix:1/s") var chassis_angular_damping: float = 0.025
 
 @export_group("Steering")
-## Normal full lock. The low-speed and handbrake settings add travel to this.
-@export_range(10.0, 65.0, 0.5, "degrees") var maximum_steering_angle: float = 52.0
-@export_range(0.0, 20.0, 0.5, "degrees") var parking_steering_extra: float = 12.0
+## Mechanical full lock. It is the same at parking and highway speeds.
+@export_range(10.0, 72.0, 0.5, "degrees") var maximum_steering_angle: float = 62.0
+@export_range(0.8, 2.5, 0.01, "suffix:s") var steering_lock_time: float = 1.50
 @export_range(0.0, 15.0, 0.5, "degrees") var handbrake_steering_extra: float = 7.0
-@export_range(10.0, 360.0, 1.0, "suffix:°/s") var steering_input_speed: float = 175.0
-@export_range(10.0, 360.0, 1.0, "suffix:°/s") var steering_centering_speed: float = 195.0
-## Reduces initial input speed at road speeds while preserving full lock.
-@export_range(0.3, 1.0) var road_steering_response: float = 0.73
-## Fraction of the geometric inside/outside steering difference at parking speed.
-@export_range(0.0, 1.0) var ackermann_strength: float = 0.92
+@export_range(10.0, 360.0, 1.0, "suffix:°/s") var steering_centering_speed: float = 185.0
+@export_range(10.0, 360.0, 1.0, "suffix:°/s") var steering_reversal_speed: float = 165.0
+@export_range(10.0, 360.0, 1.0, "suffix:°/s") var countersteering_speed: float = 245.0
+## Fraction of the geometric inside/outside steering difference.
+@export_range(0.0, 1.0) var ackermann_strength: float = 0.88
 
 @export_group("Tires and Drift")
 ## Lateral force response to changes in slip angle.
@@ -38,19 +37,25 @@ extends Resource
 ## Fraction of lateral grip lost at very large tire slip angles.
 @export_range(0.0, 0.95) var lateral_traction_loss: float = 0.65
 @export_range(0.0, 1.0) var handbrake_grip_reduction: float = 0.96
-## Grip loss kept by throttle and actual rear slip after handing off Space.
+## How much rear wheelspin contributes to lateral breakaway.
 @export_range(0.0, 1.0) var power_slide_strength: float = 0.88
 ## Maximum recovery rate after releasing the handbrake, in 1/s.
 @export_range(0.1, 20.0) var grip_recovery_speed: float = 2.2
 ## Additional steering travel and response while the rear is sliding.
 @export_range(0.0, 35.0, 0.5, "degrees") var drift_steering_angle: float = 30.0
-@export_range(1.0, 3.0) var drift_countersteer_rate: float = 1.9
-## Helps match steering to the slide and restore grip when lifting and countersteering.
+## Helps match the front wheels to the travel direction when countersteering.
 @export_range(0.0, 0.5) var drift_assist_strength: float = 0.14
 ## Rear longitudinal grip retained while the contact patch is sliding.
 @export_range(0.0, 1.0) var drift_drive_grip: float = 0.85
 ## Fraction of rear longitudinal grip available to locked tires at speed.
 @export_range(0.0, 1.0) var drifting_handbrake_drag: float = 0.08
+
+## Grip loss in the longitudinal direction at full sliding slip.
+@export_range(0.0, 0.75) var longitudinal_traction_loss: float = 0.17
+## Increases grip per unit load on lighter tires and reduces it on heavily loaded tires.
+@export_range(0.0, 0.4) var tire_load_sensitivity: float = 0.12
+@export_range(0.3, 1.0) var dirt_grip: float = 0.84
+@export_range(0.3, 1.0) var grass_grip: float = 0.71
 
 @export_group("Wheels and Brakes")
 @export_range(0.15, 0.8, 0.001, "suffix:m") var wheel_radius: float = 0.402

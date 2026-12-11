@@ -125,7 +125,8 @@ func break_trails() -> void:
 func update_wheel(
 	wheel: int, point: Vector3, normal: Vector3, velocity: Vector3, slip_angle: float,
 	lateral_speed: float, road_speed: float, wheel_speed: float, load: float,
-	collider: CollisionObject3D, delta: float, longitudinal_load: float = 0.0
+	collider: CollisionObject3D, delta: float, longitudinal_load: float = 0.0,
+	surface_sample: Dictionary = {}
 ) -> void:
 	if not settings.particles_enabled and not settings.marks_enabled:
 		return
@@ -139,11 +140,14 @@ func update_wheel(
 	# even before the tire breaks away. This contribution does not lay rubber.
 	var effort: float = smoothstep(0.58, 1.10, longitudinal_load) * contact_factor
 	var min_slip: float = settings.smoke_threshold * 0.5
-	if (slip_speed <= min_slip and effort <= 0.0) or load <= 0.025:
+	var rolling_speed: float = velocity.slide(normal).length()
+	if (slip_speed <= min_slip and effort <= 0.0 and rolling_speed < 3.0) or load <= 0.025:
 		leave_ground(wheel)
 		return
 
-	var sample: Dictionary = _sample_surface(point, normal, collider)
+	var sample: Dictionary = surface_sample
+	if sample.is_empty():
+		sample = _sample_surface(point, normal, collider)
 	var surface: TireSurface.Kind = sample.kind
 	point = sample.point
 	normal = sample.normal
@@ -152,7 +156,7 @@ func update_wheel(
 	var threshold: float = settings.smoke_threshold if paved else min_slip
 	var grip_factor: float = smoothstep(0.025, 0.65, load)
 	var skid: float = smoothstep(threshold, maxf(settings.full_effect_slip, threshold + 0.1), slip_speed)
-	var surface_effort: float = effort * 0.40
+	var surface_effort: float = maxf(effort * 0.40, 0.038 * smoothstep(3.0, 15.0, rolling_speed))
 	if paved:
 		surface_effort = effort * smoothstep(0.35, 1.0, effort) * 0.18
 	var intensity: float = maxf(skid, surface_effort) * grip_factor
@@ -170,19 +174,7 @@ func update_wheel(
 
 
 func _sample_surface(point: Vector3, normal: Vector3, collider: CollisionObject3D) -> Dictionary:
-	var surface: TireSurface.Kind = TireSurface.Kind.ASPHALT
-	if is_instance_valid(collider):
-		surface = collider.get_meta(TireSurface.SURFACE_KEY, TireSurface.Kind.ASPHALT)
-	_surface_ray.from = point + normal * 0.24
-	_surface_ray.to = point - normal * 0.04
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(_surface_ray)
-	if not hit.is_empty():
-		surface = hit.collider.get_meta(TireSurface.SURFACE_KEY)
-		point = hit.position
-		normal = hit.normal
-		if normal.dot(_surface_ray.from - point) < 0.0:
-			normal = -normal
-	return {"kind": surface, "point": point, "normal": normal}
+	return TireSurface.sample(get_world_3d().direct_space_state, _surface_ray, point, normal, collider)
 
 
 func emit_contact_dust(
