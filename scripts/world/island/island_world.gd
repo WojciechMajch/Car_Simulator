@@ -66,6 +66,7 @@ var baking: bool = false
 
 var _built: bool = false
 var _road_index: IslandRoadIndex
+var _props: IslandProps
 var _landmarks: IslandLandmarks
 
 
@@ -165,6 +166,7 @@ func _generate() -> void:
 	_road_index = IslandRoadIndex.new()
 	_road_index.build(heightfield)
 	_build_landmarks()
+	_build_props()
 	if scatter_enabled:
 		_build_scatter()
 	_build_details()
@@ -229,8 +231,21 @@ func _build_scatter() -> void:
 	scatter.name = "Scatter"
 	if _landmarks != null:
 		scatter.exclusions = _landmarks.exclusions
+	if _props != null:
+		scatter.clear_spots = _props.footprints
+	scatter.road_index = _road_index
 	add_child(scatter)
 	scatter.build(heightfield)
+
+
+## Power line, wrecks, pumpjacks, drums, fences and bones.
+func _build_props() -> void:
+	_props = IslandProps.new()
+	_props.name = "Props"
+	if _landmarks != null:
+		_props.exclusions = _landmarks.exclusions
+	add_child(_props)
+	_props.build(heightfield, _road_index)
 
 
 ## The rock arch, water tower and lighthouse.

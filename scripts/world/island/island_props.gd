@@ -1,0 +1,575 @@
+class_name IslandProps
+extends Node3D
+## The desert's man-made leftovers and dead things:
+## - a power line of wooden poles with sagging wires along the highway,
+## - rusted car wrecks, upright, on their side or on the roof, as cover,
+## - bleached cattle skulls and bones,
+## - runs of old wooden ranch fence beside the gravel and dirt roads,
+## - oil drums around the wrecks and the points of interest,
+## - two oil pumpjacks that keep nodding, each with a rusty storage tank.
+##
+## Nothing stands on a road or in a camp. Wrecks, drums, poles, pumpjacks and
+## tanks have collision; skulls, bones, fences and wires are drawn only, so a
+## car can drive through a rotten fence. Small things are drawn as MultiMesh in
+## square cells with a visibility range, like the scatter.
+
+var heightfield: IslandHeightfield
+var road_index: IslandRoadIndex
+## Footprints already taken (landmarks), as `Vector3(x, z, radius)`. The props
+## keep clear of them and add the pumpjack sites to them.
+var exclusions: Array[Vector3] = []
+## Footprints of the props themselves, for the scatter to keep plants out of.
+var footprints: Array[Vector3] = []
+
+@export var props_seed: int = 5150
+@export var cell_size: float = 250.0
+@export var pole_spacing: float = 48.0
+@export var pole_offset: float = 11.0
+@export var wire_sag: float = 1.3
+@export var wreck_count: int = 34
+@export var skull_count: int = 220
+@export var bone_count: int = 300
+@export var fence_chance: float = 0.012
+
+var _rng := RandomNumberGenerator.new()
+var _material: Material
+var _wire_material: Material
+var _barrels: Array[Transform3D] = []
+var _barrel_colors: Array[Color] = []
+
+
+func build(field: IslandHeightfield, roads: IslandRoadIndex) -> void:
+	heightfield = field
+	road_index = roads
+	_rng.seed = props_seed
+	_material = IslandMaterials.load_or(
+		"res://resources/materials/vegetation_toon.tres", IslandMaterials.prop(Color.WHITE, 0.8)
+	)
+	_wire_material = IslandMaterials.prop(Color(0.16, 0.15, 0.15), 0.9)
+
+	_build_power_line()
+	_build_wrecks()
+	_build_pumpjacks()
+	_dress_water_tower()
+	_build_bones()
+	_build_fences()
+	_build_barrels()
+
+
+# --- power line ---------------------------------------------------------------
+
+
+func _build_power_line() -> void:
+	var highway: Dictionary = {}
+	for road: Dictionary in heightfield.roads:
+		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
+			highway = road
+			break
+	if highway.is_empty():
+		return
+
+	var points: PackedVector3Array = highway["points"]
+	var offset := float(highway["width"]) * 0.5 + pole_offset
+	var poles: Array[Transform3D] = []
+	var travelled := pole_spacing
+	var spans := IslandMeshes.begin()
+	var span_count := 0
+	var previous := Transform3D()
+	var has_previous := false
+	var group_origin := Vector3.ZERO
+	var group := 0
+
+	for index in range(points.size() - 1):
+		var a := points[index]
+		var b := points[index + 1]
+		var flat := Vector2(b.x - a.x, b.z - a.z)
+		var length := flat.length()
+		if length < 0.05:
+			continue
+		travelled += length
+		if travelled < pole_spacing:
+			continue
+		travelled = 0.0
+
+		var direction := Vector3(flat.x, 0.0, flat.y) / length
+		var lateral := Vector3(-direction.z, 0.0, direction.x)
+		var spot := b + lateral * offset
+		if not _free(spot.x, spot.z, 1.5):
+			has_previous = false
+			continue
+		spot.y = heightfield.get_surface_height(spot.x, spot.z)
+		var basis := Basis(Vector3.UP, atan2(direction.x, direction.z))
+		var lean := _rng.randf_range(-0.05, 0.05)
+		if _rng.randf() < 0.1:
+			lean = _rng.randf_range(-0.14, 0.14)
+		basis = basis * Basis(Vector3.RIGHT, lean)
+		var pole := Transform3D(basis, spot)
+		poles.append(pole)
+
+		if has_previous and previous.origin.distance_to(pole.origin) < pole_spacing * 2.2:
+			if span_count == 0:
+				group_origin = previous.origin
+			for x in IslandMeshes.POLE_WIRE_X:
+				var attach := Vector3(x, IslandMeshes.POLE_WIRE_HEIGHT if x != 0.0 else 9.48, 0.0)
+				_add_wire(spans, previous * attach - group_origin, pole * attach - group_origin)
+			span_count += 1
+			if span_count >= 12:
+				_commit_wires(spans, group_origin, group)
+				group += 1
+				spans = IslandMeshes.begin()
+				span_count = 0
+				group_origin = pole.origin
+		previous = pole
+		has_previous = true
+
+	if span_count > 0:
+		_commit_wires(spans, group_origin, group)
+
+	var colors: Array[Color] = []
+	for pole in poles:
+		colors.append(Color(1, 1, 1) * _rng.randf_range(0.85, 1.05))
+	var pole_mesh := IslandMeshes.power_pole()
+	_emit_cells("PowerPoles", pole_mesh, poles, colors, 1100.0, true)
+	var collider := BoxMesh.new()
+	collider.size = Vector3(0.3, 9.6, 0.3)
+	var shifted: Array[Transform3D] = []
+	for pole in poles:
+		shifted.append(pole * Transform3D(Basis.IDENTITY, Vector3(0.0, 4.3, 0.0)))
+	IslandCollision.add_trimesh(self, "PowerPoleCollision", IslandCollision.instance_triangles(collider, shifted))
+	print("[IslandProps] %d power poles" % poles.size())
+
+
+## One sagging wire between two insulators, as a thin chain of prisms.
+func _add_wire(st: SurfaceTool, from: Vector3, to: Vector3) -> void:
+	var steps := 10
+	var dark := Color(0.16, 0.15, 0.15)
+	var last := from
+	for step in range(1, steps + 1):
+		var t := float(step) / float(steps)
+		var point := from.lerp(to, t)
+		point.y -= wire_sag * 4.0 * t * (1.0 - t)
+		IslandMeshes.add_prism(st, last, point, 0.025, 0.025, 3, dark, dark)
+		last = point
+
+
+func _commit_wires(st: SurfaceTool, origin: Vector3, group: int) -> void:
+	var instance := MeshInstance3D.new()
+	instance.name = "Wires_%d" % group
+	instance.mesh = st.commit()
+	instance.material_override = _wire_material
+	instance.position = origin
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.visibility_range_end = 700.0
+	add_child(instance)
+
+
+# --- wrecks ---------------------------------------------------------------------
+
+
+func _build_wrecks() -> void:
+	var paints := [Color(0.42, 0.6, 0.62), Color(0.86, 0.8, 0.66), Color(0.72, 0.32, 0.25)]
+	var meshes: Array[Mesh] = [
+		IslandMeshes.wreck_car(61, paints[0]),
+		IslandMeshes.wreck_car(62, paints[1], true),
+		IslandMeshes.wreck_car(63, paints[2]),
+	]
+	var transforms: Array[Array] = [[], [], []]
+	var body := StaticBody3D.new()
+	body.name = "WreckCollision"
+	add_child(body)
+	var placed := 0
+	var attempts := 0
+
+	while placed < wreck_count and attempts < wreck_count * 30:
+		attempts += 1
+		var at := _wreck_spot()
+		if at == Vector2.INF:
+			continue
+		var yaw := _rng.randf_range(0.0, TAU)
+		if not _footprint_free(at, yaw):
+			continue
+
+		var ground := heightfield.get_surface_height(at.x, at.y)
+		var basis := Basis(Vector3.UP, yaw)
+		var lift := -_rng.randf_range(0.05, 0.15)
+		var pose := _rng.randf()
+		if pose < 0.2:
+			basis = basis * Basis(Vector3.FORWARD, PI * 0.5)
+			lift = 0.95
+		elif pose < 0.33:
+			basis = basis * Basis(Vector3.FORWARD, PI)
+			lift = 1.5
+		else:
+			basis = basis * Basis(Vector3.RIGHT, _rng.randf_range(-0.04, 0.04)) * Basis(Vector3.FORWARD, _rng.randf_range(-0.05, 0.05))
+		var xform := Transform3D(basis, Vector3(at.x, ground + lift, at.y))
+		var variant := _rng.randi_range(0, 2)
+		transforms[variant].append(xform)
+
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.9, 1.5, 4.45)
+		shape.shape = box
+		shape.transform = xform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.75, 0.0))
+		body.add_child(shape)
+		footprints.append(Vector3(at.x, at.y, 3.5))
+
+		if _rng.randf() < 0.45:
+			_barrel_cluster(at + Vector2(cos(yaw), -sin(yaw)) * 3.4, _rng.randi_range(1, 3))
+		placed += 1
+
+	for variant in meshes.size():
+		var list: Array[Transform3D] = []
+		var colors: Array[Color] = []
+		for xform: Transform3D in transforms[variant]:
+			list.append(xform)
+			colors.append(Color(1, 1, 1) * _rng.randf_range(0.85, 1.05))
+		_emit_cells("Wrecks%d" % variant, meshes[variant], list, colors, 900.0, true)
+	print("[IslandProps] %d wrecks" % placed)
+
+
+## A spot for a wreck: beside a road, near a camp or loose in the desert.
+func _wreck_spot() -> Vector2:
+	var kind := _rng.randf()
+	if kind < 0.6:
+		var road: Dictionary = heightfield.roads[_rng.randi_range(0, heightfield.roads.size() - 1)]
+		var points: PackedVector3Array = road["points"]
+		if points.size() < 3:
+			return Vector2.INF
+		var index := _rng.randi_range(0, points.size() - 2)
+		var a := points[index]
+		var b := points[index + 1]
+		var flat := Vector2(b.x - a.x, b.z - a.z)
+		if flat.length() < 0.05:
+			return Vector2.INF
+		var lateral := Vector2(-flat.y, flat.x).normalized() * (-1.0 if _rng.randf() < 0.5 else 1.0)
+		return Vector2(a.x, a.z) + lateral * (float(road["width"]) * 0.5 + _rng.randf_range(5.0, 16.0))
+	if kind < 0.8:
+		var camp: Dictionary = heightfield.camps[_rng.randi_range(0, heightfield.camps.size() - 1)]
+		var angle := _rng.randf_range(0.0, TAU)
+		var reach := float(camp["radius"]) + heightfield.camp_blend * 0.6 + _rng.randf_range(8.0, 25.0)
+		return Vector2(float(camp["x"]), float(camp["z"])) + Vector2(cos(angle), sin(angle)) * reach
+	return Vector2(
+		_rng.randf_range(-heightfield.width * 0.45, heightfield.width * 0.45),
+		_rng.randf_range(-heightfield.depth * 0.45, heightfield.depth * 0.45)
+	)
+
+
+func _footprint_free(at: Vector2, yaw: float) -> bool:
+	var forward := Vector2(sin(yaw), cos(yaw))
+	var side := Vector2(forward.y, -forward.x)
+	for corner: Vector2 in [Vector2.ZERO, side * 1.2 + forward * 2.4, side * 1.2 - forward * 2.4, -side * 1.2 + forward * 2.4, -side * 1.2 - forward * 2.4]:
+		var p := at + corner
+		if not _free(p.x, p.y, 2.0):
+			return false
+	if 1.0 - heightfield.get_normal(at.x, at.y).y > 0.12:
+		return false
+	return true
+
+
+# --- points of interest ---------------------------------------------------------
+
+
+## Two pumpjacks beside the gravel roads, each with a storage tank and drums.
+func _build_pumpjacks() -> void:
+	var built := 0
+	for road: Dictionary in heightfield.roads:
+		if built >= 2:
+			break
+		if int(road["surface"]) != IslandHeightfield.Surface.GRAVEL:
+			continue
+		var points: PackedVector3Array = road["points"]
+		for t: float in [0.35, 0.55, 0.75, 0.25, 0.85]:
+			var index := clampi(int(t * float(points.size() - 1)), 0, points.size() - 2)
+			var a := points[index]
+			var b := points[index + 1]
+			var flat := Vector2(b.x - a.x, b.z - a.z).normalized()
+			var lateral := Vector2(-flat.y, flat.x)
+			var site := Vector2(a.x, a.z) + lateral * (float(road["width"]) * 0.5 + 32.0)
+			if not _site_ok(site, 12.0):
+				site = Vector2(a.x, a.z) - lateral * (float(road["width"]) * 0.5 + 32.0)
+				if not _site_ok(site, 12.0):
+					continue
+			_place_pumpjack(site, atan2(flat.x, flat.y) + PI * 0.5, built)
+			built += 1
+			break
+
+
+func _site_ok(site: Vector2, radius: float) -> bool:
+	if road_index != null and road_index.clearance(site.x, site.y) < radius:
+		return false
+	var low := INF
+	var high := -INF
+	for k in 9:
+		var p := site
+		if k > 0:
+			var angle := TAU * float(k) / 8.0
+			p += Vector2(cos(angle), sin(angle)) * radius
+		if not _free(p.x, p.y, 2.0):
+			return false
+		var h := heightfield.get_surface_height(p.x, p.y)
+		low = minf(low, h)
+		high = maxf(high, h)
+	return high - low < 2.5
+
+
+func _place_pumpjack(site: Vector2, yaw: float, index: int) -> void:
+	var ground := heightfield.get_surface_height(site.x, site.y)
+	var pumpjack := IslandPumpjack.new()
+	pumpjack.name = "Pumpjack%d" % index
+	pumpjack.position = Vector3(site.x, ground - 0.1, site.y)
+	pumpjack.rotation = Vector3(0.0, yaw, 0.0)
+	add_child(pumpjack)
+	pumpjack.build(_material, _rng.randf_range(0.0, TAU))
+
+	# A rusty storage tank beside it.
+	var side := Vector2(cos(yaw + PI * 0.5), -sin(yaw + PI * 0.5))
+	var tank_at := site + side * 8.0
+	var tank_ground := heightfield.get_surface_height(tank_at.x, tank_at.y)
+	var st := IslandMeshes.begin()
+	var rust := Color(0.52, 0.34, 0.26)
+	IslandMeshes.add_prism(st, Vector3.ZERO, Vector3(0.0, 4.2, 0.0), 2.3, 2.3, 12, rust, rust.darkened(0.25))
+	IslandMeshes.add_cone(st, Vector3(0.0, 4.2, 0.0), 2.35, 0.6, 12, rust.lightened(0.1), rust)
+	IslandMeshes.add_prism(st, Vector3(0.0, 0.0, 2.35), Vector3(0.0, 4.4, 2.35), 0.05, 0.05, 4, Color(0.3, 0.28, 0.26), Color(0.3, 0.28, 0.26))
+	var tank := MeshInstance3D.new()
+	tank.name = "Tank%d" % index
+	tank.mesh = st.commit()
+	tank.material_override = _material
+	tank.position = Vector3(tank_at.x, tank_ground - 0.2, tank_at.y)
+	tank.visibility_range_end = 1500.0
+	add_child(tank)
+	var body := StaticBody3D.new()
+	body.position = tank.position + Vector3(0.0, 2.2, 0.0)
+	var shape := CollisionShape3D.new()
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = 2.3
+	cylinder.height = 4.6
+	shape.shape = cylinder
+	body.add_child(shape)
+	add_child(body)
+
+	_barrel_cluster(site - side * 6.0, 4)
+	exclusions.append(Vector3(site.x, site.y, 13.0))
+	footprints.append(Vector3(site.x, site.y, 13.0))
+	footprints.append(Vector3(tank_at.x, tank_at.y, 3.5))
+	print("[IslandProps] Pumpjack at (%.0f, %.0f, %.0f)" % [site.x, ground, site.y])
+
+
+## Drums and a broken fence ring around the water tower.
+func _dress_water_tower() -> void:
+	var landmarks := get_parent().get_node_or_null("Landmarks")
+	if landmarks == null:
+		return
+	var tower := landmarks.get_node_or_null("WaterTower") as Node3D
+	if tower == null:
+		return
+	var at := Vector2(tower.position.x, tower.position.z)
+	_barrel_cluster(at + Vector2(6.0, 4.0), 4)
+	_barrel_cluster(at + Vector2(-5.0, -6.5), 2)
+
+
+# --- bones, fences, drums -------------------------------------------------------
+
+
+func _build_bones() -> void:
+	for kind in 2:
+		var count := skull_count if kind == 0 else bone_count
+		var transforms: Array[Transform3D] = []
+		var colors: Array[Color] = []
+		var attempts := 0
+		while transforms.size() < count and attempts < count * 20:
+			attempts += 1
+			var x := _rng.randf_range(-heightfield.width * 0.48, heightfield.width * 0.48)
+			var z := _rng.randf_range(-heightfield.depth * 0.48, heightfield.depth * 0.48)
+			if heightfield.basin_distance(x, z) < 40.0 or not _free(x, z, 1.0):
+				continue
+			var normal := heightfield.get_normal(x, z)
+			if 1.0 - normal.y > 0.2:
+				continue
+			var basis := Basis(Vector3.UP, _rng.randf_range(0.0, TAU)) * Basis(Vector3.RIGHT, _rng.randf_range(-0.15, 0.15))
+			basis = basis.scaled(Vector3.ONE * _rng.randf_range(0.85, 1.2))
+			transforms.append(Transform3D(basis, Vector3(x, heightfield.get_surface_height(x, z) - 0.03, z)))
+			colors.append(Color(1, 1, 1) * _rng.randf_range(0.9, 1.05))
+		var mesh := IslandMeshes.cattle_skull() if kind == 0 else IslandMeshes.bones()
+		_emit_cells("Skulls" if kind == 0 else "Bones", mesh, transforms, colors, 140.0, false)
+
+
+## Runs of old ranch fence beside the gravel and dirt roads: posts every 3 m,
+## two rails between them, some posts leaning and some rails gone.
+func _build_fences() -> void:
+	var posts: Array[Transform3D] = []
+	var rails: Array[Transform3D] = []
+	for road: Dictionary in heightfield.roads:
+		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
+			continue
+		var points: PackedVector3Array = road["points"]
+		var offset := float(road["width"]) * 0.5 + 9.0
+		var index := 0
+		while index < points.size() - 2:
+			index += 1
+			if _rng.randf() > fence_chance * 8.0:
+				continue
+			var side := -1.0 if _rng.randf() < 0.5 else 1.0
+			var run := _rng.randf_range(40.0, 120.0)
+			var line := PackedVector3Array()
+			var walked := 0.0
+			var since := 3.0
+			var k := index
+			while k < points.size() - 1 and walked < run:
+				var a := points[k]
+				var b := points[k + 1]
+				var flat := Vector2(b.x - a.x, b.z - a.z)
+				var length := flat.length()
+				k += 1
+				if length < 0.05:
+					continue
+				walked += length
+				var lateral := Vector2(-flat.y, flat.x) / length * side * offset
+				var samples := maxi(1, int(length / 3.0))
+				for s in samples:
+					since += length / float(samples)
+					if since < 3.0:
+						continue
+					since = 0.0
+					var p := Vector2(a.x, a.z).lerp(Vector2(b.x, b.z), float(s) / float(samples)) + lateral
+					if not _free(p.x, p.y, 1.0):
+						walked = run
+						break
+					line.append(Vector3(p.x, heightfield.get_surface_height(p.x, p.y), p.y))
+			index = k + 20
+			for n in line.size():
+				var lean := _rng.randf_range(-0.04, 0.04) if _rng.randf() > 0.1 else _rng.randf_range(-0.35, 0.35)
+				posts.append(Transform3D(Basis(Vector3.UP, _rng.randf_range(0.0, TAU)) * Basis(Vector3.RIGHT, lean), line[n]))
+				if n == 0:
+					continue
+				var from := line[n - 1]
+				var to := line[n]
+				var span := from.distance_to(to)
+				if span < 0.5 or span > 6.0:
+					continue
+				for height: float in [0.55, 1.05]:
+					if _rng.randf() < 0.15:
+						continue
+					var mid := from.lerp(to, 0.5) + Vector3.UP * height
+					var basis := Basis.looking_at(to - from, Vector3.UP)
+					basis = basis * Basis.from_scale(Vector3(1.0, 1.0, span / 3.0))
+					rails.append(Transform3D(basis, mid))
+	var post_colors: Array[Color] = []
+	for p in posts:
+		post_colors.append(Color(1, 1, 1) * _rng.randf_range(0.85, 1.05))
+	var rail_colors: Array[Color] = []
+	for r in rails:
+		rail_colors.append(Color(1, 1, 1) * _rng.randf_range(0.85, 1.05))
+	_emit_cells("FencePosts", IslandMeshes.fence_post(), posts, post_colors, 320.0, true)
+	_emit_cells("FenceRails", IslandMeshes.fence_rail(), rails, rail_colors, 320.0, true)
+	print("[IslandProps] %d fence posts" % posts.size())
+
+
+func _barrel_cluster(at: Vector2, count: int) -> void:
+	var colors := [Color(0.62, 0.26, 0.18), Color(0.3, 0.42, 0.55), Color(0.78, 0.6, 0.22)]
+	for index in count:
+		var p := at + Vector2(_rng.randf_range(-1.4, 1.4), _rng.randf_range(-1.4, 1.4))
+		# Drums stand beside wrecks and landmarks on purpose: only the road,
+		# the camps and the range are off limits.
+		if not _free(p.x, p.y, 1.0, false):
+			continue
+		var ground := heightfield.get_surface_height(p.x, p.y)
+		var basis := Basis(Vector3.UP, _rng.randf_range(0.0, TAU))
+		var y := ground - 0.03
+		if _rng.randf() < 0.2:
+			basis = basis * Basis(Vector3.RIGHT, PI * 0.5)
+			y = ground + 0.29
+		_barrels.append(Transform3D(basis, Vector3(p.x, y, p.y)))
+		_barrel_colors.append(colors[_rng.randi_range(0, colors.size() - 1)])
+
+
+func _build_barrels() -> void:
+	var white := IslandMeshes.barrel(Color(1, 1, 1))
+	_emit_cells("Drums", white, _barrels, _barrel_colors, 300.0, true)
+	var collider := CylinderMesh.new()
+	collider.top_radius = 0.3
+	collider.bottom_radius = 0.3
+	collider.height = 0.9
+	collider.radial_segments = 8
+	collider.rings = 1
+	var shifted: Array[Transform3D] = []
+	for xform in _barrels:
+		shifted.append(xform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.45, 0.0)))
+	IslandCollision.add_trimesh(self, "DrumCollision", IslandCollision.instance_triangles(collider, shifted))
+	print("[IslandProps] %d drums" % _barrels.size())
+
+
+# --- helpers --------------------------------------------------------------------
+
+
+## True when a point is off every road (with `margin` metres to spare), out of
+## the camps, inside the basin and clear of the landmarks and props so far.
+func _free(x: float, z: float, margin: float, check_taken: bool = true) -> bool:
+	if heightfield.basin_distance(x, z) < 25.0 or heightfield.is_in_camp(x, z):
+		return false
+	if heightfield.is_on_road(x, z):
+		return false
+	if road_index != null and road_index.clearance(x, z) < margin:
+		return false
+	if not check_taken:
+		return true
+	for zone: Vector3 in exclusions:
+		if Vector2(x - zone.x, z - zone.y).length_squared() < zone.z * zone.z:
+			return false
+	for zone: Vector3 in footprints:
+		if Vector2(x - zone.x, z - zone.y).length_squared() < zone.z * zone.z:
+			return false
+	return true
+
+
+## Draws instances as one MultiMeshInstance3D per square cell, each at its cell
+## centre with a visibility range, like `IslandScatter._emit`.
+func _emit_cells(
+	node_name: String, mesh: Mesh, transforms: Array[Transform3D], colors: Array[Color],
+	draw_distance: float, shadows: bool
+) -> void:
+	if transforms.is_empty():
+		return
+	var cells := {}
+	for index in transforms.size():
+		var origin := transforms[index].origin
+		var key := Vector2i(
+			int(floor((origin.x + heightfield.width * 0.5) / cell_size)),
+			int(floor((origin.z + heightfield.depth * 0.5) / cell_size))
+		)
+		if not cells.has(key):
+			cells[key] = PackedInt32Array()
+		var members: PackedInt32Array = cells[key]
+		members.append(index)
+		cells[key] = members
+
+	var layer := Node3D.new()
+	layer.name = node_name
+	add_child(layer)
+	for key: Vector2i in cells:
+		var members: PackedInt32Array = cells[key]
+		var center := Vector3(
+			-heightfield.width * 0.5 + (float(key.x) + 0.5) * cell_size,
+			0.0,
+			-heightfield.depth * 0.5 + (float(key.y) + 0.5) * cell_size
+		)
+		center.y = heightfield.get_height(center.x, center.z)
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_colors = true
+		multimesh.mesh = mesh
+		multimesh.instance_count = members.size()
+		for slot in members.size():
+			var xform := transforms[members[slot]]
+			xform.origin -= center
+			multimesh.set_instance_transform(slot, xform)
+			multimesh.set_instance_color(slot, colors[members[slot]])
+		var instance := MultiMeshInstance3D.new()
+		instance.name = "%s_%d_%d" % [node_name, key.x, key.y]
+		instance.multimesh = multimesh
+		instance.material_override = _material
+		instance.position = center
+		instance.visibility_range_end = draw_distance + cell_size * 0.7072
+		instance.cast_shadow = (
+			GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		layer.add_child(instance)

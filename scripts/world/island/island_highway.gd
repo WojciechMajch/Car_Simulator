@@ -470,14 +470,21 @@ func _build_wreck(
 	wreck.add_child(collider)
 
 
+## The abandoned gas station beside the highway: a cracked forecourt, a faded
+## red-and-white canopy on four pillars (one buckled), two pump islands, a shop
+## with blind windows and a sagging roof edge, and a tall price sign at the road.
+## Built with its own random generator, so nothing else on the highway moves.
 func _build_fuel_ruin(points: PackedVector3Array, width: float, t: float) -> void:
 	var position := _point_at(points, t)
 	var direction := _direction_at(points, t)
 	var lateral := Vector3(-direction.z, 0.0, direction.x)
 	var yaw := atan2(direction.x, direction.z)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed + 404
 
 	var ruin := Node3D.new()
-	ruin.position = position + lateral * (width * 0.5 + 13.0)
+	ruin.name = "GasStation"
+	ruin.position = position + lateral * (width * 0.5 + 15.0)
 	# The forecourt is built at the height of its own ground, not of the road
 	# centreline it was measured from, so it sits in the shoulder instead of
 	# floating over it.
@@ -485,42 +492,110 @@ func _build_fuel_ruin(points: PackedVector3Array, width: float, t: float) -> voi
 	ruin.rotation.y = yaw
 	add_child(ruin)
 
-	var pad := BoxMesh.new()
-	pad.size = Vector3(18.0, 0.3, 12.0)
-	_add_mesh(ruin, pad, _concrete, Vector3(0.0, 0.1, 0.0))
+	var red := _make_material(Color(0.72, 0.27, 0.21), 0.85)
+	var white := _make_material(Color(0.9, 0.86, 0.78), 0.9)
+	var glass := _make_material(Color(0.16, 0.18, 0.2), 0.3)
 
+	# Forecourt with darker cracked patches.
+	var pad := BoxMesh.new()
+	pad.size = Vector3(24.0, 0.3, 16.0)
+	_add_mesh(ruin, pad, _concrete, Vector3(0.0, 0.1, 0.0))
+	for index in 7:
+		var patch := BoxMesh.new()
+		patch.size = Vector3(rng.randf_range(1.5, 4.0), 0.02, rng.randf_range(1.0, 3.0))
+		var piece := _add_mesh(ruin, patch, _dark, Vector3(rng.randf_range(-10.0, 10.0), 0.26, rng.randf_range(-7.0, 7.0)))
+		piece.rotation.y = rng.randf_range(0.0, PI)
+		piece.transparency = 0.6
+
+	# Canopy: four pillars, a white roof and a red fascia; one pillar buckled.
 	var pillar := BoxMesh.new()
-	pillar.size = Vector3(0.55, 4.6, 0.55)
-	for x: float in [-6.0, 6.0]:
-		for z: float in [-3.6, 3.6]:
-			var instance := _add_mesh(ruin, pillar, _concrete, Vector3(x, 2.3, z))
+	pillar.size = Vector3(0.6, 4.8, 0.6)
+	for x: float in [-6.5, 6.5]:
+		for z: float in [-3.8, 3.8]:
+			var instance := _add_mesh(ruin, pillar, white, Vector3(x, 2.4, z))
 			if x > 0.0 and z > 0.0:
 				instance.rotation = Vector3(deg_to_rad(9.0), 0.0, deg_to_rad(-7.0))
+	var canopy := Node3D.new()
+	canopy.position = Vector3(0.0, 5.1, 0.0)
+	canopy.rotation = Vector3(0.0, 0.0, deg_to_rad(3.5))
+	ruin.add_child(canopy)
+	var roof := BoxMesh.new()
+	roof.size = Vector3(16.0, 0.4, 10.5)
+	_add_mesh(canopy, roof, white, Vector3.ZERO)
+	var fascia := BoxMesh.new()
+	fascia.size = Vector3(16.3, 0.7, 10.8)
+	_add_mesh(canopy, fascia, red, Vector3(0.0, -0.35, 0.0))
 
-	var canopy := BoxMesh.new()
-	canopy.size = Vector3(15.0, 0.5, 10.0)
-	var roof := _add_mesh(ruin, canopy, _concrete, Vector3(0.0, 4.85, 0.0))
-	roof.rotation = Vector3(0.0, 0.0, deg_to_rad(4.0))
+	# Two pump islands, each with two pumps; one pump has fallen over.
+	var island := BoxMesh.new()
+	island.size = Vector3(1.4, 0.25, 4.2)
+	var pump := BoxMesh.new()
+	pump.size = Vector3(0.8, 1.6, 0.6)
+	var pump_top := BoxMesh.new()
+	pump_top.size = Vector3(0.84, 0.3, 0.64)
+	var display := BoxMesh.new()
+	display.size = Vector3(0.6, 0.35, 0.02)
+	for x: float in [-3.0, 3.0]:
+		_add_mesh(ruin, island, _concrete, Vector3(x, 0.37, 0.0))
+		for z: float in [-1.2, 1.2]:
+			var fallen := x > 0.0 and z > 0.0
+			var holder := Node3D.new()
+			holder.position = Vector3(x, 0.5, z)
+			if fallen:
+				holder.position = Vector3(x + 1.3, 0.55, z)
+				holder.rotation = Vector3(0.0, 0.4, deg_to_rad(-90.0))
+			ruin.add_child(holder)
+			_add_mesh(holder, pump, red, Vector3(0.0, 0.8, 0.0))
+			_add_mesh(holder, pump_top, white, Vector3(0.0, 1.75, 0.0))
+			_add_mesh(holder, display, glass, Vector3(0.0, 1.2, 0.31))
+
+	# The shop behind the canopy: blind windows, a door hole, a sagging roof edge.
+	var shop := BoxMesh.new()
+	shop.size = Vector3(10.0, 3.8, 6.5)
+	_add_mesh(ruin, shop, white, Vector3(-13.5, 1.9, 0.0))
+	var shop_band := BoxMesh.new()
+	shop_band.size = Vector3(10.2, 0.6, 6.7)
+	_add_mesh(ruin, shop_band, red, Vector3(-13.5, 3.6, 0.0))
+	var window := BoxMesh.new()
+	window.size = Vector3(0.05, 1.5, 2.2)
+	for z: float in [-2.0, 2.0]:
+		_add_mesh(ruin, window, glass, Vector3(-8.47, 1.9, z))
+	var door := BoxMesh.new()
+	door.size = Vector3(0.05, 2.3, 1.1)
+	_add_mesh(ruin, door, _dark, Vector3(-8.47, 1.3, 0.0))
+	var awning := BoxMesh.new()
+	awning.size = Vector3(1.6, 0.12, 6.4)
+	var hang := _add_mesh(ruin, awning, _rusty, Vector3(-7.8, 2.9, 0.0))
+	hang.rotation = Vector3(deg_to_rad(6.0), 0.0, deg_to_rad(-14.0))
+	_add_label(ruin, "GAS  ·  FOOD", Vector3(-8.4, 3.6, 0.0), 96, 0.012, Color(0.98, 0.95, 0.88), PI * 0.5)
+
+	# Tall price sign at the road edge, leaning a little.
+	var sign_node := Node3D.new()
+	sign_node.position = Vector3(8.0, 0.0, 9.5)
+	sign_node.rotation = Vector3(0.0, -PI * 0.5, deg_to_rad(4.0))
+	ruin.add_child(sign_node)
+	var pole := BoxMesh.new()
+	pole.size = Vector3(0.35, 8.0, 0.35)
+	_add_mesh(sign_node, pole, _rusty, Vector3(0.0, 4.0, 0.0))
+	var board := BoxMesh.new()
+	board.size = Vector3(3.6, 2.4, 0.3)
+	_add_mesh(sign_node, board, red, Vector3(0.0, 8.6, 0.0))
+	var board_face := BoxMesh.new()
+	board_face.size = Vector3(3.2, 1.0, 0.32)
+	_add_mesh(sign_node, board_face, white, Vector3(0.0, 8.2, 0.0))
+	_add_label(sign_node, "FUEL", Vector3(0.0, 9.25, 0.17), 140, 0.01, Color(0.98, 0.95, 0.88))
+	_add_label(sign_node, "0.89", Vector3(0.0, 8.2, 0.17), 120, 0.01, Color(0.2, 0.16, 0.14))
 
 	# The canopy is a solid roof the car can drive under, so the pillars under it
 	# are solid too.
-	for x: float in [-6.0, 6.0]:
-		for z: float in [-3.6, 3.6]:
-			_add_box_collider(ruin, Vector3(0.55, 4.6, 0.55), Vector3(x, 2.3, z))
-	_add_box_collider(ruin, Vector3(18.0, 0.3, 12.0), Vector3(0.0, 0.1, 0.0))
-	_add_box_collider(ruin, Vector3(4.6, 3.0, 3.4), Vector3(-8.6, 1.5, 0.0))
-
-	var kiosk := BoxMesh.new()
-	kiosk.size = Vector3(4.6, 3.0, 3.4)
-	_add_mesh(ruin, kiosk, _concrete, Vector3(-8.6, 1.5, 0.0))
-	var window := BoxMesh.new()
-	window.size = Vector3(0.1, 1.4, 2.2)
-	_add_mesh(ruin, window, _dark, Vector3(-6.25, 1.9, 0.0))
-
-	var pump := BoxMesh.new()
-	pump.size = Vector3(0.8, 1.5, 0.6)
-	_add_mesh(ruin, pump, _rusty, Vector3(0.0, 0.75, 1.6))
-	_add_mesh(ruin, pump, _rusty, Vector3(0.0, 0.75, -1.7))
+	for x: float in [-6.5, 6.5]:
+		for z: float in [-3.8, 3.8]:
+			_add_box_collider(ruin, Vector3(0.6, 4.8, 0.6), Vector3(x, 2.4, z))
+	_add_box_collider(ruin, Vector3(24.0, 0.3, 16.0), Vector3(0.0, 0.1, 0.0))
+	_add_box_collider(ruin, Vector3(10.0, 3.8, 6.5), Vector3(-13.5, 1.9, 0.0))
+	for x: float in [-3.0, 3.0]:
+		_add_box_collider(ruin, Vector3(1.4, 1.9, 4.2), Vector3(x, 1.1, 0.0))
+	_add_box_collider(ruin, Vector3(0.5, 8.0, 0.5), Vector3(8.0, 4.0, 9.5))
 
 
 func _build_shed_ruin(points: PackedVector3Array, width: float, t: float) -> void:

@@ -286,6 +286,137 @@ static func rock(
 	return st.commit()
 
 
+# --- props -------------------------------------------------------------------
+
+
+## A rusted-out car, front towards +Z, standing on its wheels at y = 0.
+## `paint` is the faded original colour; rust eats the edges, the hood and a few
+## patches, and the windows are dark holes. With `missing_wheel` one corner
+## sags onto the ground.
+static func wreck_car(seed_value: int, paint: Color, missing_wheel: bool = false) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var rust := Color(0.56, 0.3, 0.17)
+	var rust_dark := Color(0.38, 0.2, 0.12)
+	var glass := Color(0.12, 0.11, 0.12)
+	var tyre := Color(0.13, 0.12, 0.12)
+	var sag := 0.12 if missing_wheel else 0.0
+
+	add_box(st, Vector3(0.0, 0.62 - sag * 0.5, 0.0), Vector3(1.82, 0.6, 4.3), paint)
+	add_box(st, Vector3(0.0, 0.95, 1.45), Vector3(1.72, 0.08, 1.35), rust)
+	add_box(st, Vector3(0.0, 1.2, -0.25), Vector3(1.6, 0.56, 2.0), paint.lightened(0.06))
+	add_box(st, Vector3(0.0, 1.49, -0.25), Vector3(1.5, 0.04, 1.8), rust_dark)
+	# Window holes on every side of the cabin.
+	add_box(st, Vector3(0.81, 1.22, -0.25), Vector3(0.02, 0.38, 1.7), glass)
+	add_box(st, Vector3(-0.81, 1.22, -0.25), Vector3(0.02, 0.38, 1.7), glass)
+	add_box(st, Vector3(0.0, 1.22, 0.76), Vector3(1.4, 0.38, 0.02), glass)
+	add_box(st, Vector3(0.0, 1.22, -1.26), Vector3(1.4, 0.36, 0.02), glass)
+	# Bumpers, lights and rust patches.
+	add_box(st, Vector3(0.0, 0.4, 2.19), Vector3(1.86, 0.18, 0.1), rust_dark)
+	add_box(st, Vector3(0.0, 0.4, -2.19), Vector3(1.86, 0.18, 0.1), rust_dark)
+	for side: float in [-1.0, 1.0]:
+		add_box(st, Vector3(side * 0.62, 0.7, 2.16), Vector3(0.3, 0.16, 0.04), Color(0.82, 0.78, 0.6))
+		add_box(st, Vector3(side * 0.66, 0.7, -2.16), Vector3(0.26, 0.14, 0.04), Color(0.5, 0.16, 0.12))
+	for index in 6:
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		var z := rng.randf_range(-1.9, 1.9)
+		var size := Vector3(0.02, rng.randf_range(0.15, 0.4), rng.randf_range(0.3, 0.9))
+		add_box(st, Vector3(side * 0.915, rng.randf_range(0.45, 0.8), z), size, rust)
+	# Wheels as squat octagonal prisms along X.
+	var corners := [Vector3(0.84, 0.36, 1.35), Vector3(-0.84, 0.36, 1.35), Vector3(0.84, 0.36, -1.35), Vector3(-0.84, 0.36, -1.35)]
+	var missing := rng.randi_range(0, 3) if missing_wheel else -1
+	for index in corners.size():
+		if index == missing:
+			continue
+		var c: Vector3 = corners[index]
+		_prism(st, c - Vector3(0.13, 0.0, 0.0), c + Vector3(0.13, 0.0, 0.0), 0.36, 0.36, 8, tyre, tyre)
+
+	return st.commit()
+
+
+## A 200 litre drum, 0.9 m tall, standing at y = 0, with two raised rings.
+static func barrel(color: Color) -> ArrayMesh:
+	var st := _begin()
+	var dark := color.darkened(0.25)
+	_prism(st, Vector3.ZERO, Vector3(0.0, 0.9, 0.0), 0.29, 0.29, 10, color, dark)
+	for y: float in [0.3, 0.6]:
+		_prism(st, Vector3(0.0, y - 0.025, 0.0), Vector3(0.0, y + 0.025, 0.0), 0.305, 0.305, 10, dark, dark)
+	return st.commit()
+
+
+## A bleached cattle skull lying on the ground, snout towards +Z, with horns.
+static func cattle_skull() -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var st := _begin()
+	var bone := Color(0.94, 0.9, 0.8)
+	var shade := Color(0.78, 0.72, 0.62)
+	_blob(st, rng, Vector3(0.0, 0.14, 0.0), Vector3(0.2, 0.14, 0.2), 0.1, [shade, bone])
+	_prism(st, Vector3(0.0, 0.12, 0.12), Vector3(0.0, 0.08, 0.48), 0.12, 0.07, 6, bone, shade)
+	add_box(st, Vector3(0.07, 0.16, 0.08), Vector3(0.08, 0.06, 0.03), Color(0.2, 0.17, 0.15))
+	add_box(st, Vector3(-0.07, 0.16, 0.08), Vector3(0.08, 0.06, 0.03), Color(0.2, 0.17, 0.15))
+	for side: float in [-1.0, 1.0]:
+		var root := Vector3(side * 0.16, 0.2, -0.05)
+		var bend := root + Vector3(side * 0.28, 0.05, -0.02)
+		_prism(st, root, bend, 0.05, 0.035, 5, shade, shade.darkened(0.1))
+		_prism(st, bend, bend + Vector3(side * 0.1, 0.18, 0.04), 0.035, 0.005, 5, shade, shade.darkened(0.1))
+	return st.commit()
+
+
+## A few loose, sun-bleached bones.
+static func bones(seed_value: int = 33) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var bone := Color(0.93, 0.89, 0.8)
+	var shade := Color(0.8, 0.74, 0.64)
+	for index in 4:
+		var angle := rng.randf_range(0.0, TAU)
+		var center := Vector3(rng.randf_range(-0.4, 0.4), 0.04, rng.randf_range(-0.4, 0.4))
+		var half := Vector3(cos(angle), 0.0, sin(angle)) * rng.randf_range(0.15, 0.3)
+		_prism(st, center - half, center + half, 0.035, 0.03, 5, bone, shade)
+		_blob(st, rng, center + half, Vector3(0.05, 0.04, 0.05), 0.1, [shade, bone])
+		_blob(st, rng, center - half, Vector3(0.05, 0.04, 0.05), 0.1, [shade, bone])
+	return st.commit()
+
+
+## One weathered fence post, 1.4 m above ground.
+static func fence_post() -> ArrayMesh:
+	var st := _begin()
+	var wood := Color(0.6, 0.5, 0.4)
+	_prism(st, Vector3(0.0, -0.3, 0.0), Vector3(0.0, 1.4, 0.0), 0.08, 0.07, 5, wood, wood.darkened(0.2))
+	return st.commit()
+
+
+## One fence rail along local Z, 3 m long.
+static func fence_rail() -> ArrayMesh:
+	var st := _begin()
+	var wood := Color(0.66, 0.56, 0.44)
+	add_box(st, Vector3.ZERO, Vector3(0.05, 0.12, 3.05), wood)
+	return st.commit()
+
+
+## A wooden utility pole, 9 m tall, with a cross arm along local X carrying
+## three insulators at `POLE_WIRE_X` and `POLE_WIRE_HEIGHT`.
+const POLE_WIRE_HEIGHT := 8.75
+const POLE_WIRE_X: Array[float] = [-1.0, 0.0, 1.0]
+
+
+static func power_pole() -> ArrayMesh:
+	var st := _begin()
+	var wood := Color(0.5, 0.4, 0.31)
+	var dark := wood.darkened(0.25)
+	_prism(st, Vector3(0.0, -0.5, 0.0), Vector3(0.0, 9.2, 0.0), 0.15, 0.11, 7, wood, dark)
+	add_box(st, Vector3(0.0, 8.4, 0.0), Vector3(2.4, 0.14, 0.14), wood)
+	for x in POLE_WIRE_X:
+		var top := Vector3(x, 8.47, 0.0) if x != 0.0 else Vector3(0.0, 9.2, 0.0)
+		_prism(st, top, top + Vector3(0.0, 0.28, 0.0), 0.05, 0.04, 6, Color(0.36, 0.5, 0.48), Color(0.28, 0.4, 0.38))
+	# A brace from the pole to the arm.
+	_prism(st, Vector3(0.0, 7.7, 0.0), Vector3(0.8, 8.35, 0.0), 0.04, 0.04, 4, dark, dark)
+	return st.commit()
+
+
 # --- public building blocks, for the landmarks ------------------------------
 
 

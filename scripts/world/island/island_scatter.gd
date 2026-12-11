@@ -92,6 +92,11 @@ const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 ## Footprints to keep clear, as `Vector3(x, z, radius)` (the landmarks). The
 ## boulders ignore them, so their placement and collision never change.
 var exclusions: Array[Vector3] = []
+## Spots taken by props (wrecks, tanks), kept clear like the landmarks but
+## without cover rocks of their own.
+var clear_spots: Array[Vector3] = []
+## Exact road edges; the grid road mask alone can miss a road's edge by a metre.
+var road_index: IslandRoadIndex
 
 var _foliage_material: Material
 ## Colour jitter only: kept apart from the placement generators so the tint can
@@ -564,6 +569,9 @@ func _excluded(origin: Vector3) -> bool:
 	for zone: Vector3 in exclusions:
 		if Vector2(origin.x - zone.x, origin.z - zone.y).length_squared() < zone.z * zone.z:
 			return true
+	for zone: Vector3 in clear_spots:
+		if Vector2(origin.x - zone.x, origin.z - zone.y).length_squared() < zone.z * zone.z:
+			return true
 
 	return false
 
@@ -611,6 +619,8 @@ func _emit(
 		if not ignore_exclusions and _excluded(origin):
 			continue
 		if not ignore_exclusions and heightfield.playa_weight(origin.x, origin.z) > 0.3:
+			continue
+		if not ignore_exclusions and road_index != null and road_index.clearance(origin.x, origin.z) < 1.0:
 			continue
 		var key := Vector2i(
 			int(floor((origin.x + heightfield.width * 0.5) / cell_size)),

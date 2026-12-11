@@ -1,8 +1,9 @@
 class_name IslandDetails
 extends Node3D
 ## Small road details: tyre marks on the highway, dust patches on the gravel and
-## dirt roads, and white reflector posts along both edges of the gravel and dirt
-## roads.
+## dirt roads, sand drifts creeping in from the edges of the highway and the
+## gravel roads, and white reflector posts along both edges of the gravel and
+## dirt roads.
 ##
 ## The marks are `Decal` nodes. They project only onto the render layer
 ## `DECAL_LAYER`, which the terrain and the road ribbons carry, so a car driving
@@ -25,10 +26,14 @@ var road_index: IslandRoadIndex
 @export var post_spacing: float = 45.0
 @export var post_distance: float = 320.0
 @export var cell_size: float = 250.0
+## Roughly one sand drift every this many metres per road edge, more in the
+## dune sea and the open desert.
+@export var drift_spacing: float = 70.0
 
 var _rng := RandomNumberGenerator.new()
 var _tyre_texture: Texture2D
 var _dust_texture: Texture2D
+var _drift_texture: Texture2D
 
 
 func build(field: IslandHeightfield, roads: IslandRoadIndex) -> void:
@@ -51,6 +56,67 @@ func build(field: IslandHeightfield, roads: IslandRoadIndex) -> void:
 			_scatter_decals(marks, road, int(dust_patch_count / 6.0), false)
 
 	_build_posts()
+	_build_sand_drifts(marks)
+
+
+## Tongues of wind-blown sand lying over the edges of the highway and the
+## gravel roads: decals, so they are paint on the surface and never a bump
+## under the wheels. Their own random generator keeps the other details put.
+func _build_sand_drifts(parent: Node3D) -> void:
+	_drift_texture = _make_drift_texture()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = detail_seed + 77
+	var placed := 0
+	for road: Dictionary in heightfield.roads:
+		var surface: int = road["surface"]
+		if surface != IslandHeightfield.Surface.PAVED and surface != IslandHeightfield.Surface.GRAVEL:
+			continue
+		var points: PackedVector3Array = road["points"]
+		var half := float(road["width"]) * 0.5
+		var travelled := 0.0
+		for index in range(points.size() - 1):
+			var a := points[index]
+			var b := points[index + 1]
+			var flat := Vector2(b.x - a.x, b.z - a.z)
+			var length := flat.length()
+			if length < 0.05:
+				continue
+			travelled += length
+			if travelled < drift_spacing * 0.5:
+				continue
+			var w := heightfield.zones.weights(b.x, b.z) if heightfield.zones != null else Vector4(1, 0, 0, 0)
+			var sandy := 0.35 + 0.65 * clampf(w.x + w.w, 0.0, 1.0)
+			if rng.randf() > sandy * travelled / drift_spacing:
+				continue
+			travelled = 0.0
+
+			var forward := Vector3(flat.x, 0.0, flat.y) / length
+			var side := -1.0 if rng.randf() < 0.5 else 1.0
+			var outward := Vector3(-forward.z, 0.0, forward.x) * side
+			var across := rng.randf_range(3.0, 5.5)
+			var spot := a.lerp(b, rng.randf()) + outward * (half - across * rng.randf_range(0.2, 0.35))
+			spot.y = heightfield.get_surface_height(spot.x, spot.z)
+
+			var decal := Decal.new()
+			decal.name = "SandDrift"
+			decal.cull_mask = DECAL_LAYER
+			decal.texture_albedo = _drift_texture
+			decal.size = Vector3(across, 2.0, rng.randf_range(6.0, 16.0))
+			decal.modulate = Color(1, 1, 1, rng.randf_range(0.7, 0.95))
+			decal.distance_fade_enabled = true
+			decal.distance_fade_begin = decal_fade_begin
+			decal.distance_fade_length = decal_fade_length
+			decal.upper_fade = 0.2
+			decal.lower_fade = 0.2
+			decal.normal_fade = 0.4
+			parent.add_child(decal)
+			decal.global_position = spot
+			# Local +X (the texture's u) points away from the road, so the
+			# heavy end of the drift lies off the road and its tongue reaches in.
+			var x_axis := outward.rotated(Vector3.UP, rng.randf_range(-0.15, 0.15))
+			decal.global_basis = Basis(x_axis, Vector3.UP, x_axis.cross(Vector3.UP))
+			placed += 1
+	print("[IslandDetails] %d sand drifts" % placed)
 
 
 ## Places `count` decals at random points along one road.
@@ -220,6 +286,30 @@ func _make_tyre_texture() -> Texture2D:
 			var ragged := 0.6 + 0.4 * noise.get_noise_2d(float(x) * 3.0, float(y))
 			var alpha := clampf(stripe * ends * ragged, 0.0, 1.0)
 			image.set_pixel(x, y, Color(0.06, 0.055, 0.06, alpha))
+
+	return ImageTexture.create_from_image(image)
+
+
+## A sand drift: solid sand along the outer edge (u = 1) reaching inward in
+## wavy, rippled tongues that thin out towards u = 0 and at both ends.
+func _make_drift_texture() -> Texture2D:
+	var width := 64
+	var height := 256
+	var image := Image.create(width, height, false, Image.FORMAT_RGBA8)
+	var noise := FastNoiseLite.new()
+	noise.seed = detail_seed + 3
+	noise.frequency = 0.03
+	noise.fractal_octaves = 3
+	for y in height:
+		var v := float(y) / float(height - 1)
+		var ends := smoothstep(0.0, 0.25, v) * smoothstep(1.0, 0.75, v)
+		var reach := 0.25 + 0.3 * (0.5 + 0.5 * noise.get_noise_1d(float(y) * 1.5)) + (1.0 - ends) * 0.5
+		for x in width:
+			var u := float(x) / float(width - 1)
+			var body := smoothstep(reach - 0.12, reach + 0.12, u)
+			var ripple := 0.85 + 0.15 * sin(float(y) * 0.9 + noise.get_noise_2d(float(x) * 2.0, float(y)) * 4.0)
+			var alpha := clampf(body * ends * ripple, 0.0, 1.0)
+			image.set_pixel(x, y, Color(0.9, 0.76, 0.56, alpha))
 
 	return ImageTexture.create_from_image(image)
 
