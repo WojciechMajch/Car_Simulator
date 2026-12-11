@@ -71,10 +71,11 @@ sun_color = Color(1, 0.86, 0.68, 1)
 sun_energy = 2.1
 shadow_max_distance = 300.0
 
-[node name="IslandWorld" type="Node3D" parent="." unique_id=637275405 node_paths=PackedStringArray("vehicle", "player")]
+[node name="IslandWorld" type="Node3D" parent="." unique_id=637275405 node_paths=PackedStringArray("vehicle", "player", "parked_vehicles")]
 script = ExtResource("1_isl")
 vehicle = NodePath("../Car")
 player = NodePath("../Player")
+parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard")]
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]
 

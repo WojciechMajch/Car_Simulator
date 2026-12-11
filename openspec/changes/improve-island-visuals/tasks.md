@@ -27,6 +27,13 @@
 - [x] 4.2 Tyre-mark/dust decals and reflector posts along roads; verify headless.
 - [x] 4.3 Final grade tweaks in the environment resource.
 
+## 6. Road bed fix
+
+- [x] 6.1 Measure where the road ribbons sink under the terrain (worst 6.6 m on the Cove Trail, 0.1–0.5 m widely); cause: 12.5 m grid vs narrow beds, later roads re-carving earlier beds, coarse ribbons, one-way grade clamp.
+- [x] 6.2 Compose road carving (strongest pull per grid point), flat bed of half width + one cell diagonal, embankment ≥ 6 m growing with the cut, two-way grade limit, pin lesser roads to better ones; verify 0 of ~900k samples under terrain.
+- [x] 6.3 Dense ribbons (2.5 m) lifted over convex creases; markings laid as pitched 1 m pieces; verify headless.
+- [x] 6.4 Parked cars dropped onto the ground at load; verify with a 5 s headless physics run that car, Rancher, Billiard and player rest on the ground.
+
 ## 5. Playtest (manual, single player)
 
 - [ ] 5.1 Car spawns and drives the highway and a gravel road exactly as before (needs manual playtest).

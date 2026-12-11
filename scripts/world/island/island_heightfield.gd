@@ -63,6 +63,11 @@ var rim_crag: float = 5.0
 
 var road_step: float = 8.0
 var road_smooth_metres: float = 42.0
+## Narrowest embankment beside a road bed, in metres.
+const EMBANKMENT_MIN := 6.0
+## Length of the ramp over which a lesser road meets a better one's height.
+const PIN_RAMP := 60.0
+const SEGMENT_CELL := 50.0
 var camp_blend: float = 45.0
 
 # The terrain palette. These are albedos, not the final picture: a desert that
@@ -102,6 +107,10 @@ var mountains: Array[Dictionary] = []
 var zones: IslandZones
 
 var _built: bool = false
+# Road carving state; see `_build_and_carve_roads()`.
+var _uncut_heights: PackedFloat32Array = PackedFloat32Array()
+var _carve_weight: PackedFloat32Array = PackedFloat32Array()
+var _segment_grid: Dictionary = {}
 var _plains_noise := FastNoiseLite.new()
 var _ridge_noise := FastNoiseLite.new()
 var _valley_noise := FastNoiseLite.new()
@@ -648,13 +657,16 @@ func _mark(mask: PackedByteArray, x: float, z: float, radius: float) -> void:
 
 ## Grades and carves every road one at a time, best surface first.
 ##
-## The order is the point. Two roads that cross each carve a flat bench into the
-## same ground, and whichever is carved last wins, so grading every road against
-## the untouched island buries the highway under every track that meets it. Here
-## the highway is graded and cut first, then the gravel roads, then the dirt and
-## the trails, each against the ground the better road has already cut. A lesser
-## road therefore climbs to the highway it joins instead of driving a step or a
-## ramp through it.
+## The order is the point. The highway is graded and cut first, then the gravel
+## roads, then the dirt and the trails, each against the ground the better road
+## has already cut, and each pinned to the height of any better road it meets, so
+## a lesser road climbs to the highway instead of driving a step through it.
+##
+## The cut itself is composed, not stacked: every grid point remembers the
+## strongest pull any road has on it and the height that road wants, and its
+## final height is the untouched ground blended toward that one target. A later
+## road can therefore never dig into a better road's bed where they cross, which
+## used to leave the highway ribbon under the terrain at junctions.
 func _build_and_carve_roads() -> void:
 	roads.clear()
 	var entries: Array[Dictionary] = []
@@ -663,13 +675,22 @@ func _build_and_carve_roads() -> void:
 	entries.append_array(layout.roads)
 	entries.sort_custom(_road_comes_first)
 
+	_uncut_heights = heights.duplicate()
+	_carve_weight = PackedFloat32Array()
+	_carve_weight.resize(heights.size())
+	_carve_weight.fill(0.0)
+	_segment_grid.clear()
+
 	for entry: Dictionary in entries:
 		var control := _spline(_control_points(entry))
 		if control.size() < 2:
 			continue
 
 		var width_value := float(entry["width"])
-		var points := _grade(control, float(entry["max_grade"]))
+		var max_grade := float(entry["max_grade"])
+		var points := _grade(control, max_grade)
+		var flat := _flat_radius(width_value)
+		_pin_to_earlier_roads(points, width_value * 0.5)
 		var surface_name := String(entry["surface"])
 
 		var road := {
@@ -678,11 +699,23 @@ func _build_and_carve_roads() -> void:
 			"width": width_value,
 			"points": points,
 			"bench": width_value * 0.5 + 1.5,
+			"flat": flat,
 			"blend": float(entry["blend"]),
 			"paved": surface_name == "paved",
 		}
 		roads.append(road)
 		_carve_road(road)
+		_index_road_segments(roads.size() - 1)
+
+
+## Half-width of the flattened road bed, in metres. The terrain is drawn and
+## collides as flat triangles on a `cell_size` grid, so the triangles under a
+## road edge have corners up to one cell diagonal away from it. A bed only as wide
+## as the road leaves those corners at the height of the hillside, which tilts the
+## driving surface and lifts it metres off the road line on a steep slope; the bed
+## therefore reaches one cell diagonal past the road edge.
+func _flat_radius(road_width: float) -> float:
+	return road_width * 0.5 + cell_size * 1.42
 
 
 func _road_comes_first(a: Dictionary, b: Dictionary) -> bool:
@@ -737,6 +770,10 @@ func _catmull_rom(
 
 ## Samples the ground under a road, smooths the bumps out and limits the climb
 ## so no stretch is steeper than the surface's maximum grade.
+##
+## The grade limit runs forwards and backwards, so a climb is spread over both
+## ends of a slope instead of piling up into a kink at the top, and a short
+## second smoothing pass rounds off what is left of the corners.
 func _grade(points: PackedVector3Array, max_grade: float) -> PackedVector3Array:
 	var graded := points
 
@@ -746,35 +783,112 @@ func _grade(points: PackedVector3Array, max_grade: float) -> PackedVector3Array:
 		graded[index] = point
 
 	var window := maxi(1, int(round(road_smooth_metres / maxf(road_step, 1.0))))
-	var smoothed := graded
+	graded = _smooth_heights(graded, window)
+	graded = _limit_grade(graded, max_grade)
+	graded = _smooth_heights(graded, 2)
+	graded = _limit_grade(graded, max_grade)
 
-	for index in graded.size():
+	return graded
+
+
+func _smooth_heights(points: PackedVector3Array, window: int) -> PackedVector3Array:
+	var smoothed := points
+	for index in points.size():
 		var total := 0.0
 		var samples := 0
-		for other in range(maxi(0, index - window), mini(graded.size(), index + window + 1)):
-			total += graded[other].y
+		for other in range(maxi(0, index - window), mini(points.size(), index + window + 1)):
+			total += points[other].y
 			samples += 1
 		var point := smoothed[index]
 		point.y = total / float(maxi(samples, 1))
 		smoothed[index] = point
 
-	var max_step := max_grade * road_step
-	for index in range(1, smoothed.size()):
-		var point := smoothed[index]
-		var previous := smoothed[index - 1].y
-		point.y = clampf(point.y, previous - max_step, previous + max_step)
-		smoothed[index] = point
-
 	return smoothed
 
 
-## Cuts a flat bench for a road into the grid, then blends the shoulder back
-## into the surrounding ground so the road never ends in a cut face.
+## Clamps the climb between neighbouring points to `max_grade`, in both
+## directions, using the real horizontal distance between them.
+func _limit_grade(points: PackedVector3Array, max_grade: float) -> PackedVector3Array:
+	var limited := points
+	for pass_index in 2:
+		var forward := pass_index == 0
+		var count := limited.size()
+		for step in range(1, count):
+			var index := step if forward else count - 1 - step
+			var previous_index := index - 1 if forward else index + 1
+			var point := limited[index]
+			var previous := limited[previous_index]
+			var run := Vector2(point.x - previous.x, point.z - previous.z).length()
+			var max_step := max_grade * maxf(run, 0.01)
+			point.y = clampf(point.y, previous.y - max_step, previous.y + max_step)
+			limited[index] = point
+
+	return limited
+
+
+## Pulls a road's heights toward any better road it meets, over a ramp of about
+## 60 m, so both carve the same height where they cross.
+func _pin_to_earlier_roads(points: PackedVector3Array, half_width: float) -> void:
+	if roads.is_empty():
+		return
+
+	for index in points.size():
+		var point := points[index]
+		var key := Vector2i(int(floor(point.x / SEGMENT_CELL)), int(floor(point.z / SEGMENT_CELL)))
+		if not _segment_grid.has(key):
+			continue
+
+		var best_influence := 0.0
+		var best_height := point.y
+		for entry: Vector2i in _segment_grid[key]:
+			var other: Dictionary = roads[entry.x]
+			var other_points: PackedVector3Array = other["points"]
+			var a := other_points[entry.y]
+			var b := other_points[entry.y + 1]
+			var hit := _segment_hit(point.x, point.z, a, b)
+			var reach: float = float(other["flat"]) + half_width
+			var influence := 1.0 - smoothstep(reach, reach + PIN_RAMP, hit.x)
+			if influence > best_influence:
+				best_influence = influence
+				best_height = lerpf(a.y, b.y, hit.y)
+
+		if best_influence > 0.0:
+			point.y = lerpf(point.y, best_height, best_influence)
+			points[index] = point
+
+
+func _index_road_segments(road_index: int) -> void:
+	var road := roads[road_index]
+	var points: PackedVector3Array = road["points"]
+	var reach: float = float(road["flat"]) + PIN_RAMP + 20.0
+	for index in range(points.size() - 1):
+		var a := points[index]
+		var b := points[index + 1]
+		var i0 := int(floor((minf(a.x, b.x) - reach) / SEGMENT_CELL))
+		var i1 := int(floor((maxf(a.x, b.x) + reach) / SEGMENT_CELL))
+		var j0 := int(floor((minf(a.z, b.z) - reach) / SEGMENT_CELL))
+		var j1 := int(floor((maxf(a.z, b.z) + reach) / SEGMENT_CELL))
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1):
+				var key := Vector2i(i, j)
+				if not _segment_grid.has(key):
+					_segment_grid[key] = []
+				(_segment_grid[key] as Array).append(Vector2i(road_index, index))
+
+
+## Cuts a flat bed for a road into the grid, then blends an embankment back into
+## the untouched ground so the road never ends in a cut face.
+##
+## The embankment is about 6 m where the road sits close to the ground and widens
+## with the height it has to make up (up to the road's `blend`), so a deep cut
+## gets a slope rather than a cliff. A grid point keeps the strongest pull of any
+## road; see `_build_and_carve_roads()`.
 func _carve_road(road: Dictionary) -> void:
 	var points: PackedVector3Array = road["points"]
-	var bench: float = road["bench"]
+	var flat: float = road["flat"]
 	var blend: float = road["blend"]
-	var reach := bench + blend
+	var mask_radius := maxf(float(road["bench"]), float(road["width"]) * 0.5 + cell_size * 0.5)
+	var reach := flat + blend
 	var stride := cols + 1
 
 	for index in range(points.size() - 1):
@@ -799,11 +913,15 @@ func _carve_road(road: Dictionary) -> void:
 				if distance > reach:
 					continue
 
-				var target := lerpf(a.y, b.y, hit.y)
-				var weight := 1.0 - smoothstep(bench, reach, distance)
 				var cell := j * stride + i
-				heights[cell] = lerpf(heights[cell], target, weight)
-				if distance <= bench:
+				var target := lerpf(a.y, b.y, hit.y)
+				var rise := absf(_uncut_heights[cell] - target)
+				var embankment := clampf(EMBANKMENT_MIN + rise * 1.5, EMBANKMENT_MIN, maxf(blend, EMBANKMENT_MIN))
+				var weight := 1.0 - smoothstep(flat, flat + embankment, distance)
+				if weight > _carve_weight[cell] + 0.0001:
+					_carve_weight[cell] = weight
+					heights[cell] = lerpf(_uncut_heights[cell], target, weight)
+				if distance <= mask_radius:
 					road_mask[cell] = 1
 
 

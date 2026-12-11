@@ -28,6 +28,22 @@ Man-made props and rocks SHALL use a subtle toon/cel diffuse response, so light 
 - **WHEN** the car passes the highway furniture
 - **THEN** lit and shadowed faces read as distinct soft bands
 
+### Requirement: Roads sit in a carved bed and never under the terrain
+
+Every road SHALL be cut into the terrain as a flat bed wider than the road, blended back into the ground by an embankment of at least about 6 m that widens with the height difference, and limited to its maximum grade in both directions. Where roads cross, the lesser road SHALL meet the better road's height. The drawn road surface SHALL lie a few centimetres above the terrain everywhere, and the terrain mesh and its collision SHALL come from the same height grid.
+
+#### Scenario: Looking along a road
+- **WHEN** the camera looks along any road, from close or from far
+- **THEN** no terrain shows through the road surface
+
+#### Scenario: A junction
+- **WHEN** a dirt or gravel road meets the highway
+- **THEN** both meet at the same height and the highway surface is intact
+
+#### Scenario: Parked cars
+- **WHEN** the scene loads
+- **THEN** every car and the player start on top of the ground, not inside it
+
 ### Requirement: Shading changes do not touch collision
 
 Shading changes SHALL NOT add, remove or alter any collision shape of the terrain, roads or props.

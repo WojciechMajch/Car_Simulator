@@ -22,7 +22,7 @@ var dash_gap: float = 9.0
 @export_range(0.0, 0.9) var missing_dash_chance: float = 0.28
 ## Height of the paint above the ground, in metres. Low enough to read as paint,
 ## high enough to stay clear of the asphalt ribbon under it.
-var marking_lift: float = 0.05
+var marking_lift: float = 0.08
 
 @export_group("Guardrail")
 var rail_height: float = 0.78
@@ -130,6 +130,8 @@ func _add_dashes(
 	var transforms: Array[Transform3D] = []
 	var period := dash + gap
 	var travelled := 0.0
+	var current_dash := -1
+	var dash_present := false
 
 	for index in range(points.size() - 1):
 		var a := points[index]
@@ -144,19 +146,31 @@ func _add_dashes(
 		var local := 0.0
 		while local < length:
 			if fmod(travelled + local, period) < dash:
-				var center := a.lerp(b, local / length) + lateral * offset
-				center.y = heightfield.get_surface_height(center.x, center.z) + marking_lift
-				if _rng.randf() >= missing_chance:
-					transforms.append(Transform3D(
-						Basis(Vector3.UP, atan2(direction.x, direction.z)),
-						center
-					))
+				# A dash is laid as 1 m pieces, each pitched to the ground under
+				# it, so a long line follows a grade instead of a single flat bar
+				# whose ends dip into the asphalt. Whether paint is missing is
+				# decided once per dash, as before.
+				var dash_index := int(floor((travelled + local) / period))
+				if dash_index != current_dash:
+					current_dash = dash_index
+					dash_present = _rng.randf() >= missing_chance
+				if dash_present:
+					var center := a.lerp(b, local / length) + lateral * offset
+					var back := center - direction * 0.5
+					var front := center + direction * 0.5
+					back.y = heightfield.get_surface_height(back.x, back.z)
+					front.y = heightfield.get_surface_height(front.x, front.z)
+					center.y = maxf(back.y, front.y) + marking_lift
+					var pitch := atan2(front.y - back.y, 1.0)
+					var basis := Basis(Vector3.UP, atan2(direction.x, direction.z))
+					basis = basis * Basis(Vector3.RIGHT, -pitch)
+					transforms.append(Transform3D(basis, center))
 			local += 1.0
 
 		travelled += length
 
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(width, 0.02, dash)
+	mesh.size = Vector3(width, 0.02, 1.02)
 	_add_multimesh("Markings%d" % int(offset * 10.0), mesh, material, transforms)
 
 

@@ -47,6 +47,12 @@ extends Node3D
 @export var vehicle: Node3D
 ## The player, placed on the shoulder beside the car.
 @export var player: Node3D
+## Other cars parked in the scene at fixed spots. Their height is set to the
+## ground under them at load, so a change to the terrain can never leave one
+## buried in the road or dropping onto it.
+@export var parked_vehicles: Array[Node3D] = []
+## How far above the ground a parked car is released, in metres.
+@export var parked_drop: float = 0.12
 ## Where along the highway the car starts, as `0..1` from the western cliff.
 @export_range(0.0, 1.0) var spawn_along_highway: float = 0.14
 
@@ -295,6 +301,26 @@ func _place_spawns() -> void:
 		player.global_position = (
 			anchor.global_position + anchor.global_basis.x * 7.0 + Vector3.UP * 0.2
 		)
+
+	_settle_parked_vehicles()
+
+
+## Drops each parked car onto the highest ground under its footprint. Their
+## origins sit at the bottom of the wheels, so this is the ground height plus a
+## small drop for the suspension to settle.
+func _settle_parked_vehicles() -> void:
+	if heightfield == null:
+		return
+	for parked in parked_vehicles:
+		if parked == null:
+			continue
+		var at := parked.global_position
+		var ground := -INF
+		for offset: Vector2 in [
+			Vector2.ZERO, Vector2(2.5, 0.0), Vector2(-2.5, 0.0), Vector2(0.0, 2.5), Vector2(0.0, -2.5),
+		]:
+			ground = maxf(ground, heightfield.get_surface_height(at.x + offset.x, at.z + offset.y))
+		parked.global_position = Vector3(at.x, ground + parked_drop, at.z)
 
 
 ## Marks where the car starts, on the highway, facing down the road.
