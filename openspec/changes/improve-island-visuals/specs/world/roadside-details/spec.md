@@ -31,3 +31,11 @@ The highway SHALL carry guardrails only beside a drop of more than about 4 m, on
 #### Scenario: Approaching the tunnel
 - **WHEN** the car nears the tunnel
 - **THEN** guardrails line the road in runs with gaps and sloped ends
+
+### Requirement: Gravel shoulders
+
+Paved and gravel roads SHALL have a strip of loose gravel along both edges that blends into the ground and sits below the road surface.
+
+#### Scenario: Road edge
+- **WHEN** the player looks at the edge of the highway or a gravel road
+- **THEN** a gravel strip lies between the road and the terrain

@@ -7,6 +7,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 #include "res://resources/shaders/stylized_noise.gdshaderinc"
+#include "res://resources/shaders/cloud_shadows.gdshaderinc"
 
 uniform vec3 base_color : source_color = vec3(0.2, 0.2, 0.23);
 uniform vec3 alt_color : source_color = vec3(0.25, 0.24, 0.26);
@@ -52,7 +53,7 @@ void fragment() {
 	vec3 ground = sn_srgb_to_linear(COLOR.rgb);
 	color = mix(color, ground, edge * edge_blend);
 
-	ALBEDO = color;
+	ALBEDO = apply_cloud_shadow(color, world_pos, TIME);
 	ROUGHNESS = roughness_value;
 	SPECULAR = specular_value;
 }

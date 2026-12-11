@@ -38,6 +38,14 @@
 
 - [x] 7.1 Count guardrails before (547 segments, ~82 % continuous) and after (29 segments + 22 sloped ends) from the generator rule; verify all other collision shapes unchanged (226 identical) and removed rails have no collider.
 
+## 8. More beautiful map
+
+- [x] 8.1 Stylized water shader (depth gradient, shore foam, ripples) and lagoons in coast hollows, roads and camps kept dry
+- [x] 8.2 Cloud shadows shared by terrain, road, grass and foliage shaders
+- [x] 8.3 Per-instance colour variation for grass, bushes and trees (tree moods)
+- [x] 8.4 Wind sway for trees, bushes, shrubs and cacti (foliage shader)
+- [x] 8.5 Flower patches, stumps, fallen logs, gravel shoulders; collision unchanged (228 shapes)
+
 ## 5. Playtest (manual, single player)
 
 - [ ] 5.1 Car spawns and drives the highway and a gravel road exactly as before (needs manual playtest).

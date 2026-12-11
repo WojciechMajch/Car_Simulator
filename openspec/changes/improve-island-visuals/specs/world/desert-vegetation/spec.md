@@ -45,3 +45,19 @@ The solid boulders SHALL keep their previous placement and collision; only their
 #### Scenario: Hitting a boulder
 - **WHEN** the car drives into a boulder
 - **THEN** it is stopped as before
+
+### Requirement: Varied, moving vegetation and small details
+
+Trees, bushes, shrubs and cacti SHALL sway slightly in the wind with a phase that varies by position. Grass, trees and bushes SHALL carry per-instance colour variation in their MultiMesh. Flower patches on meadows, tree stumps and fallen logs SHALL be scattered as MultiMesh in cells with a visibility range.
+
+#### Scenario: Wind
+- **WHEN** the player watches a stand of trees
+- **THEN** the trees move gently and not all in step
+
+#### Scenario: Variation
+- **WHEN** the player looks over a forest or meadow
+- **THEN** neighbouring trees and grass tufts differ slightly in colour
+
+#### Scenario: Meadow details
+- **WHEN** the player drives across the steppe or a forest clearing
+- **THEN** small patches of coloured flowers and the odd stump or fallen log appear

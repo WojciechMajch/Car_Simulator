@@ -12,6 +12,7 @@ const ROAD_ASPHALT := "res://resources/materials/road_asphalt.tres"
 const ROAD_GRAVEL := "res://resources/materials/road_gravel.tres"
 const ROAD_DIRT := "res://resources/materials/road_dirt.tres"
 const ROAD_RUT := "res://resources/materials/road_rut.tres"
+const ROAD_SHOULDER := "res://resources/materials/road_shoulder.tres"
 const PROP_TOON := "res://resources/materials/prop_toon.tres"
 
 static var _cache: Dictionary = {}

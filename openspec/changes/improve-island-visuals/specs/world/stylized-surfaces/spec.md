@@ -51,3 +51,11 @@ Shading changes SHALL NOT add, remove or alter any collision shape of the terrai
 #### Scenario: Driving after the change
 - **WHEN** the car drives the same route as before the change
 - **THEN** it behaves the same: same grip, same bumps, same spawn
+
+### Requirement: Cloud shadows
+
+Soft cloud shadows SHALL drift over the terrain, roads, grass and foliage together, darkening and slightly cooling what lies beneath.
+
+#### Scenario: Drifting shadow
+- **WHEN** the player watches the landscape for a while
+- **THEN** large soft shadows move slowly across ground and vegetation

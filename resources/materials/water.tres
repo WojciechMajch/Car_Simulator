@@ -1,0 +1,19 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://resources/shaders/stylized_water.gdshader" id="1_water"]
+
+[resource]
+render_priority = 1
+shader = ExtResource("1_water")
+shader_parameter/shallow_color = Color(0.3, 0.86, 0.82, 1)
+shader_parameter/deep_color = Color(0.04, 0.2, 0.46, 1)
+shader_parameter/depth_range = 3.5
+shader_parameter/shallow_alpha = 0.72
+shader_parameter/deep_alpha = 1.0
+shader_parameter/foam_color = Color(0.97, 0.98, 1, 1)
+shader_parameter/foam_width = 0.7
+shader_parameter/foam_speed = 0.6
+shader_parameter/wave_strength = 0.25
+shader_parameter/wave_scale = 0.18
+shader_parameter/wave_speed = 0.8
+shader_parameter/roughness_value = 0.22

@@ -21,6 +21,11 @@ var _asphalt: Material
 var _gravel: Material
 var _dirt: Material
 var _rut: Material
+var _shoulder: Material
+## Width of the gravel strip beside paved and gravel roads, in metres.
+var shoulder_width: float = 1.8
+## Kept below the road's own lift, so the road edge draws on top of it.
+var shoulder_lift: float = 0.02
 
 @export_group("Look")
 var asphalt_color: Color = Color(0.17, 0.17, 0.18)
@@ -47,6 +52,7 @@ func _make_materials() -> void:
 	_gravel = IslandMaterials.load_or(IslandMaterials.ROAD_GRAVEL, _make_material(gravel_color))
 	_dirt = IslandMaterials.load_or(IslandMaterials.ROAD_DIRT, _make_material(dirt_color))
 	_rut = IslandMaterials.load_or(IslandMaterials.ROAD_RUT, _make_material(rut_color))
+	_shoulder = IslandMaterials.load_or(IslandMaterials.ROAD_SHOULDER, _make_material(gravel_color))
 
 
 func _make_material(color: Color) -> StandardMaterial3D:
@@ -67,13 +73,23 @@ func _build_road(road: Dictionary) -> void:
 	match surface:
 		IslandHeightfield.Surface.PAVED:
 			_add_ribbon(points, width, paved_lift, 0.0, _asphalt)
+			_add_shoulders(points, width)
 		IslandHeightfield.Surface.GRAVEL:
 			_add_ribbon(points, width, gravel_lift, 0.0, _gravel)
+			_add_shoulders(points, width)
 		_:
 			_add_ribbon(points, width, dirt_lift, 0.0, _dirt)
 			var ruts := width * 0.3
 			_add_ribbon(points, 0.5, rut_lift, -ruts, _rut)
 			_add_ribbon(points, 0.5, rut_lift, ruts, _rut)
+
+
+## A strip of loose gravel along both edges, tucked a little under the road
+## edge and fading into the ground on its outer side.
+func _add_shoulders(points: PackedVector3Array, width: float) -> void:
+	var offset := width * 0.5 + shoulder_width * 0.5 - 0.25
+	for side: float in [-1.0, 1.0]:
+		_add_ribbon(points, shoulder_width, shoulder_lift, offset * side, _shoulder)
 
 
 ## Lays a strip along the road centreline. `offset` moves it sideways, used for

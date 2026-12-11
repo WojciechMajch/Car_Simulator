@@ -11,6 +11,9 @@ shader_type spatial;
 render_mode cull_disabled, world_vertex_coords;
 
 #include "res://resources/shaders/stylized_noise.gdshaderinc"
+#include "res://resources/shaders/cloud_shadows.gdshaderinc"
+
+varying vec3 world_pos;
 
 uniform vec3 root_color : source_color = vec3(0.42, 0.4, 0.3);
 uniform vec3 tip_color : source_color = vec3(1.0, 0.97, 0.8);
@@ -38,12 +41,13 @@ void vertex() {
 	VERTEX.xz += dir * bend;
 	VERTEX.y -= bend * 0.25;
 	NORMAL = vec3(0.0, 1.0, 0.0);
+	world_pos = VERTEX;
 }
 
 void fragment() {
 	vec3 tint = sn_srgb_to_linear(COLOR.rgb);
 	vec3 gradient = mix(root_color, tip_color, smoothstep(0.0, 1.0, UV.y));
-	ALBEDO = gradient * tint;
+	ALBEDO = apply_cloud_shadow(gradient * tint, world_pos, TIME);
 	ROUGHNESS = roughness_value;
 	SPECULAR = 0.15;
 	// The root sits in the tuft's own shade; this darkens only ambient light.

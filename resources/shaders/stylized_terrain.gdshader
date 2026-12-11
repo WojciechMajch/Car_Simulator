@@ -6,6 +6,7 @@ shader_type spatial;
 render_mode cull_disabled;
 
 #include "res://resources/shaders/stylized_noise.gdshaderinc"
+#include "res://resources/shaders/cloud_shadows.gdshaderinc"
 
 // Brightness swing of the large patches.
 uniform float patch_strength : hint_range(0.0, 0.5) = 0.12;
@@ -47,7 +48,7 @@ void fragment() {
 	float slope = 1.0 - clamp(world_normal.y, 0.0, 1.0);
 	base *= 1.0 - smoothstep(0.15, 0.7, slope) * slope_darken;
 
-	ALBEDO = base;
+	ALBEDO = apply_cloud_shadow(base, world_pos, TIME);
 	ROUGHNESS = roughness_value;
 	SPECULAR = specular_value;
 }

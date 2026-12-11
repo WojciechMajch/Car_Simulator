@@ -162,6 +162,90 @@ static func palm(seed_value: int = 6) -> ArrayMesh:
 	return st.commit()
 
 
+## A small cluster of flowers: thin green stems with a coloured four-petal head.
+## Like the grass, `UV.y` runs from 0 at the root to 1 at the head, so the grass
+## shader can sway and fade it; the petal colour is in the vertex colours.
+static func flower_cluster(seed_value: int, petal: Color, stems: int = 5) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var stem_color := Color(0.4, 0.62, 0.3)
+
+	for index in stems:
+		var angle := rng.randf_range(0.0, TAU)
+		var root := Vector3(cos(angle), 0.0, sin(angle)) * rng.randf_range(0.0, 0.35)
+		var height := rng.randf_range(0.35, 0.6)
+		var lean := Vector3(rng.randf_range(-0.06, 0.06), 0.0, rng.randf_range(-0.06, 0.06))
+		var head := root + lean + Vector3.UP * height
+		var side := Vector3(cos(angle + PI * 0.5), 0.0, sin(angle + PI * 0.5)) * 0.02
+		st.set_normal(Vector3.UP)
+		st.set_color(stem_color)
+		st.set_uv(Vector2(0.0, 0.0))
+		st.add_vertex(root - side)
+		st.set_uv(Vector2(1.0, 0.0))
+		st.add_vertex(root + side)
+		st.set_uv(Vector2(0.5, 0.9))
+		st.add_vertex(head)
+
+		var size := rng.randf_range(0.1, 0.15)
+		var spin := rng.randf_range(0.0, TAU)
+		var tint := petal.lightened(rng.randf_range(0.0, 0.15))
+		for k in 4:
+			var a0 := spin + TAU * float(k) / 4.0
+			var tip := head + Vector3(cos(a0), 0.15, sin(a0)) * size * 1.6
+			var left := head + Vector3(cos(a0 - 0.5), 0.05, sin(a0 - 0.5)) * size
+			var right := head + Vector3(cos(a0 + 0.5), 0.05, sin(a0 + 0.5)) * size
+			st.set_color(tint)
+			st.set_uv(Vector2(0.5, 1.0))
+			st.add_vertex(head + Vector3.UP * 0.01)
+			st.add_vertex(left)
+			st.add_vertex(tip)
+			st.add_vertex(head + Vector3.UP * 0.01)
+			st.add_vertex(tip)
+			st.add_vertex(right)
+
+	return st.commit()
+
+
+## A cut tree stump with a pale top.
+static func stump(seed_value: int = 7) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var bark := Color(0.46, 0.32, 0.22)
+	var wood := Color(0.86, 0.72, 0.5)
+	var height := rng.randf_range(0.45, 0.7)
+	_prism(st, Vector3(0.0, -0.1, 0.0), Vector3(0.0, height, 0.0), 0.42, 0.34, 8, bark, bark.darkened(0.2))
+	_cone(st, Vector3(0.0, height, 0.0), 0.34, 0.03, 8, wood, wood.darkened(0.1), 0.0)
+	for index in 3:
+		var angle := TAU * float(index) / 3.0 + rng.randf_range(-0.3, 0.3)
+		var out := Vector3(cos(angle), 0.0, sin(angle))
+		_prism(st, out * 0.25 + Vector3.UP * 0.12, out * 0.62 - Vector3.UP * 0.05, 0.12, 0.06, 5, bark, bark.darkened(0.2))
+
+	return st.commit()
+
+
+## A fallen log lying along X, with pale cut ends and a stub of a branch.
+static func fallen_log(seed_value: int = 8) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var bark := Color(0.44, 0.31, 0.22)
+	var wood := Color(0.84, 0.7, 0.5)
+	var length := rng.randf_range(3.2, 4.6)
+	var radius := rng.randf_range(0.22, 0.3)
+	var a := Vector3(-length * 0.5, radius * 0.8, 0.0)
+	var b := Vector3(length * 0.5, radius * 0.75, rng.randf_range(-0.15, 0.15))
+	_prism(st, a, b, radius, radius * 0.85, 7, bark, bark.darkened(0.2))
+	# The prism's caps take the bark colour; a thin pale disc over each end.
+	_prism(st, a - (b - a).normalized() * 0.02, a, radius * 0.9, radius * 0.9, 7, wood, wood)
+	_prism(st, b, b + (b - a).normalized() * 0.02, radius * 0.78, radius * 0.78, 7, wood, wood)
+	var mid := a.lerp(b, 0.35)
+	_prism(st, mid, mid + Vector3(0.1, 0.55, 0.35), 0.09, 0.05, 5, bark, bark.darkened(0.2))
+
+	return st.commit()
+
+
 ## An angular rock: a jittered icosahedron with the given radii. `jitter` is the
 ## fraction each corner may move in or out; `max_scale` keeps the rock inside a
 ## bounding ellipsoid of `radius` (used to keep a boulder inside its collider).
