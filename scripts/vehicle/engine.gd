@@ -184,6 +184,17 @@ func get_engine_braking_torque() -> float:
 	return engine_braking_torque_at_redline * clampf(engine_rpm / redline_rpm, 0.0, 1.0)
 
 
+## Broad midrange torque with a progressive cut near the selected rev limit.
+func get_drive_torque_scale() -> float:
+	var rpm_fraction: float = engine_rpm / redline_rpm
+	var torque_shape: float = (
+		lerpf(0.74, 1.0, smoothstep(0.08, 0.52, rpm_fraction))
+		* lerpf(1.0, 0.85, smoothstep(0.65, 1.0, rpm_fraction))
+	)
+	var limit: float = get_rev_limit_rpm() - get_limiter_band_rpm()
+	return torque_shape * (1.0 - smoothstep(limit * 0.92, limit, _governing_rpm))
+
+
 func is_limiter_active() -> bool:
 	# Tests the governing speed, not engine_rpm: engine_rpm's target is clamped to
 	# the rev limit, so testing it could never catch an over-rev coming from the

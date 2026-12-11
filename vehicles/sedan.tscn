@@ -12,17 +12,21 @@
 [ext_resource type="Script" uid="uid://dorwkkjv0mjpk" path="res://scripts/vehicle/driver_seat.gd" id="10_seat"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_body"]
-friction = 0.0
+friction = 0.35
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_chassis"]
-size = Vector3(2, 2, 5.2)
+size = Vector3(2, 1.74, 5.2)
 
-[node name="Sedan" type="RigidBody3D" node_paths=PackedStringArray("drivetrain", "engine_audio", "acceleration_audio", "hard_acceleration_audio")]
+[node name="Sedan" type="RigidBody3D" node_paths=PackedStringArray("paired_wheel_source", "drivetrain", "engine_audio", "acceleration_audio", "hard_acceleration_audio")]
 physics_material_override = SubResource("PhysicsMaterial_body")
 linear_damp_mode = 1
+continuous_cd = true
 script = ExtResource("1_car")
 stats = ExtResource("3_stats")
 engine_specs = ExtResource("4_specs")
+front_axle = Vector3(0.86, 1.955, -1.53)
+rear_axle = Vector3(0.86, 1.955, 1.58)
+paired_wheel_source = NodePath("car_model/FBX_Root/Car/wheels")
 drivetrain = NodePath("Drivetrain")
 engine_audio = NodePath("EngineAudio")
 acceleration_audio = NodePath("AccelerationAudio")
@@ -34,7 +38,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2940884, 0)
 [node name="MountPoints" type="Node3D" parent="."]
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.9712086, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.1, 0)
 shape = SubResource("BoxShape3D_chassis")
 
 [node name="DriverSeat" type="Marker3D" parent="."]

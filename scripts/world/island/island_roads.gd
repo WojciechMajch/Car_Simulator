@@ -162,6 +162,14 @@ func _add_ribbon(
 	instance.layers = 1 | IslandDetails.DECAL_LAYER
 	add_child(instance)
 
+	# Ribbons are rendered just above the physical terrain. A dedicated query
+	# shape identifies the topmost visible surface for smoke color and marks.
+	if material != _rut:
+		var kind: TireSurface.Kind = (
+			TireSurface.Kind.ASPHALT if material == _asphalt else TireSurface.Kind.DIRT
+		)
+		TireSurface.add_proxy(instance, mesh.create_trimesh_shape(), kind)
+
 
 ## The terrain surface at a vertex, raised by how much the ground bulges above
 ## the ribbon's edges around it.

@@ -138,6 +138,11 @@ func select_gear(index: int) -> void:
 	gear_changed.emit(_current_index)
 
 
+func select_neutral() -> void:
+	shift_timer = 0.0
+	select_gear(_neutral_index)
+
+
 ## Asks for the next gear in `direction` (+1 up, -1 down). Returns true when the
 ## change was accepted. On rejection the current gear is untouched and the rule
 ## that rejected it is reported with push_warning.

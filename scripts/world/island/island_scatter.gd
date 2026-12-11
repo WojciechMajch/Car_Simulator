@@ -36,6 +36,9 @@ const FOLIAGE_MATERIAL := "res://resources/materials/foliage_wind.tres"
 ## Extra tufts grown around each placed grass tuft, within `grass_clump_radius`.
 @export var grass_clump_size: int = 6
 @export var grass_clump_radius: float = 2.6
+## Half the side of the grass tyre-surface quad around each clump centre, in
+## metres at scale 1 (the clumps spread 2.6 m; the dense core is reported).
+@export var grass_surface_half_size: float = 1.6
 @export var cactus_count: int = 900
 @export var round_tree_count: int = 900
 @export var pine_count: int = 2600
@@ -141,7 +144,10 @@ func _build_grass() -> void:
 		grass_count, 0.3, Vector2(0.9, 1.7), 51, 0.12, 0.0,
 		Vector4(0.25, 1.0, 0.6, 0.55), 6
 	)
+	# The clump centres, before the clumps grow, mark where the grass is.
+	var clump_centres: Array[Transform3D] = (placed["transforms"] as Array[Transform3D]).duplicate()
 	_grow_clumps(placed, grass_clump_size, grass_clump_radius, 51)
+	_add_grass_surface(clump_centres)
 	_tint_by_zone(placed, grass_tints)
 	_jitter(placed, 0.12)
 	# Two tuft shapes, alternated, so the meadow does not repeat one silhouette.
@@ -382,6 +388,8 @@ func _grow_clumps(placed: Dictionary, size: int, radius: float, seed_offset: int
 			var z := origin.z + sin(angle) * reach
 			if heightfield.is_on_road(x, z) or heightfield.is_in_camp(x, z):
 				continue
+			if water != null and water.is_wet(x, z):
+				continue
 			var scale_value := rng.randf_range(0.6, 1.25)
 			var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(
 				Vector3(scale_value, scale_value * rng.randf_range(0.8, 1.3), scale_value)
@@ -527,3 +535,34 @@ func _emit(
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		)
 		layer.add_child(instance)
+
+
+## The tyre-surface query mesh for the grass (from main's tyre effects): one
+## small quad per grass clump, just above the ground, on the query-only physics
+## layer. It carries no wheel support; the terrain stays the solid collider.
+## Built from the clump centres rather than from every tuft (~490k), so the
+## shape stays near the size it had with the old dry-grass layer. Quads that
+## would reach onto a road are skipped, so the road ribbons keep their surface.
+func _add_grass_surface(transforms: Array[Transform3D]) -> void:
+	var faces := PackedVector3Array()
+	for pose: Transform3D in transforms:
+		var half := grass_surface_half_size * pose.basis.x.length()
+		var x: float = pose.origin.x
+		var z: float = pose.origin.z
+		if not _clear_of_roads(x, z, half * 1.42):
+			continue
+		var a := _grass_corner(x - half, z - half)
+		var b := _grass_corner(x + half, z - half)
+		var c := _grass_corner(x - half, z + half)
+		var d := _grass_corner(x + half, z + half)
+		faces.append_array(PackedVector3Array([a, b, c, b, d, c]))
+	if faces.is_empty():
+		return
+
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	TireSurface.add_proxy(self, shape, TireSurface.Kind.GRASS)
+
+
+func _grass_corner(x: float, z: float) -> Vector3:
+	return Vector3(x, heightfield.get_surface_height(x, z) + 0.06, z)

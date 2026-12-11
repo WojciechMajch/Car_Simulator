@@ -664,6 +664,7 @@ func _build_chunk(col_start: int, col_end: int, row_start: int, row_end: int) ->
 	add_child(instance)
 
 	var body := StaticBody3D.new()
+	body.set_meta(TireSurface.SURFACE_KEY, TireSurface.Kind.DIRT)
 	var shape := CollisionShape3D.new()
 	var concave := ConcavePolygonShape3D.new()
 	concave.set_faces(faces)
