@@ -34,6 +34,10 @@
 - [x] 6.3 Dense ribbons (2.5 m) lifted over convex creases; markings laid as pitched 1 m pieces; verify headless.
 - [x] 6.4 Parked cars dropped onto the ground at load; verify with a 5 s headless physics run that car, Rancher, Billiard and player rest on the ground.
 
+## 7. Fewer guardrails
+
+- [x] 7.1 Count guardrails before (547 segments, ~82 % continuous) and after (29 segments + 22 sloped ends) from the generator rule; verify all other collision shapes unchanged (226 identical) and removed rails have no collider.
+
 ## 5. Playtest (manual, single player)
 
 - [ ] 5.1 Car spawns and drives the highway and a gravel road exactly as before (needs manual playtest).

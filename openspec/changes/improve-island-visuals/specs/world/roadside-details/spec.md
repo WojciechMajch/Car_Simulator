@@ -19,3 +19,15 @@ Roads SHALL be lined with small reflector posts beside, never on, the driving su
 #### Scenario: Shoulder
 - **WHEN** the car drives along a road
 - **THEN** reflector posts mark both edges at intervals and disappear with distance
+
+### Requirement: Guardrails only where needed
+
+The highway SHALL carry guardrails only beside a drop of more than about 4 m, on the outside of tight bends and on the approach to the tunnel. Each run SHALL have gaps at intervals and sloped ends. Removed rails SHALL have no collision, so cars can leave the road for the terrain almost everywhere.
+
+#### Scenario: Leaving the highway
+- **WHEN** the car steers off a straight, flat stretch of highway
+- **THEN** it drives onto the terrain without meeting a wall
+
+#### Scenario: Approaching the tunnel
+- **WHEN** the car nears the tunnel
+- **THEN** guardrails line the road in runs with gaps and sloped ends
