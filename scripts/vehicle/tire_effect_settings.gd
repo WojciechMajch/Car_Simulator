@@ -25,3 +25,16 @@ extends Resource
 @export_range(0.1, 0.6, 0.01, "suffix:m") var mark_width: float = 0.24
 @export_range(0.12, 1.0, 0.01, "suffix:m") var mark_spacing: float = 0.34
 @export_range(0.0, 1.0) var mark_opacity: float = 0.74
+
+@export_group("Landings and Impacts")
+@export var impact_dust_enabled: bool = true
+@export_range(16, 256, 1) var impact_particle_budget: int = 96
+@export_range(4, 48, 1) var impact_burst_particles: int = 32
+@export_range(0.3, 3.0) var impact_cloud_size: float = 1.65
+@export_range(0.05, 0.6, 0.01, "suffix:s") var minimum_air_time: float = 0.12
+@export_range(0.5, 6.0, 0.1, "suffix:m/s") var landing_speed_threshold: float = 2.0
+## Chassis impact threshold expressed as an equivalent change in velocity.
+@export_range(0.2, 6.0, 0.1, "suffix:m/s") var impact_velocity_threshold: float = 1.25
+@export_range(0.08, 1.0, 0.01, "suffix:s") var impact_interval: float = 0.26
+@export_range(0.04, 0.4, 0.01, "suffix:s") var scrape_interval: float = 0.105
+@export_range(0.5, 8.0, 0.1, "suffix:m/s") var scrape_speed_threshold: float = 1.8

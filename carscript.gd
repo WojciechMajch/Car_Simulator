@@ -73,12 +73,14 @@ class WheelVisual:
 
 var _handling: VehicleStats
 var _steering_angle: float = 0.0
+var _front_steering_angles := Vector2.ZERO
 var _rear_slip: float = 0.0
 var _rear_slip_angle: float = 0.0
 var _rolling_wheels: Array[RollingWheel] = [
 	RollingWheel.new(), RollingWheel.new(), RollingWheel.new(), RollingWheel.new()
 ]
 var _tire_effects: TireEffects
+var _contact_dust: VehicleContactDust
 var _contact_ray: PhysicsRayQueryParameters3D
 var _spawn_transform: Transform3D
 var _reset_requested: bool = false
@@ -117,6 +119,11 @@ func _ready() -> void:
 	_tire_effects = TireEffects.new()
 	_tire_effects.settings = tire_effect_settings if tire_effect_settings != null else TireEffectSettings.new()
 	add_child(_tire_effects)
+	if _tire_effects.settings.particles_enabled and _tire_effects.settings.impact_dust_enabled:
+		_contact_dust = VehicleContactDust.new()
+		_contact_dust.effects = _tire_effects
+		max_contacts_reported = 8
+		contact_monitor = true
 
 	# A parked car writes the labels once, so the panel reads 0 / N / 0 instead of
 	# being blank while the player is on foot. Both cars write the same values at
@@ -159,6 +166,8 @@ func _capture_spawn() -> void:
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if not _reset_requested:
+		if _contact_dust != null:
+			_contact_dust.record_chassis(state, mass)
 		return
 
 	state.transform = _spawn_transform
@@ -177,6 +186,7 @@ func _physics_process(delta: float) -> void:
 		_reset_requested = true
 		sleeping = false
 		_steering_angle = 0.0
+		_front_steering_angles = Vector2.ZERO
 		_rear_slip = 0.0
 		_rear_slip_angle = 0.0
 		for wheel: RollingWheel in _rolling_wheels:
@@ -184,6 +194,8 @@ func _physics_process(delta: float) -> void:
 			wheel.compression = 0.0
 			wheel.spin = 0.0
 		_tire_effects.break_trails()
+		if _contact_dust != null:
+			_contact_dust.reset()
 		drivetrain.reset_motion()
 		return
 
@@ -276,7 +288,11 @@ func _physics_process(delta: float) -> void:
 		acceleration_audio.is_active() or hard_acceleration_audio.is_active()
 	)
 
+	if _contact_dust != null:
+		_contact_dust.begin_wheels()
 	_apply_contact_forces(delta, speed, steer_input, brake_input, handbrake_input, accelerate_input, burnout)
+	if _contact_dust != null:
+		_contact_dust.flush(delta)
 
 	# Wheel rotation, where the model has wheels to turn.
 	_roll_wheels(delta)
@@ -335,7 +351,7 @@ func _roll_wheels(delta: float) -> void:
 			1.0 - _handling.front_weight_distribution
 		)
 		var sag: float = _static_sag(mass * GRAVITY * axle_share * 0.5)
-		var steer: float = _steering_angle if visual.index < 2 else 0.0
+		var steer: float = _front_steering_angles[visual.index] if visual.index < 2 else 0.0
 		var basis: Basis = Basis(visual.steering_axis, steer) * visual.rest_pose.basis \
 			* Basis(visual.roll_axis, wheel.spin)
 		var pivot_in_parent: Vector3 = visual.rest_pose * visual.pivot
@@ -367,7 +383,7 @@ func _apply_contact_forces(
 
 	# A brief brake application initiates rear breakaway. Once sliding, power
 	# and slip at the rear contact patches can sustain it through the exit.
-	var handbrake_slip: float = handbrake * smoothstep(1.0, 4.0, road_speed)
+	var handbrake_slip: float = handbrake * smoothstep(0.5, 3.2, road_speed)
 	var power_slip: float = (
 		throttle * _handling.power_slide_strength * speed_factor
 		* smoothstep(0.20, 0.72, _rear_slip_angle)
@@ -382,22 +398,7 @@ func _apply_contact_forces(
 	_rear_slip = lerpf(_rear_slip, slip_target, 1.0 - exp(-slip_rate * delta))
 	var rear_grip_scale: float = 1.0 - _handling.handbrake_grip_reduction * _rear_slip
 
-	var drift_response: float = _rear_slip * speed_factor
-	var drift_steering: float = drift_response * smoothstep(0.15, 0.75, absf(sideslip))
-	var lock: float = deg_to_rad(minf(
-		_handling.maximum_steering_angle + _handling.drift_steering_angle * drift_steering, 85.0
-	))
-	var target_angle: float = -steer_input * lock
-	var steering_rate: float = _handling.steering_input_speed
-	if is_zero_approx(steer_input):
-		steering_rate = _handling.steering_centering_speed
-	elif countersteering or target_angle * _steering_angle < 0.0:
-		steering_rate *= lerpf(1.0, _handling.drift_countersteer_rate, drift_response)
-	if countersteering:
-		var tangent: float = clampf(-sideslip, -lock, lock)
-		if absf(tangent) > absf(target_angle):
-			target_angle = lerpf(target_angle, tangent, _handling.drift_assist_strength * drift_steering)
-	_steering_angle = move_toward(_steering_angle, target_angle, deg_to_rad(steering_rate) * delta)
+	_update_steering(delta, steer_input, road_speed, handbrake, sideslip, countersteering)
 
 	var drive: float = drivetrain.get_wheel_force()
 	var engine_drag: float = 0.0
@@ -422,27 +423,82 @@ func _apply_contact_forces(
 	var front_brake: float = service_brake * front_brake_share + engine_drag * front_drive_share
 	var rear_brake: float = service_brake * (1.0 - front_brake_share) + rear_handbrake
 	rear_brake += engine_drag * (1.0 - front_drive_share) * (1.0 - handbrake)
-	var locked_grip: float = lerpf(1.0, _handling.drifting_handbrake_drag, smoothstep(2.0, 9.0, road_speed))
+	var locked_grip: float = lerpf(1.0, _handling.drifting_handbrake_drag, smoothstep(0.9, 6.5, road_speed))
 	var rear_brake_grip: float = lerpf(1.0, locked_grip, handbrake * _rear_slip)
 	var rolling_force: float = mass * GRAVITY * _handling.rolling_resistance_coefficient
 	var drag: float = 0.5 * AIR_DENSITY * _handling.drag_coefficient * _handling.frontal_area
 	apply_central_force(-linear_velocity * linear_velocity.length() * drag)
 
 	_apply_axle(
-		0, basis, front_axle, _steering_angle, _handling.front_tire_grip,
+		0, basis, front_axle, _handling.front_tire_grip,
 		drive * front_drive_share, front_brake, 1.0, rolling_force,
 		_handling.front_weight_distribution, delta
 	)
 	_rear_slip_angle = _apply_axle(
-		2, basis, rear_axle, 0.0, _handling.rear_tire_grip * rear_grip_scale,
+		2, basis, rear_axle, _handling.rear_tire_grip * rear_grip_scale,
 		drive * (1.0 - front_drive_share) * (1.0 - handbrake),
 		rear_brake, rear_brake_grip, rolling_force,
 		1.0 - _handling.front_weight_distribution, delta
 	)
 
 
+func _update_steering(
+	delta: float, input: float, speed: float, handbrake: float, sideslip: float, countersteering: bool
+) -> void:
+	var road_blend: float = smoothstep(3.0, 18.0, speed)
+	var parking: float = 1.0 - smoothstep(2.5, 8.0, speed)
+	var drift_response: float = _rear_slip * smoothstep(3.0, 11.0, speed)
+	var drift_travel: float = drift_response * smoothstep(0.15, 0.75, absf(sideslip))
+	var lock: float = deg_to_rad(minf(
+		_handling.maximum_steering_angle + _handling.parking_steering_extra * parking
+		+ _handling.handbrake_steering_extra * handbrake * (1.0 - smoothstep(3.0, 7.0, speed))
+		+ _handling.drift_steering_angle * drift_travel, 85.0
+	))
+	var target: float = -input * lock
+
+	if countersteering:
+		var tangent: float = clampf(-sideslip, -lock, lock)
+		if absf(tangent) > absf(target):
+			target = lerpf(target, tangent, _handling.drift_assist_strength * drift_travel)
+
+	if is_zero_approx(input):
+		# Return quickly from full lock and ease into center.
+		var step: float = deg_to_rad(_handling.steering_centering_speed) * delta
+		_steering_angle = move_toward(_steering_angle, 0.0, step * lerpf(
+			0.26, 1.0, smoothstep(0.0, deg_to_rad(20.0), absf(_steering_angle))
+		))
+	else:
+		var reversing_lock: bool = target * _steering_angle < 0.0
+		var rack_position: float = clampf(absf(_steering_angle) / lock, 0.0, 1.0)
+		var build: float = lerpf(0.83, 1.42, smoothstep(0.04, 0.54, rack_position))
+		var precision: float = lerpf(1.0, _handling.road_steering_response, road_blend)
+		var rate: float = _handling.steering_input_speed * build * precision
+		if reversing_lock:
+			rate = maxf(rate, _handling.steering_input_speed * 1.30)
+		if countersteering or reversing_lock:
+			rate *= lerpf(1.0, _handling.drift_countersteer_rate, drift_response)
+		rate *= 1.0 + handbrake * 0.20
+		_steering_angle = move_toward(_steering_angle, target, deg_to_rad(rate) * delta)
+
+	_front_steering_angles = Vector2(_steering_angle, _steering_angle)
+	if is_zero_approx(_steering_angle):
+		return
+
+	# At parking speeds both front wheels point toward the same turning center.
+	# Blend toward parallel steering in a slide, when that center no longer
+	# describes the direction of travel and countersteering needs both tires.
+	var wheelbase: float = absf(rear_axle.z - front_axle.z)
+	var radius: float = wheelbase / tan(absf(_steering_angle))
+	var ackermann: float = _handling.ackermann_strength * (1.0 - road_blend) * (1.0 - drift_travel)
+	for side in 2:
+		var lateral: float = (float(side) * 2.0 - 1.0) * front_axle.x
+		var wheel_radius: float = maxf(radius + signf(_steering_angle) * lateral, wheelbase * 0.13)
+		var angle: float = signf(_steering_angle) * atan2(wheelbase, wheel_radius)
+		_front_steering_angles[side] = lerpf(_steering_angle, angle, ackermann)
+
+
 func _apply_axle(
-	first_wheel: int, basis: Basis, axle: Vector3, steer_angle: float, grip: float,
+	first_wheel: int, basis: Basis, axle: Vector3, grip: float,
 	drive: float, brake: float, brake_grip: float, rolling_force: float, weight_share: float, delta: float
 ) -> float:
 	var corner_weight: float = mass * GRAVITY * weight_share * 0.5
@@ -457,7 +513,6 @@ func _apply_axle(
 		left.load_n += transfer
 		right.load_n -= transfer
 
-	var heading: Vector3 = -basis.z.rotated(basis.y, steer_angle)
 	var rear: bool = first_wheel == 2
 	var contacts: Array[WheelContact] = [left, right]
 	var slip_sum: float = 0.0
@@ -482,6 +537,13 @@ func _apply_axle(
 			_tire_effects.leave_ground(index)
 			continue
 
+		if _contact_dust != null:
+			_contact_dust.record_wheel(
+				index, global_position + contact.offset, contact.normal, contact.collider,
+				contact.velocity, contact.load_n / corner_weight
+			)
+		var steer: float = 0.0 if rear else _front_steering_angles[side]
+		var heading: Vector3 = -basis.z.rotated(basis.y, steer)
 		var slip: float = _apply_wheel(
 			index, rear, contact, heading, grip, drive, brake, brake_grip, rolling_force, weight_share, delta
 		)
@@ -546,10 +608,17 @@ func _apply_wheel(
 	var lateral: Vector3 = forward.cross(contact.normal)
 	var speed: float = contact.velocity.dot(forward)
 	var lateral_speed: float = contact.velocity.dot(lateral)
-	var slip: float = atan2(lateral_speed, maxf(absf(speed), SLIP_SPEED_FLOOR))
+	var local_speed: float = contact.velocity.slide(contact.normal).length()
+	var angle_floor: float = lerpf(1.65, SLIP_SPEED_FLOOR, smoothstep(2.0, 5.0, local_speed))
+	var slip: float = atan2(lateral_speed, maxf(absf(speed), angle_floor))
 	# Sliding rubber loses cornering force beyond the peak. With increasing
 	# throttle or brake, the same contact patch also has less room for cornering.
 	var breakaway: float = smoothstep(PEAK_SLIP, SLIDING_SLIP, absf(slip))
+	# At parking and hairpin speeds a steep angle on its own is not a fast
+	# skid. Use patch speed as well so the outside tire can still bite.
+	breakaway *= lerpf(
+		smoothstep(0.65, 7.0, absf(lateral_speed)), 1.0, smoothstep(9.0, 18.0, local_speed)
+	)
 	var lateral_capacity: float = maxf(
 		contact.load_n * grip * (1.0 - _handling.lateral_traction_loss * breakaway), 0.01
 	)

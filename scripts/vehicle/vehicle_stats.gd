@@ -14,9 +14,16 @@ extends Resource
 @export_range(0.2, 2.0, 0.01, "suffix:m") var center_of_mass_height: float = 0.79
 
 @export_group("Steering")
+## Normal full lock. The low-speed and handbrake settings add travel to this.
 @export_range(10.0, 65.0, 0.5, "degrees") var maximum_steering_angle: float = 52.0
-@export_range(10.0, 360.0, 1.0, "suffix:°/s") var steering_input_speed: float = 155.0
-@export_range(10.0, 360.0, 1.0, "suffix:°/s") var steering_centering_speed: float = 175.0
+@export_range(0.0, 20.0, 0.5, "degrees") var parking_steering_extra: float = 12.0
+@export_range(0.0, 15.0, 0.5, "degrees") var handbrake_steering_extra: float = 7.0
+@export_range(10.0, 360.0, 1.0, "suffix:°/s") var steering_input_speed: float = 175.0
+@export_range(10.0, 360.0, 1.0, "suffix:°/s") var steering_centering_speed: float = 195.0
+## Reduces initial input speed at road speeds while preserving full lock.
+@export_range(0.3, 1.0) var road_steering_response: float = 0.73
+## Fraction of the geometric inside/outside steering difference at parking speed.
+@export_range(0.0, 1.0) var ackermann_strength: float = 0.92
 
 @export_group("Tires and Drift")
 ## Lateral force response to changes in slip angle.

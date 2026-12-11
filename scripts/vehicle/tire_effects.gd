@@ -1,7 +1,7 @@
 class_name TireEffects
 extends Node3D
-## Samples all four contact patches and shares one bounded particle and mark
-## pool per car. Both effects are emitted in world coordinates.
+## Tire smoke and chassis dust use separate bounded particle pools so impacts
+## cannot evict tire trails. Both particles and marks are placed in world space.
 
 const MOTION_SHADER: Shader = preload("res://scripts/vehicle/tire_particle_motion.gdshader")
 const DRAW_SHADER: Shader = preload("res://scripts/vehicle/tire_particle_draw.gdshader")
@@ -38,6 +38,7 @@ var _mark_update: float = 0.0
 var _mark_mesh := ImmediateMesh.new()
 var _mark_material := StandardMaterial3D.new()
 var _particles: GPUParticles3D
+var _impact_particles: GPUParticles3D
 var _surface_ray: PhysicsRayQueryParameters3D
 var _had_marks: bool = false
 
@@ -63,10 +64,12 @@ func _ready() -> void:
 	marks.global_transform = Transform3D.IDENTITY
 
 	if settings.particles_enabled and RenderingServer.get_current_rendering_method() != "gl_compatibility":
-		_create_particle_pool()
+		_particles = _create_particle_pool(settings.particle_budget)
+		if settings.impact_dust_enabled:
+			_impact_particles = _create_particle_pool(settings.impact_particle_budget)
 
 
-func _create_particle_pool() -> void:
+func _create_particle_pool(budget: int) -> GPUParticles3D:
 	var motion := ShaderMaterial.new()
 	motion.shader = MOTION_SHADER
 	var draw := ShaderMaterial.new()
@@ -75,18 +78,20 @@ func _create_particle_pool() -> void:
 	quad.size = Vector2.ONE
 	quad.material = draw
 
-	_particles = GPUParticles3D.new()
-	_particles.emitting = false
-	_particles.local_coords = false
-	_particles.amount = settings.particle_budget
-	_particles.lifetime = settings.particle_lifetime
-	_particles.fixed_fps = 60
-	_particles.visibility_aabb = AABB(Vector3(-150, -15, -150), Vector3(300, 35, 300))
-	_particles.draw_order = GPUParticles3D.DRAW_ORDER_VIEW_DEPTH
-	_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_particles.process_material = motion
-	_particles.draw_pass_1 = quad
-	add_child(_particles)
+	var pool := GPUParticles3D.new()
+	pool.emitting = false
+	pool.local_coords = false
+	pool.amount = budget
+	pool.lifetime = settings.particle_lifetime
+	pool.fixed_fps = 60
+	pool.visibility_aabb = AABB(Vector3(-150, -15, -150), Vector3(300, 35, 300))
+	pool.draw_order = GPUParticles3D.DRAW_ORDER_VIEW_DEPTH
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.process_material = motion
+	pool.draw_pass_1 = quad
+	add_child(pool)
+
+	return pool
 
 
 func _physics_process(delta: float) -> void:
@@ -128,18 +133,10 @@ func update_wheel(
 		leave_ground(wheel)
 		return
 
-	var surface: TireSurface.Kind = TireSurface.Kind.ASPHALT
-	if is_instance_valid(collider):
-		surface = collider.get_meta(TireSurface.SURFACE_KEY, TireSurface.Kind.ASPHALT)
-	_surface_ray.from = point + normal * 0.24
-	_surface_ray.to = point - normal * 0.04
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(_surface_ray)
-	if not hit.is_empty():
-		surface = hit.collider.get_meta(TireSurface.SURFACE_KEY)
-		point = hit.position
-		normal = hit.normal
-		if normal.dot(_surface_ray.from - point) < 0.0:
-			normal = -normal
+	var sample: Dictionary = _sample_surface(point, normal, collider)
+	var surface: TireSurface.Kind = sample.kind
+	point = sample.point
+	normal = sample.normal
 
 	var paved: bool = surface == TireSurface.Kind.ASPHALT
 	var threshold: float = settings.smoke_threshold if paved else min_slip
@@ -153,6 +150,60 @@ func update_wheel(
 		_emit_particles(trail, surface, point, normal, velocity.slide(normal), intensity, delta)
 	if settings.marks_enabled:
 		_add_mark(trail, point, normal, surface, intensity)
+
+
+func _sample_surface(point: Vector3, normal: Vector3, collider: CollisionObject3D) -> Dictionary:
+	var surface: TireSurface.Kind = TireSurface.Kind.ASPHALT
+	if is_instance_valid(collider):
+		surface = collider.get_meta(TireSurface.SURFACE_KEY, TireSurface.Kind.ASPHALT)
+	_surface_ray.from = point + normal * 0.24
+	_surface_ray.to = point - normal * 0.04
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(_surface_ray)
+	if not hit.is_empty():
+		surface = hit.collider.get_meta(TireSurface.SURFACE_KEY)
+		point = hit.position
+		normal = hit.normal
+		if normal.dot(_surface_ray.from - point) < 0.0:
+			normal = -normal
+	return {"kind": surface, "point": point, "normal": normal}
+
+
+func emit_contact_dust(
+	point: Vector3, normal: Vector3, collider: CollisionObject3D, velocity: Vector3,
+	strength: float, count: int, scrape: bool = false
+) -> void:
+	if _impact_particles == null or not settings.particles_enabled or not settings.impact_dust_enabled:
+		return
+
+	var sample: Dictionary = _sample_surface(point, normal, collider)
+	point = sample.point
+	normal = sample.normal
+	var surface: TireSurface.Kind = sample.kind
+	var tint: Color = settings.smoke_color if surface == TireSurface.Kind.ASPHALT else settings.dirt_color
+	var density: float = settings.asphalt_density if surface == TireSurface.Kind.ASPHALT else settings.dirt_density
+	if surface == TireSurface.Kind.GRASS:
+		density = settings.grass_density
+	var limit: int = mini(
+		roundi(float(count) * density), mini(settings.impact_burst_particles, _impact_particles.amount)
+	)
+	var surface_velocity: Vector3 = velocity.slide(normal)
+	for particle in limit:
+		var scatter := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
+		scatter = scatter.slide(normal)
+		var grass: bool = surface == TireSurface.Kind.GRASS and randf() < 0.24
+		var size: float = lerpf(0.43, settings.impact_cloud_size, strength) * settings.particle_size
+		size *= randf_range(0.75, 1.3) * (0.64 if scrape else 1.0)
+		var color: Color = tint
+		color.a *= lerpf(0.6, 1.25, strength)
+		if grass:
+			color = settings.grass_color
+			size *= 0.36
+		var lift: float = lerpf(0.95, 3.4, strength) * randf_range(0.65, 1.3)
+		var kick: Vector3 = surface_velocity * 0.15 + scatter * lerpf(1.0, 4.0, strength) + normal * lift
+		_impact_particles.emit_particle(
+			Transform3D(Basis.IDENTITY, point + normal * (0.07 + size * 0.18) + scatter * 0.30),
+			kick, color, Color(0.0, float(grass), size, 0.0), EMIT_FLAGS
+		)
 
 
 func _emit_particles(
