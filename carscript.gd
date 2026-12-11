@@ -6,8 +6,6 @@ const AIR_DENSITY: float = 1.225
 ## Matches Godot's default 3D gravity, which the project does not override.
 const GRAVITY: float = 9.8
 
-@export var acceleration: float = 30.0
-
 @export_group("Configuration")
 ## Chassis configuration for this vehicle. Mass, steering, brakes and resistance
 ## are copied from here when the car enters the tree, so another vehicle is
@@ -29,24 +27,29 @@ const GRAVITY: float = 9.8
 ## wheels are part of the body simply leaves this empty and has none to turn.
 @export var wheels: Array[Node3D] = []
 
+## Axle positions at static ride height. X is half the track, Y is the
+## road height in body space, and Z is the position along the chassis.
+@export var front_axle: Vector3 = Vector3(0.86, 1.955, -1.53)
+@export var rear_axle: Vector3 = Vector3(0.86, 1.955, 1.58)
+
 @export_group("Occupancy")
 ## Set by the driver's seat. While false the car still simulates - engine, idle,
 ## audio and dashboard keep running - but every driving input is ignored and the
 ## brake is held, so a car left idling stays where it was parked.
 @export var controls_enabled: bool = true
 
-## Chassis values, copied from `stats` when the car enters the tree. They keep
-## the names and the defaults they had as exports, so a car with no resource
-## still drives exactly as before.
-var steering_force: float = 20000.0
-var steering_max_yaw_rate: float = 1.2
-var steering_full_yaw_speed: float = 6.0
-var lateral_grip: float = 3.0
-var brake_force: float = 9000.0
-var rolling_resistance_coefficient: float = 0.015
-var drag_coefficient: float = 0.30
-var frontal_area: float = 1.5
-var rolling_epsilon: float = 0.1
+const FRONT_BRAKE_SHARE: float = 0.62
+const FRONT_DRIVE_SHARE: float = 0.30
+const MAX_STEERING_ANGLE: float = 0.48
+const STEERING_RESPONSE: float = 15.0
+const STEERING_LATERAL_ACCEL: float = 9.0
+const SLIP_SPEED_FLOOR: float = 3.0
+const SUSPENSION_LOAD_LIMIT: float = 3.5
+
+var _handling: VehicleStats
+var _steering_angle: float = 0.0
+var _rear_slip: float = 0.0
+var _contact_ray: PhysicsRayQueryParameters3D
 
 ## The level's dashboard, looked up softly because a vehicle scene also loads on
 ## its own; a car without a dashboard simply writes no readout.
@@ -71,6 +74,9 @@ var _engine_was_running: bool = false
 func _ready() -> void:
 	apply_stats()
 	apply_engine_specs()
+	_contact_ray = PhysicsRayQueryParameters3D.create(
+		Vector3.ZERO, Vector3.ZERO, collision_mask, [get_rid()]
+	)
 
 	# A parked car writes the labels once, so the panel reads 0 / N / 0 instead of
 	# being blank while the player is on foot. Both cars write the same values at
@@ -78,27 +84,15 @@ func _ready() -> void:
 	update_dashboard()
 
 
-## Copies the chassis configuration onto the body. Called when the car enters
-## the tree, so the physics loop reads plain floats; call it again after
-## swapping `stats` at runtime. A car with no resource keeps the defaults
-## declared above rather than erroring every frame.
+## Uses the assigned handling resource directly so Inspector changes to tire,
+## steering and brake settings take effect during a running session.
 func apply_stats() -> void:
-	if stats == null:
-		push_warning(
-			"carscript: %s has no VehicleStats; using built-in chassis defaults." % name
-		)
-		return
-
-	mass = stats.mass
-	steering_force = stats.steering_force
-	steering_max_yaw_rate = stats.max_steering_yaw_rate
-	steering_full_yaw_speed = stats.steering_full_yaw_speed
-	lateral_grip = stats.lateral_grip
-	brake_force = stats.brake_force
-	rolling_resistance_coefficient = stats.rolling_resistance_coefficient
-	drag_coefficient = stats.drag_coefficient
-	frontal_area = stats.frontal_area
-	rolling_epsilon = stats.rolling_epsilon
+	_handling = stats if stats != null else VehicleStats.new()
+	mass = _handling.mass
+	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = (front_axle + rear_axle) * 0.5
+	center_of_mass.x = 0.0
+	center_of_mass.y += _handling.center_of_mass_height
 
 
 ## Copies the engine and gearbox configuration onto the Drivetrain. The engine
@@ -125,7 +119,8 @@ func _physics_process(delta: float) -> void:
 	var accelerate_input := Input.get_action_strength("accelerate")
 	var reverse_input := Input.get_action_strength("reverse")
 	var clutch_input := Input.get_action_strength("clutch")
-	var brake_input := Input.get_action_strength("brake")
+	var handbrake_input := Input.get_action_strength("handbrake")
+	var steer_input := Input.get_axis("steer_left", "steer_right")
 
 	# Nobody is in the seat: the car is parked. The engine keeps its state and the
 	# drivetrain keeps simulating, but no key reaches them. The clutch is held in
@@ -134,7 +129,8 @@ func _physics_process(delta: float) -> void:
 		accelerate_input = 0.0
 		reverse_input = 0.0
 		clutch_input = 1.0
-		brake_input = 1.0
+		handbrake_input = 0.0
+		steer_input = 0.0
 
 	if controls_enabled and Input.is_action_just_pressed("engine_start_stop"):
 		drivetrain.toggle_engine()
@@ -158,7 +154,14 @@ func _physics_process(delta: float) -> void:
 	if controls_enabled and Input.is_action_just_pressed("shift_down"):
 		drivetrain.request_shift(-1)
 
+	var brake_input: float = 1.0 if not controls_enabled else 0.0
 	drivetrain.update(delta, accelerate_input, reverse_input, clutch_input, speed)
+	if controls_enabled:
+		brake_input = reverse_input
+		if drivetrain.is_reverse_selected():
+			brake_input = accelerate_input
+			if speed > Drivetrain.REVERSE_BRAKE_SPEED:
+				brake_input = maxf(brake_input, reverse_input)
 
 	var engine_running: bool = drivetrain.is_engine_running()
 
@@ -183,11 +186,7 @@ func _physics_process(delta: float) -> void:
 		acceleration_audio.is_active() or hard_acceleration_audio.is_active()
 	)
 
-	# Drivetrain force
-	_apply_drivetrain_force(drivetrain.get_wheel_force(), brake_input)
-
-	# Steering
-	_apply_steering(speed)
+	_apply_contact_forces(delta, speed, steer_input, brake_input, handbrake_input)
 
 	# Wheel rotation, where the model has wheels to turn.
 	_roll_wheels(speed, delta)
@@ -197,21 +196,6 @@ func _physics_process(delta: float) -> void:
 	# overwrite the readout of the one being driven.
 	if controls_enabled:
 		update_dashboard()
-
-
-## Steering as a yaw-rate target rather than a constant torque: a fixed torque
-## keeps accelerating the body's rotation at 1200 kg and the car spins, and it
-## cannot stop the spin once the key is released. With no steering input the
-## target is zero, so the same term damps any rotation the car picked up.
-func _apply_steering(speed: float) -> void:
-	var steer_axis: float = 0.0
-	if controls_enabled:
-		steer_axis = Input.get_axis("steer_left", "steer_right")
-	var speed_factor: float = clampf(absf(speed) / steering_full_yaw_speed, 0.0, 1.0)
-	var target_yaw_rate: float = -steer_axis * steering_max_yaw_rate * speed_factor
-	var yaw_rate: float = angular_velocity.dot(Vector3.UP)
-
-	apply_torque(Vector3.UP * (target_yaw_rate - yaw_rate) * steering_force)
 
 
 ## Rolls every wheel that `wheels` names, each about its own axle. Two things
@@ -267,67 +251,141 @@ func _wheel_centre(wheel: Node3D) -> Vector3:
 	return mesh_instance.mesh.get_aabb().get_center()
 
 
-## The only place the drivetrain pushes the car. The drive force arrives already
-## signed along the forward axis (negative for over-rev braking), and the
-## resistance and grip forces are computed here from the body's mass and speed.
-## Replacing this body is the whole VehicleBody3D migration.
-func _apply_drivetrain_force(drive_force_n: float, brake_input: float) -> void:
-	var forward: Vector3 = -global_transform.basis.z
-	var speed: float = linear_velocity.dot(forward)
-
-	# Above maximum speed the drive force is suppressed, but resistance still
-	# acts, so the car slows down instead of being held at its speed.
-	if absf(speed) >= drivetrain.max_speed / KMH_PER_MS:
-		drive_force_n = 0.0
-
-	var total_force: Vector3 = forward * (
-		drive_force_n + _calculate_resistance_force(speed) + _calculate_brake_force(speed, brake_input)
+func _apply_contact_forces(
+	delta: float, speed: float, steer_input: float, brake_input: float, handbrake: float
+) -> void:
+	var basis: Basis = global_basis.orthonormalized()
+	var road_speed: float = linear_velocity.slide(basis.y).length()
+	var wheelbase: float = rear_axle.z - front_axle.z
+	var steering_limit: float = atan(
+		wheelbase * STEERING_LATERAL_ACCEL
+		/ (road_speed * road_speed + wheelbase * STEERING_LATERAL_ACCEL / tan(MAX_STEERING_ANGLE))
 	)
-	total_force += _calculate_lateral_grip_force(forward, speed)
+	var target_angle: float = -steer_input * minf(
+		steering_limit * _handling.steering_sensitivity, MAX_STEERING_ANGLE
+	)
+	_steering_angle = lerpf(
+		_steering_angle, target_angle, 1.0 - exp(-STEERING_RESPONSE * delta)
+	)
 
-	if total_force.is_zero_approx():
-		return
+	# Blend into rear slip at cornering speeds. Fade the effect when going
+	# straight, crawling, or travelling at highway speed.
+	var drift_speed: float = _handling.steering_full_yaw_speed
+	var drift_window: float = (
+		smoothstep(drift_speed * 0.45, drift_speed * 1.35, speed)
+		* (1.0 - smoothstep(25.0, 40.0, road_speed))
+	)
+	var cornering: float = maxf(absf(steer_input), absf(_steering_angle) / MAX_STEERING_ANGLE)
+	var slip_target: float = handbrake * drift_window * lerpf(0.22, 1.0, cornering)
+	var slip_rate: float = 9.0 if slip_target > _rear_slip else _handling.grip_recovery_speed
+	_rear_slip = lerpf(_rear_slip, slip_target, 1.0 - exp(-slip_rate * delta))
+	var sideslip: float = atan2(absf(linear_velocity.dot(basis.x)), maxf(absf(speed), 1.0))
+	var drift_limit: float = smoothstep(0.38, 0.72, sideslip)
+	var rear_grip_scale: float = 1.0 - _handling.handbrake_grip_reduction * _rear_slip
+	rear_grip_scale = lerpf(rear_grip_scale, 1.0, drift_limit * _handling.drift_assist_strength)
 
-	apply_central_force(total_force)
+	var drive: float = drivetrain.get_wheel_force()
+	if drivetrain.is_propelling():
+		drive *= 1.0 - brake_input
+		if drive * speed > 0.0:
+			drive *= 1.0 - smoothstep(
+				drivetrain.max_speed * 0.94 / KMH_PER_MS,
+				drivetrain.max_speed / KMH_PER_MS,
+				road_speed
+			)
+	elif drive * speed < 0.0:
+		var stop_force: float = mass * absf(speed) / delta
+		drive = clampf(drive, -stop_force, stop_force)
+
+	var handbrake_force: float = handbrake * _handling.handbrake_force * lerpf(
+		1.0, 0.25 + 0.45 * slip_target, smoothstep(2.0, 8.0, road_speed)
+	)
+	var service_brake: float = brake_input * _handling.brake_force
+	var rolling_force: float = mass * GRAVITY * _handling.rolling_resistance_coefficient
+	var drag: float = 0.5 * AIR_DENSITY * _handling.drag_coefficient * _handling.frontal_area
+	apply_central_force(-linear_velocity * linear_velocity.length() * drag)
+
+	var front_contacts: int = _apply_axle(
+		basis, front_axle, _steering_angle, _handling.front_tire_grip,
+		drive * FRONT_DRIVE_SHARE, service_brake * FRONT_BRAKE_SHARE, rolling_force, delta
+	)
+	var rear_contacts: int = _apply_axle(
+		basis, rear_axle, 0.0, _handling.rear_tire_grip * rear_grip_scale,
+		drive * (1.0 - FRONT_DRIVE_SHARE),
+		service_brake * (1.0 - FRONT_BRAKE_SHARE) + handbrake_force, rolling_force, delta
+	)
+	if front_contacts > 0 and rear_contacts > 0:
+		var yaw_rate: float = angular_velocity.dot(basis.y)
+		var excess_yaw: float = maxf(absf(yaw_rate) - _handling.max_steering_yaw_rate, 0.0)
+		var correction: float = signf(yaw_rate) * excess_yaw * _handling.steering_force
+		apply_torque(-basis.y * correction * _handling.drift_assist_strength)
 
 
-## Tyre grip in place of wheel contact: damps the velocity component across the
-## car's heading, so turning the car actually changes where it goes. It acts
-## only across the heading, so it cannot slow the car down the road.
-func _calculate_lateral_grip_force(forward: Vector3, speed: float) -> Vector3:
-	var lateral_velocity: Vector3 = linear_velocity - forward * speed
-	lateral_velocity.y = 0.0
+func _apply_axle(
+	basis: Basis, axle: Vector3, steer_angle: float, grip: float,
+	drive: float, brake: float, rolling_force: float, delta: float
+) -> int:
+	var contacts: int = 0
+	var corner_weight: float = mass * GRAVITY * 0.25
+	var stiffness: float = maxf(_handling.suspension_spring_stiffness, 1.0)
+	var rest_length: float = _handling.suspension_rest_length
+	var travel: float = _handling.suspension_max_travel
+	var sag: float = minf(corner_weight / stiffness, travel)
+	var com: Vector3 = basis * center_of_mass
+	var heading: Vector3 = -basis.z.rotated(basis.y, steer_angle)
 
-	return -lateral_velocity * (mass * lateral_grip)
+	for side: float in [-1.0, 1.0]:
+		var mount: Vector3 = Vector3(axle.x * side, axle.y + rest_length - sag, axle.z)
+		_contact_ray.from = to_global(mount)
+		_contact_ray.to = _contact_ray.from - basis.y * (rest_length + travel)
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(_contact_ray)
+		if hit.is_empty():
+			continue
 
+		var normal: Vector3 = hit.normal
+		if normal.dot(basis.y) < 0.5:
+			continue
 
-## Rolling resistance and air drag, signed along the forward axis: negative while
-## the car moves forward, because both oppose travel.
-func _calculate_resistance_force(speed: float) -> float:
-	var rolling_fade: float = clampf(absf(speed) / rolling_epsilon, 0.0, 1.0)
-	var rolling_n: float = rolling_resistance_coefficient * mass * GRAVITY * rolling_fade
-	var drag_n: float = 0.5 * AIR_DENSITY * drag_coefficient * frontal_area * speed * absf(speed)
+		var point: Vector3 = hit.position
+		# Contact-point forces create pitch and roll, so the resulting spring
+		# loads supply the next frame's weight transfer and grip.
+		var offset: Vector3 = point - global_position
+		var velocity: Vector3 = linear_velocity + angular_velocity.cross(offset - com)
+		var compression: float = rest_length - _contact_ray.from.distance_to(point)
+		var bump_stop: float = maxf(compression - travel, 0.0) * stiffness * 3.0
+		var load_n: float = clampf(
+			stiffness * compression + bump_stop - velocity.dot(normal) * _handling.suspension_damping,
+			0.0, corner_weight * SUSPENSION_LOAD_LIMIT
+		)
+		if load_n <= 0.0:
+			continue
 
-	var resistance_n: float = -signf(speed) * rolling_n - drag_n
+		contacts += 1
+		var forward: Vector3 = heading.slide(normal).normalized()
+		var lateral: Vector3 = forward.cross(normal)
+		var speed: float = velocity.dot(forward)
+		var slip: float = velocity.dot(lateral) / maxf(absf(speed), SLIP_SPEED_FLOOR)
+		var lateral_capacity: float = maxf(load_n * grip, 0.01)
+		var side_force: float = lateral_capacity * tanh(-2.0 * _handling.lateral_grip * slip)
+		var rolling_fade: float = clampf(absf(speed) / maxf(_handling.rolling_epsilon, 0.001), 0.0, 1.0)
+		var stopping_force: float = brake * 0.5 + rolling_force * 0.25 * rolling_fade
+		var longitudinal: float = drive * 0.5
 
-	# Never decelerate through a standstill within one physics step.
-	var momentum_per_step: float = mass * absf(speed) / get_physics_process_delta_time()
+		# Cancel available momentum at walking speed, including gravity when
+		# holding the service brake on a slope.
+		var stop_limit: float = speed * mass * 0.25 / delta
+		if brake > 0.0:
+			stop_limit += Vector3.DOWN.dot(forward) * corner_weight
+			var hold: float = 1.0 - smoothstep(0.1, 0.5, velocity.length())
+			side_force -= Vector3.DOWN.dot(lateral) * corner_weight * hold
+		longitudinal -= clampf(stop_limit, -stopping_force, stopping_force)
 
-	return clampf(resistance_n, -momentum_per_step, momentum_per_step)
+		# Longitudinal and lateral demands share the same contact patch.
+		var force_use: float = Vector2(longitudinal / load_n, side_force / lateral_capacity).length()
+		var tire_force: Vector3 = (forward * longitudinal + lateral * side_force) / maxf(force_use, 1.0)
+		apply_force(normal * load_n + tire_force, offset)
 
-
-## Brake force opposing travel. It fades out near a standstill and is never
-## larger than the momentum available in one step, because 9000 N at 0.1 m/s
-## would otherwise reverse the car within a single physics frame.
-func _calculate_brake_force(speed: float, brake_input: float) -> float:
-	if brake_input <= 0.0:
-		return 0.0
-
-	var fade: float = clampf(absf(speed) / rolling_epsilon, 0.0, 1.0)
-	var brake_n: float = brake_force * brake_input * fade
-	var momentum_per_step: float = mass * absf(speed) / get_physics_process_delta_time()
-
-	return -signf(speed) * minf(brake_n, momentum_per_step)
+	return contacts
 
 
 func update_dashboard() -> void:
