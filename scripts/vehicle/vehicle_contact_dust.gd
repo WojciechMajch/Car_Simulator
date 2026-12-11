@@ -1,7 +1,8 @@
 class_name VehicleContactDust
 extends RefCounted
 ## Buffers chassis collisions from the integrator and suspension touches from
-## the tire pass. Emission runs after both, with one shared impact cooldown.
+## the tire pass. Coalesce each contact manifold into one burst and rearm
+## when the chassis separates or strikes a different face.
 
 class Impact:
 	var point: Vector3
@@ -27,6 +28,10 @@ var _impact_wait: float = 0.0
 var _scrape_wait: float = 0.0
 var _supported: bool = false
 var _chassis_on_ground: bool = false
+var _had_chassis_contact: bool = false
+var _fresh_contact: bool = false
+var _crash_face: Vector3
+var _last_impact_face: Vector3
 var _crash := Impact.new()
 var _scrape := Impact.new()
 var _landings: Array[Impact] = [Impact.new(), Impact.new(), Impact.new(), Impact.new()]
@@ -35,6 +40,9 @@ var _landings: Array[Impact] = [Impact.new(), Impact.new(), Impact.new(), Impact
 func reset() -> void:
 	_air_time = 0.0
 	_chassis_on_ground = false
+	_had_chassis_contact = false
+	_fresh_contact = false
+	_last_impact_face = Vector3.ZERO
 	_crash.strength = 0.0
 	_scrape.strength = 0.0
 	_impact_wait = 0.0
@@ -78,7 +86,10 @@ func record_chassis(state: PhysicsDirectBodyState3D, mass: float) -> void:
 		if impulse <= 0.005:
 			continue
 
-		var relative_velocity: Vector3 = state.get_contact_local_velocity_at_position(index) 			- state.get_contact_collider_velocity_at_position(index)
+		var relative_velocity: Vector3 = (
+			state.get_contact_local_velocity_at_position(index)
+			- state.get_contact_collider_velocity_at_position(index)
+		)
 		var closing: float = -relative_velocity.dot(normal)
 		if impulse > largest:
 			largest = impulse
@@ -96,37 +107,50 @@ func record_chassis(state: PhysicsDirectBodyState3D, mass: float) -> void:
 				state.get_contact_collider_object(index) as CollisionObject3D, relative_velocity, sliding
 			)
 
-	if strongest_index >= 0 and accumulated > _crash.strength:
+	var has_contact: bool = strongest_index >= 0
+	if has_contact and accumulated > _crash.strength:
 		var index: int = strongest_index
-		var velocity: Vector3 = state.get_contact_local_velocity_at_position(index) 			- state.get_contact_collider_velocity_at_position(index)
+		var normal: Vector3 = state.get_contact_local_normal(index)
+		var velocity: Vector3 = (
+			state.get_contact_local_velocity_at_position(index)
+			- state.get_contact_collider_velocity_at_position(index)
+		)
 		_crash.record(
-			state.get_contact_collider_position(index), state.get_contact_local_normal(index),
+			state.get_contact_collider_position(index), normal,
 			state.get_contact_collider_object(index) as CollisionObject3D, velocity, accumulated
 		)
+		_fresh_contact = not _had_chassis_contact
+		_crash_face = state.transform.basis.transposed() * normal
+	_had_chassis_contact = has_contact
 
 
 func flush(delta: float) -> void:
 	var settings: TireEffectSettings = effects.settings
 	_impact_wait = maxf(0.0, _impact_wait - delta)
 	_scrape_wait = maxf(0.0, _scrape_wait - delta)
-	if _impact_wait <= 0.0:
-		if _crash.strength >= settings.impact_velocity_threshold:
-			var strength: float = smoothstep(
-				settings.impact_velocity_threshold, settings.impact_velocity_threshold + 8.0, _crash.strength
-			)
-			_emit(_crash, strength, roundi(lerpf(9.0, settings.impact_burst_particles, strength)))
-			_impact_wait = settings.impact_interval
-		elif _supported:
-			_emit_landing(settings)
+	var different_face: bool = _last_impact_face.dot(_crash_face) < 0.72
+	var rearmed: bool = (_fresh_contact or different_face) and _impact_wait <= settings.impact_interval - 0.047
+	if _crash.strength >= settings.impact_velocity_threshold and (_impact_wait <= 0.0 or rearmed):
+		var strength: float = smoothstep(
+			settings.impact_velocity_threshold, settings.impact_velocity_threshold + 8.0, _crash.strength
+		)
+		var count: int = roundi(lerpf(settings.impact_burst_particles * 0.28, settings.impact_burst_particles, strength))
+		_emit(_crash, strength, count)
+		_last_impact_face = _crash_face
+		_impact_wait = settings.impact_interval
+	elif _supported and _impact_wait <= 0.0:
+		_emit_landing(settings)
 
 	if _scrape_wait <= 0.0 and _scrape.strength > settings.scrape_speed_threshold:
-		var scrub: float = smoothstep(settings.scrape_speed_threshold, 20.0, _scrape.strength)
-		_emit(_scrape, scrub, roundi(lerpf(2.0, 6.0, scrub)), true)
+		var scrub: float = smoothstep(settings.scrape_speed_threshold, 26.0, _scrape.strength)
+		var count: int = roundi(lerpf(settings.scrape_particles_per_burst * 0.40, settings.scrape_particles_per_burst, scrub))
+		_emit(_scrape, scrub, count, true)
 		_scrape_wait = settings.scrape_interval
 
 	_air_time = 0.0 if _supported or _chassis_on_ground else _air_time + delta
 	_crash.strength = 0.0
 	_scrape.strength = 0.0
+	_fresh_contact = false
 
 
 func _emit_landing(settings: TireEffectSettings) -> void:
@@ -142,7 +166,9 @@ func _emit_landing(settings: TireEffectSettings) -> void:
 	var strength: float = smoothstep(
 		settings.landing_speed_threshold, settings.landing_speed_threshold + 8.0, peak
 	)
-	var count: int = roundi(lerpf(10.0, settings.impact_burst_particles, strength) / contacts)
+	var count: int = roundi(lerpf(
+		settings.impact_burst_particles * 0.30, settings.impact_burst_particles, strength
+	) / contacts)
 	for landing: Impact in _landings:
 		if landing.strength > 0.0:
 			_emit(landing, strength, count)

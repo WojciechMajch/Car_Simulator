@@ -4,7 +4,9 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 varying vec2 particle_state;
 
 float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
 }
 
 float noise_at(vec2 p) {
@@ -29,10 +31,15 @@ void fragment() {
 		density = 1.0 - smoothstep(0.14, 0.34, abs(p.x + p.y * 0.55));
 		density *= 1.0 - smoothstep(0.55, 1.0, abs(p.y));
 	} else {
+		float radius = length(p);
+		if (radius > 1.13) {
+			discard;
+		}
 		float turbulence = noise_at(UV * 7.0 + vec2(age * 0.7, -age));
-		density = (1.0 - smoothstep(0.12, 1.0, length(p) + (turbulence - 0.5) * 0.28));
+		density = (1.0 - smoothstep(0.12, 1.0, radius + (turbulence - 0.5) * 0.28));
 		density *= mix(0.67, 1.0, turbulence);
 	}
 	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a * density * (1.0 - smoothstep(0.05, 1.0, age));
+	float fade = 1.0 - smoothstep(0.14, 1.0, age);
+	ALPHA = COLOR.a * density * fade * mix(1.0, 0.52, age);
 }

@@ -12,10 +12,11 @@
 [ext_resource type="Script" uid="uid://dorwkkjv0mjpk" path="res://scripts/vehicle/driver_seat.gd" id="10_seat"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_body"]
-friction = 0.35
+friction = 0.24
+bounce = 0.39
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_chassis"]
-size = Vector3(2, 1.76, 4.8)
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_chassis"]
+points = PackedVector3Array(-0.66, -0.88, -1.368, -0.5214, -0.88, -1.896, -1.0, -0.484, -1.368, -0.79, -0.484, -2.304, -1.0, 0.1936, -1.368, -0.79, 0.1936, -2.304, -0.76, 0.6776, -1.368, -0.6004, 0.6776, -1.896, -0.4, 0.88, -1.368, -0.316, 0.88, -1.896, -0.66, -0.88, 1.368, -0.5214, -0.88, 1.896, -1.0, -0.484, 1.368, -0.79, -0.484, 2.304, -1.0, 0.1936, 1.368, -0.79, 0.1936, 2.304, -0.76, 0.6776, 1.368, -0.6004, 0.6776, 1.896, -0.4, 0.88, 1.368, -0.316, 0.88, 1.896, 0.66, -0.88, -1.368, 0.5214, -0.88, -1.896, 1.0, -0.484, -1.368, 0.79, -0.484, -2.304, 1.0, 0.1936, -1.368, 0.79, 0.1936, -2.304, 0.76, 0.6776, -1.368, 0.6004, 0.6776, -1.896, 0.4, 0.88, -1.368, 0.316, 0.88, -1.896, 0.66, -0.88, 1.368, 0.5214, -0.88, 1.896, 1.0, -0.484, 1.368, 0.79, -0.484, 2.304, 1.0, 0.1936, 1.368, 0.79, 0.1936, 2.304, 0.76, 0.6776, 1.368, 0.6004, 0.6776, 1.896, 0.4, 0.88, 1.368, 0.316, 0.88, 1.896)
 
 [node name="Billiard" type="RigidBody3D" node_paths=PackedStringArray("wheels", "drivetrain", "engine_audio", "acceleration_audio", "hard_acceleration_audio")]
 physics_material_override = SubResource("PhysicsMaterial_body")
@@ -39,7 +40,7 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 1.016, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, 0)
-shape = SubResource("BoxShape3D_chassis")
+shape = SubResource("ConvexPolygonShape3D_chassis")
 
 [node name="DriverSeat" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.45, 1.2, -0.3)

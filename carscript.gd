@@ -136,6 +136,8 @@ func _ready() -> void:
 func apply_stats() -> void:
 	_handling = stats if stats != null else VehicleStats.new()
 	mass = _handling.mass
+	angular_damp_mode = DAMP_MODE_REPLACE
+	angular_damp = _handling.chassis_angular_damping
 	if drivetrain != null:
 		drivetrain.wheel_radius = _handling.wheel_radius
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
@@ -662,7 +664,7 @@ func _apply_wheel(
 	_tire_effects.update_wheel(
 		wheel_index, global_position + contact.offset, contact.normal, contact.velocity, slip,
 		lateral_speed, speed, wheel_speed, contact.load_n / (corner_mass * GRAVITY),
-		contact.collider, delta
+		contact.collider, delta, absf(transmitted) / contact.load_n
 	)
 	return slip
 

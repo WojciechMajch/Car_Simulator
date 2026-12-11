@@ -41,6 +41,7 @@ var _particles: GPUParticles3D
 var _impact_particles: GPUParticles3D
 var _surface_ray: PhysicsRayQueryParameters3D
 var _had_marks: bool = false
+var _impact_credit: float = 0.0
 
 
 func _ready() -> void:
@@ -64,12 +65,13 @@ func _ready() -> void:
 	marks.global_transform = Transform3D.IDENTITY
 
 	if settings.particles_enabled and RenderingServer.get_current_rendering_method() != "gl_compatibility":
-		_particles = _create_particle_pool(settings.particle_budget)
+		_particles = _create_particle_pool(settings.particle_budget, settings.particle_lifetime)
 		if settings.impact_dust_enabled:
-			_impact_particles = _create_particle_pool(settings.impact_particle_budget)
+			_impact_particles = _create_particle_pool(settings.impact_particle_budget, settings.impact_particle_lifetime)
+			_impact_credit = float(settings.impact_particle_budget) * 0.68
 
 
-func _create_particle_pool(budget: int) -> GPUParticles3D:
+func _create_particle_pool(budget: int, lifetime: float) -> GPUParticles3D:
 	var motion := ShaderMaterial.new()
 	motion.shader = MOTION_SHADER
 	var draw := ShaderMaterial.new()
@@ -82,9 +84,9 @@ func _create_particle_pool(budget: int) -> GPUParticles3D:
 	pool.emitting = false
 	pool.local_coords = false
 	pool.amount = budget
-	pool.lifetime = settings.particle_lifetime
+	pool.lifetime = lifetime
 	pool.fixed_fps = 60
-	pool.visibility_aabb = AABB(Vector3(-150, -15, -150), Vector3(300, 35, 300))
+	pool.visibility_aabb = AABB(Vector3(-220, -24, -220), Vector3(440, 60, 440))
 	pool.draw_order = GPUParticles3D.DRAW_ORDER_VIEW_DEPTH
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pool.process_material = motion
@@ -96,6 +98,11 @@ func _create_particle_pool(budget: int) -> GPUParticles3D:
 
 func _physics_process(delta: float) -> void:
 	_time += delta
+	if _impact_particles != null:
+		var capacity: float = float(_impact_particles.amount)
+		_impact_credit = minf(
+			capacity * 0.68, _impact_credit + capacity / _impact_particles.lifetime * delta
+		)
 	_mark_update += delta
 	if _mark_update < 0.075 or (_mark_count == 0 and not _had_marks):
 		return
@@ -118,7 +125,7 @@ func break_trails() -> void:
 func update_wheel(
 	wheel: int, point: Vector3, normal: Vector3, velocity: Vector3, slip_angle: float,
 	lateral_speed: float, road_speed: float, wheel_speed: float, load: float,
-	collider: CollisionObject3D, delta: float
+	collider: CollisionObject3D, delta: float, longitudinal_load: float = 0.0
 ) -> void:
 	if not settings.particles_enabled and not settings.marks_enabled:
 		return
@@ -128,8 +135,11 @@ func update_wheel(
 	var longitudinal_slip: float = absf(wheel_speed - road_speed)
 	var contact_factor: float = smoothstep(0.4, 3.0, maxf(velocity.length(), absf(wheel_speed)))
 	var slip_speed: float = Vector2(scrub, longitudinal_slip * 1.45).length() * contact_factor
+	# Loose material is thrown clear under heavy driving or braking shear,
+	# even before the tire breaks away. This contribution does not lay rubber.
+	var effort: float = smoothstep(0.58, 1.10, longitudinal_load) * contact_factor
 	var min_slip: float = settings.smoke_threshold * 0.5
-	if slip_speed <= min_slip or load <= 0.025:
+	if (slip_speed <= min_slip and effort <= 0.0) or load <= 0.025:
 		leave_ground(wheel)
 		return
 
@@ -140,16 +150,23 @@ func update_wheel(
 
 	var paved: bool = surface == TireSurface.Kind.ASPHALT
 	var threshold: float = settings.smoke_threshold if paved else min_slip
-	var intensity: float = smoothstep(threshold, maxf(settings.full_effect_slip, threshold + 0.1), slip_speed)
-	intensity *= smoothstep(0.025, 0.65, load)
+	var grip_factor: float = smoothstep(0.025, 0.65, load)
+	var skid: float = smoothstep(threshold, maxf(settings.full_effect_slip, threshold + 0.1), slip_speed)
+	var surface_effort: float = effort * 0.40
+	if paved:
+		surface_effort = effort * smoothstep(0.35, 1.0, effort) * 0.18
+	var intensity: float = maxf(skid, surface_effort) * grip_factor
 	if intensity <= 0.0:
 		leave_ground(wheel)
 		return
 
 	if settings.particles_enabled and _particles != null:
-		_emit_particles(trail, surface, point, normal, velocity.slide(normal), intensity, delta)
-	if settings.marks_enabled:
-		_add_mark(trail, point, normal, surface, intensity)
+		var road_wake: float = smoothstep(4.0, 32.0, velocity.length())
+		_emit_particles(trail, surface, point, normal, velocity.slide(normal), intensity, road_wake, delta)
+	if settings.marks_enabled and skid > 0.0:
+		_add_mark(trail, point, normal, surface, skid * grip_factor)
+	else:
+		trail.has_point = false
 
 
 func _sample_surface(point: Vector3, normal: Vector3, collider: CollisionObject3D) -> Dictionary:
@@ -184,22 +201,23 @@ func emit_contact_dust(
 	if surface == TireSurface.Kind.GRASS:
 		density = settings.grass_density
 	var limit: int = mini(
-		roundi(float(count) * density), mini(settings.impact_burst_particles, _impact_particles.amount)
+		roundi(float(count) * density), mini(settings.impact_burst_particles, int(_impact_credit))
 	)
+	_impact_credit -= float(limit)
 	var surface_velocity: Vector3 = velocity.slide(normal)
 	for particle in limit:
 		var scatter := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
 		scatter = scatter.slide(normal)
 		var grass: bool = surface == TireSurface.Kind.GRASS and randf() < 0.24
-		var size: float = lerpf(0.43, settings.impact_cloud_size, strength) * settings.particle_size
-		size *= randf_range(0.75, 1.3) * (0.64 if scrape else 1.0)
+		var size: float = lerpf(0.74, settings.impact_cloud_size, strength) * settings.particle_size
+		size *= randf_range(0.6, 1.3) * (0.75 if scrape else 1.0)
 		var color: Color = tint
 		color.a *= lerpf(0.6, 1.25, strength)
 		if grass:
 			color = settings.grass_color
 			size *= 0.36
-		var lift: float = lerpf(0.95, 3.4, strength) * randf_range(0.65, 1.3)
-		var kick: Vector3 = surface_velocity * 0.15 + scatter * lerpf(1.0, 4.0, strength) + normal * lift
+		var lift: float = lerpf(1.25, 4.0, strength) * randf_range(0.65, 1.3)
+		var kick: Vector3 = surface_velocity * (0.30 if scrape else 0.15) + scatter * lerpf(1.8, 5.25, strength) + normal * lift
 		_impact_particles.emit_particle(
 			Transform3D(Basis.IDENTITY, point + normal * (0.07 + size * 0.18) + scatter * 0.30),
 			kick, color, Color(0.0, float(grass), size, 0.0), EMIT_FLAGS
@@ -208,7 +226,7 @@ func emit_contact_dust(
 
 func _emit_particles(
 	trail: Trail, surface: TireSurface.Kind, point: Vector3, normal: Vector3,
-	velocity: Vector3, intensity: float, delta: float
+	velocity: Vector3, intensity: float, wake: float, delta: float
 ) -> void:
 	var density: float = settings.asphalt_density
 	var tint: Color = settings.smoke_color
@@ -219,22 +237,23 @@ func _emit_particles(
 		density = settings.grass_density
 		tint = settings.dirt_color
 
-	var rate: float = minf(
-		settings.particles_per_second_per_tire,
-		float(_particles.amount) / (_particles.lifetime * _trails.size())
-	)
-	trail.particle_credit += rate * density * pow(intensity, 0.65) * delta
-	var count: int = mini(int(trail.particle_credit), 4)
-	trail.particle_credit -= count
+	var rate: float = settings.particles_per_second_per_tire * settings.dust_emission_multiplier
+	rate *= density * pow(intensity, 0.59) * lerpf(0.86, 1.23, wake)
+	# Count against the lifetime of the shared pool, even on the dustiest
+	# surface. Drop excess credit instead of emitting a backlog in one frame.
+	var share: float = float(_particles.amount) / (_particles.lifetime * _trails.size())
+	trail.particle_credit += minf(rate, share) * delta
+	var count: int = mini(int(trail.particle_credit), 8)
+	trail.particle_credit = fmod(trail.particle_credit, 1.0)
 
 	for particle in count:
 		var grass: bool = surface == TireSurface.Kind.GRASS and randf() < 0.38
 		var jitter := Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1))
 		var drift: Vector3 = velocity * lerpf(0.10, 0.22, intensity)
 		drift += (jitter + normal * randf_range(0.7, 1.5)) * lerpf(0.5, 1.8, intensity)
-		var size: float = lerpf(0.28, 0.9, intensity) * settings.particle_size * randf_range(0.8, 1.3)
+		var size: float = lerpf(0.36, 1.12, intensity) * settings.particle_size * randf_range(0.8, 1.3)
 		var color: Color = tint
-		color.a *= lerpf(0.35, 1.0, intensity)
+		color.a *= lerpf(0.42, 0.95, intensity)
 		if grass:
 			size *= 0.42
 			color = settings.grass_color

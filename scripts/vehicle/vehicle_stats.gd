@@ -13,6 +13,11 @@ extends Resource
 ## Height of the center of gravity above the static contact plane, in m.
 @export_range(0.2, 2.0, 0.01, "suffix:m") var center_of_mass_height: float = 0.79
 
+@export_group("Chassis Impacts")
+## Global angular damping is replaced so airborne/tumbling rotation is lost
+## primarily through contact forces and suspension rather than air damping.
+@export_range(0.0, 2.0, 0.005, "suffix:1/s") var chassis_angular_damping: float = 0.025
+
 @export_group("Steering")
 ## Normal full lock. The low-speed and handbrake settings add travel to this.
 @export_range(10.0, 65.0, 0.5, "degrees") var maximum_steering_angle: float = 52.0
