@@ -1,9 +1,10 @@
 class_name IslandScatter
 extends Node3D
-## Instances the island's plant cover and loose rock: grass tufts, bushes and
-## shrubs everywhere, and zone-typical trees: cacti in the desert, round trees on
-## the steppe, pines in the forest and palms on the coast, plus angular rocks and
-## the larger boulders around the mountain feet.
+## Instances the island's dry desert cover and loose rock: clusters of dry grass,
+## thorn bushes, cacti (saguaros, barrel cacti, prickly pears), dead trees,
+## Joshua trees, dead wood, tumbleweeds rolling in the wind, angular rocks and
+## the larger boulders around the mountain feet. Nothing on the island is green:
+## the zones only change how dense and how warm the cover is.
 ##
 ## Every instance is rejected unless the ground is basin floor, gentle enough,
 ## clear of the roads, the camps and the perimeter range, and fertile enough for
@@ -22,6 +23,7 @@ var heightfield: IslandHeightfield
 const GRASS_MATERIAL := "res://resources/materials/grass.tres"
 const VEGETATION_MATERIAL := "res://resources/materials/vegetation_toon.tres"
 const FOLIAGE_MATERIAL := "res://resources/materials/foliage_wind.tres"
+const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 
 @export var scatter_seed: int = 4242
 ## Vegetation keeps this far from the foot of the perimeter range, in metres.
@@ -30,26 +32,26 @@ const FOLIAGE_MATERIAL := "res://resources/materials/foliage_wind.tres"
 @export var cell_size: float = 250.0
 
 @export_group("Counts")
-@export var bush_count: int = 4200
-@export var shrub_count: int = 3600
-@export var grass_count: int = 70000
-## Extra tufts grown around each placed grass tuft, within `grass_clump_radius`.
-@export var grass_clump_size: int = 6
-@export var grass_clump_radius: float = 2.6
+@export var thorn_bush_count: int = 2600
+@export var small_thorn_count: int = 2400
+## Dry grass grows only in clusters: `grass_count` cluster centres, each with
+## `grass_clump_size` more tufts within `grass_clump_radius`.
+@export var grass_count: int = 9000
+@export var grass_clump_size: int = 10
+@export var grass_clump_radius: float = 3.0
 ## Half the side of the grass tyre-surface quad around each clump centre, in
-## metres at scale 1 (the clumps spread 2.6 m; the dense core is reported).
+## metres at scale 1 (the clumps spread 3 m; the dense core is reported).
 @export var grass_surface_half_size: float = 1.6
-@export var cactus_count: int = 900
-@export var round_tree_count: int = 900
-@export var pine_count: int = 2600
-@export var palm_count: int = 380
+@export var saguaro_count: int = 700
+@export var barrel_cactus_count: int = 900
+@export var prickly_pear_count: int = 700
+@export var dead_tree_count: int = 700
+@export var joshua_tree_count: int = 600
 @export var rock_count: int = 3200
 @export var boulder_count: int = 520
-## Flower patches on the meadows; each grows `flowers_per_patch` small clusters.
-@export var flower_patch_count: int = 3200
-@export var flowers_per_patch: int = 16
 @export var stump_count: int = 260
 @export var log_count: int = 200
+@export var tumbleweed_count: int = 140
 
 @export_group("Draw distance")
 ## How far each layer is drawn from the camera, in metres. The cell visibility
@@ -63,14 +65,17 @@ const FOLIAGE_MATERIAL := "res://resources/materials/foliage_wind.tres"
 @export var tree_distance: float = 1100.0
 @export var boulder_distance: float = 1300.0
 @export var deadwood_distance: float = 450.0
+@export var tumbleweed_distance: float = 300.0
 
 @export_group("Look")
-## Zone tints, as `(desert, steppe, forest, coast)` sRGB colours.
+## Zone tints, as `(desert, steppe, forest, coast)` sRGB colours: golds,
+## beiges and light browns only.
 @export var grass_tints: PackedColorArray = PackedColorArray([
-	Color(0.86, 0.72, 0.46), Color(0.78, 0.86, 0.44), Color(0.46, 0.74, 0.32), Color(0.8, 0.84, 0.58),
+	Color(0.96, 0.84, 0.58), Color(0.94, 0.82, 0.52), Color(0.86, 0.72, 0.5), Color(0.98, 0.9, 0.7),
 ])
+## Multiplied over the thorn bushes' own grey-brown colours.
 @export var bush_tints: PackedColorArray = PackedColorArray([
-	Color(0.6, 0.6, 0.36), Color(0.5, 0.62, 0.3), Color(0.28, 0.5, 0.24), Color(0.48, 0.6, 0.42),
+	Color(1.04, 0.94, 0.84), Color(1.0, 0.92, 0.8), Color(0.92, 0.84, 0.76), Color(1.04, 0.98, 0.9),
 ])
 @export var rock_tints: PackedColorArray = PackedColorArray([
 	Color(0.86, 0.6, 0.48), Color(0.78, 0.74, 0.68), Color(0.66, 0.68, 0.66), Color(0.9, 0.86, 0.78),
@@ -101,13 +106,13 @@ func build(field: IslandHeightfield) -> void:
 	_init_materials()
 
 	_build_bushes()
-	_build_shrubs()
 	_build_grass()
+	_build_cacti()
 	_build_trees()
 	_build_rocks()
 	_build_boulders()
-	_build_flowers()
 	_build_deadwood()
+	_build_tumbleweeds()
 
 
 func _init_materials() -> void:
@@ -124,25 +129,24 @@ func _init_materials() -> void:
 
 
 func _build_bushes() -> void:
-	var placed := _place(bush_count, 0.34, Vector2(0.7, 1.6), 11, 0.18, 0.0)
+	var placed := _place(thorn_bush_count, 0.34, Vector2(0.8, 1.6), 11, 0.18, -0.03)
 	_tint_by_zone(placed, bush_tints)
-	_jitter(placed, 0.1)
-	_emit("Bushes", IslandMeshes.bush(11), placed, _foliage_material, bush_distance, true)
+	_jitter(placed, 0.08)
+	_emit("ThornBushes", IslandMeshes.thorn_bush(11), placed, _foliage_material, bush_distance, true)
+
+	var small := _place(small_thorn_count, 0.3, Vector2(0.45, 0.8), 23, 0.1, -0.02)
+	_tint_by_zone(small, bush_tints)
+	_jitter(small, 0.08)
+	_emit("SmallThorns", IslandMeshes.thorn_bush(23), small, _foliage_material, shrub_distance, false)
 
 
-func _build_shrubs() -> void:
-	var placed := _place(shrub_count, 0.3, Vector2(0.45, 0.85), 23, 0.1, 0.0)
-	_tint_by_zone(placed, bush_tints)
-	_jitter(placed, 0.1)
-	_emit("Shrubs", IslandMeshes.bush(23), placed, _foliage_material, shrub_distance, false)
-
-
-## Grass grows thickest on the steppe, thinner in the forest and on the coast,
-## and only in sparse dry clumps in the desert.
+## Dry grass, only in sparse clusters: a cluster centre is placed like any
+## other plant, then the cluster grows around it. The cluster centres are also
+## where the tyre-surface query reports grass.
 func _build_grass() -> void:
 	var placed := _place(
-		grass_count, 0.3, Vector2(0.9, 1.7), 51, 0.12, 0.0,
-		Vector4(0.25, 1.0, 0.6, 0.55), 6
+		grass_count, 0.3, Vector2(0.9, 1.6), 51, 0.2, 0.0,
+		Vector4(0.45, 0.8, 0.8, 0.5), 10
 	)
 	# The clump centres, before the clumps grow, mark where the grass is.
 	var clump_centres: Array[Transform3D] = (placed["transforms"] as Array[Transform3D]).duplicate()
@@ -156,30 +160,42 @@ func _build_grass() -> void:
 	_emit("GrassB", IslandMeshes.grass_tuft(52, 7), halves[1], _grass_material, grass_distance, false)
 
 
+## Cacti of every size: tall saguaros mostly in the open desert, barrel cacti
+## and prickly pears everywhere. They stand still in the wind.
+func _build_cacti() -> void:
+	var saguaros := _place(saguaro_count, 0.14, Vector2(0.6, 1.8), 37, 0.0, -0.05,
+		Vector4(1.0, 0.5, 0.35, 0.3), 14, 3.0)
+	_shade(saguaros, 0.88, 1.08)
+	_jitter(saguaros, 0.05)
+	_emit("Saguaros", IslandMeshes.cactus(37), saguaros, _vegetation_material, tree_distance, true)
+
+	var barrels := _place(barrel_cactus_count, 0.2, Vector2(0.6, 1.5), 39, 0.05, -0.03,
+		Vector4(1.0, 0.7, 0.5, 0.5), 12, 2.0)
+	_shade(barrels, 0.88, 1.08)
+	_jitter(barrels, 0.05)
+	_emit("BarrelCacti", IslandMeshes.barrel_cactus(39), barrels, _vegetation_material, bush_distance, true)
+
+	var pears := _place(prickly_pear_count, 0.2, Vector2(0.7, 1.4), 40, 0.05, -0.03,
+		Vector4(0.8, 0.9, 0.6, 0.6), 12, 2.0)
+	_shade(pears, 0.88, 1.08)
+	_jitter(pears, 0.05)
+	_emit("PricklyPears", IslandMeshes.prickly_pear(40), pears, _vegetation_material, bush_distance, true)
+
+
+## Dead, bleached trees (more on the old steppe and in the former forest) and
+## Joshua trees (on the open desert and the steppe).
 func _build_trees() -> void:
-	var cacti := _place(cactus_count, 0.14, Vector2(0.8, 1.4), 37, 0.0, -0.05,
-		Vector4(1.0, 0.06, 0.0, 0.0), 14, 3.0)
-	_shade(cacti, 0.9, 1.08)
-	_tree_tints(cacti)
-	_emit("Cacti", IslandMeshes.cactus(37), cacti, _foliage_material, tree_distance, true)
+	var dead := _place(dead_tree_count, 0.16, Vector2(0.8, 1.5), 41, 0.15, -0.08,
+		Vector4(0.2, 0.7, 1.0, 0.3), 10, 6.0)
+	_shade(dead, 0.88, 1.1)
+	_jitter(dead, 0.05)
+	_emit("DeadTrees", IslandMeshes.dead_tree(41), dead, _foliage_material, tree_distance, true)
 
-	var round_trees := _place(round_tree_count, 0.16, Vector2(0.8, 1.5), 41, 0.2, -0.05,
-		Vector4(0.0, 0.7, 0.3, 0.08), 10, 6.0)
-	_shade(round_trees, 0.85, 1.1)
-	_tree_tints(round_trees)
-	_emit("RoundTrees", IslandMeshes.round_tree(41), round_trees, _foliage_material, tree_distance, true)
-
-	var pines := _place(pine_count, 0.2, Vector2(1.1, 2.1), 43, 0.08, -0.05,
-		Vector4(0.0, 0.03, 1.0, 0.0), 12, 6.0)
-	_shade(pines, 0.85, 1.12)
-	_tree_tints(pines)
-	_emit("Pines", IslandMeshes.pine(43), pines, _foliage_material, tree_distance, true)
-
-	var palms := _place(palm_count, 0.16, Vector2(0.85, 1.3), 47, 0.0, -0.05,
-		Vector4(0.0, 0.0, 0.0, 1.0), 40, 6.0)
-	_shade(palms, 0.9, 1.08)
-	_tree_tints(palms)
-	_emit("Palms", IslandMeshes.palm(47), palms, _foliage_material, tree_distance, true)
+	var joshua := _place(joshua_tree_count, 0.16, Vector2(0.8, 1.5), 43, 0.1, -0.08,
+		Vector4(1.0, 0.8, 0.3, 0.1), 10, 6.0)
+	_shade(joshua, 0.88, 1.1)
+	_jitter(joshua, 0.05)
+	_emit("JoshuaTrees", IslandMeshes.joshua_tree(43), joshua, _foliage_material, tree_distance, true)
 
 
 ## Same placement as before the restyle; only the shape and tint changed.
@@ -216,31 +232,15 @@ func _build_boulders() -> void:
 	IslandCollision.add_trimesh(self, "BouldersCollision", triangles)
 
 
-## Small flower patches on the steppe and in forest clearings, fewer on the
-## coast: each patch is one colour, grown as a clump of small clusters. They use
-## the grass material, so they sway and fade out with the grass.
-func _build_flowers() -> void:
-	var patches := _place(flower_patch_count, 0.22, Vector2(0.9, 1.3), 61, 0.15, 0.0,
-		Vector4(0.0, 1.0, 0.6, 0.25), 8, 3.0)
-	var colors := [Color(1.0, 0.86, 0.25), Color(1.0, 0.98, 0.94), Color(0.78, 0.5, 0.95), Color(1.0, 0.55, 0.62)]
-	var groups: Array[Dictionary] = _split(patches, colors.size())
-	for index in colors.size():
-		var group := groups[index]
-		_grow_clumps(group, flowers_per_patch, 3.5, 62 + index)
-		_jitter(group, 0.06)
-		var mesh := IslandMeshes.flower_cluster(63 + index, colors[index])
-		_emit("Flowers%d" % index, mesh, group, _grass_material, grass_distance, false)
-
-
-## Tree stumps and fallen logs in the forest and on the steppe.
+## Bleached stumps and fallen logs, mostly where the dead trees stand.
 func _build_deadwood() -> void:
 	var stumps := _place(stump_count, 0.2, Vector2(0.8, 1.3), 71, 0.05, -0.02,
-		Vector4(0.0, 0.35, 1.0, 0.1), 20, 4.0)
+		Vector4(0.15, 0.6, 1.0, 0.2), 20, 4.0)
 	_shade(stumps, 0.85, 1.1)
 	_emit("Stumps", IslandMeshes.stump(71), stumps, _vegetation_material, deadwood_distance, true)
 
 	var logs := _place(log_count, 0.16, Vector2(0.8, 1.2), 73, 0.05, -0.05,
-		Vector4(0.0, 0.3, 1.0, 0.1), 20, 5.0)
+		Vector4(0.15, 0.6, 1.0, 0.2), 20, 5.0)
 	_shade(logs, 0.85, 1.1)
 	# A log lies flat: drop the small random pitch the placement gives every
 	# instance, keep its heading and scale.
@@ -254,40 +254,89 @@ func _build_deadwood() -> void:
 	_emit("Logs", IslandMeshes.fallen_log(73), logs, _vegetation_material, deadwood_distance, true)
 
 
-## Random colour variation per instance: brightness and a slight warm/cool and
-## green/yellow drift, `amount` at most.
+## Tumbleweeds on open, level ground. Each stands in the middle of the
+## stretch it rolls along (see `tumbleweed.gdshader`), so the whole stretch,
+## along the wind, must be level, off the roads, dry and clear of landmarks.
+## Purely visual: no collision, nothing for a car to hit.
+func _build_tumbleweeds() -> void:
+	var material := IslandMaterials.load_or(TUMBLEWEED_MATERIAL, _vegetation_material)
+	var wind := Vector2(0.8, 0.6)
+	var path := 26.0
+	if material is ShaderMaterial:
+		var shader_wind: Variant = (material as ShaderMaterial).get_shader_parameter("wind_direction")
+		if shader_wind is Vector2:
+			wind = shader_wind
+		var shader_path: Variant = (material as ShaderMaterial).get_shader_parameter("path_length")
+		if shader_path is float:
+			path = shader_path
+	wind = wind.normalized()
+
+	var candidates := _place(tumbleweed_count * 4, 0.06, Vector2(0.9, 1.5), 91, 0.0, 0.0,
+		Vector4(1.0, 0.8, 0.6, 0.5), 20, 4.0)
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	var source: Array[Transform3D] = candidates["transforms"]
+	for pose: Transform3D in source:
+		if transforms.size() >= tumbleweed_count:
+			break
+		if not _level_stretch(pose.origin, wind, path):
+			continue
+		# Upright and evenly scaled: the shader spins the ball itself.
+		var scale_value := pose.basis.get_scale().x
+		transforms.append(Transform3D(
+			Basis(Vector3.UP, _tint_rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * scale_value),
+			pose.origin
+		))
+		colors.append(Color(1.0, 1.0, 1.0))
+	var placed := {"transforms": transforms, "colors": colors}
+	_jitter(placed, 0.08)
+	_emit("Tumbleweeds", IslandMeshes.tumbleweed(91), placed, material, tumbleweed_distance, true)
+
+	# The balls roll up to half a stretch away from their instance origin;
+	# widen each cell's bounds so a cell is not culled while one is still in view.
+	var layer := get_node_or_null("Tumbleweeds")
+	if layer != null:
+		var reach := path * 0.5 + 2.0
+		for child in layer.get_children():
+			var cell := child as MultiMeshInstance3D
+			if cell != null:
+				var box := cell.multimesh.get_aabb().grow(reach)
+				cell.custom_aabb = box
+
+
+## True when the ground along `length` metres of `direction`, centred on
+## `origin`, stays within half a metre of it and off every road, camp and lagoon.
+func _level_stretch(origin: Vector3, direction: Vector2, length: float) -> bool:
+	var steps := 9
+	for index in steps:
+		var t := (float(index) / float(steps - 1) - 0.5) * length
+		var x := origin.x + direction.x * t
+		var z := origin.z + direction.y * t
+		if not _clear_of_roads(x, z, 2.5) or heightfield.is_in_camp(x, z):
+			return false
+		if _excluded(Vector3(x, 0.0, z)):
+			return false
+		if water != null and water.is_wet(x, z):
+			return false
+		if absf(heightfield.get_surface_height(x, z) - origin.y) > 0.5:
+			return false
+	return true
+
+
+## Random colour variation per instance: brightness and a slight warm/cool
+## drift, `amount` at most. Green never rises above red, so nothing turns green.
 func _jitter(placed: Dictionary, amount: float) -> void:
 	var colors: Array[Color] = placed["colors"]
 	for index in colors.size():
 		var c := colors[index]
 		var warm := _tint_rng.randf_range(-amount, amount)
-		var green := _tint_rng.randf_range(-amount, amount) * 0.8
+		var green := _tint_rng.randf_range(-amount, 0.0) * 0.8
 		var light := 1.0 + _tint_rng.randf_range(-amount, amount) * 0.6
 		colors[index] = Color(
 			c.r * light * (1.0 + warm),
 			c.g * light * (1.0 + green),
 			c.b * light * (1.0 - warm)
 		)
-
-
-## Trees get one of a few foliage moods (fresh, yellowed, blue-green, a hint of
-## autumn) on top of their shade, so a stand never looks cloned.
-func _tree_tints(placed: Dictionary) -> void:
-	var moods := [
-		Color(1.0, 1.0, 1.0), Color(1.08, 1.04, 0.84), Color(0.9, 1.0, 1.06), Color(1.12, 0.94, 0.78),
-	]
-	var weights := [0.45, 0.25, 0.2, 0.1]
-	var colors: Array[Color] = placed["colors"]
-	for index in colors.size():
-		var roll := _tint_rng.randf()
-		var mood: Color = moods[0]
-		for k in moods.size():
-			roll -= float(weights[k])
-			if roll <= 0.0:
-				mood = moods[k]
-				break
-		colors[index] = Color(colors[index].r * mood.r, colors[index].g * mood.g, colors[index].b * mood.b)
-	_jitter(placed, 0.05)
 
 
 ## Rejection-samples `count` instances of one layer over the island and returns

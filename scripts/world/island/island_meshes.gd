@@ -1,8 +1,8 @@
 class_name IslandMeshes
 extends RefCounted
 ## Chunky low-poly meshes for the island scatter, built in code so the project
-## needs no imported models: grass tufts, bushes, pines, round trees, cacti, palms
-## and angular rocks.
+## needs no imported models: dry grass tufts, thorn bushes, cacti, dead trees,
+## Joshua trees, tumbleweeds, dead wood and angular rocks.
 ##
 ## Every mesh is flat-shaded and carries its colours as vertex colours (sRGB), so
 ## one material draws all of them and the scatter can tint each instance. Grass
@@ -41,170 +41,192 @@ static func grass_tuft(seed_value: int = 1, blades: int = 9) -> ArrayMesh:
 	return st.commit()
 
 
-## A low, lumpy bush of three blobs. Vertex colour is a light grey gradient, so
-## the instance colour decides the foliage colour.
-static func bush(seed_value: int = 2) -> ArrayMesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var st := _begin()
-	var shade := [Color(0.72, 0.72, 0.72), Color(1.0, 1.0, 1.0)]
-	_blob(st, rng, Vector3(0.0, 0.42, 0.0), Vector3(0.7, 0.52, 0.7), 0.16, shade)
-	_blob(st, rng, Vector3(0.42, 0.34, 0.18), Vector3(0.45, 0.38, 0.45), 0.16, shade)
-	_blob(st, rng, Vector3(-0.36, 0.3, -0.26), Vector3(0.5, 0.4, 0.5), 0.16, shade)
-
-	return st.commit()
+## Dusty cactus colours: a muted, sun-bleached sage, never a fresh green.
+const CACTUS_LIGHT := Color(0.6, 0.62, 0.44)
+const CACTUS_DARK := Color(0.44, 0.47, 0.34)
 
 
-## A pine: short trunk and three stacked cones.
-static func pine(seed_value: int = 3) -> ArrayMesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var st := _begin()
-	var bark := Color(0.46, 0.3, 0.2)
-	_prism(st, Vector3.ZERO, Vector3(0.0, 1.5, 0.0), 0.22, 0.16, 6, bark, bark.darkened(0.15))
-
-	var greens := [Color(0.18, 0.4, 0.24), Color(0.22, 0.47, 0.26), Color(0.27, 0.53, 0.29)]
-	for tier in 3:
-		var base_y := 1.0 + float(tier) * 1.2
-		var radius := 1.75 - float(tier) * 0.45
-		var height := 2.3 - float(tier) * 0.3
-		var color: Color = greens[tier]
-		var twist := rng.randf_range(0.0, TAU)
-		_cone(st, Vector3(0.0, base_y, 0.0), radius, height, 7, color, color.darkened(0.3), twist)
-
-	return st.commit()
-
-
-## A round broadleaf tree: trunk and a crown of three blobs.
-static func round_tree(seed_value: int = 4) -> ArrayMesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var st := _begin()
-	var bark := Color(0.5, 0.34, 0.24)
-	_prism(st, Vector3.ZERO, Vector3(0.0, 2.4, 0.0), 0.26, 0.18, 6, bark, bark.darkened(0.15))
-	_prism(st, Vector3(0.0, 1.7, 0.0), Vector3(0.7, 2.5, 0.2), 0.12, 0.08, 5, bark, bark)
-
-	var leaf := [Color(0.34, 0.54, 0.22), Color(0.56, 0.76, 0.32)]
-	_blob(st, rng, Vector3(0.0, 3.2, 0.0), Vector3(1.75, 1.4, 1.75), 0.14, leaf)
-	_blob(st, rng, Vector3(0.95, 2.8, 0.4), Vector3(1.1, 0.95, 1.1), 0.14, leaf)
-	_blob(st, rng, Vector3(-0.85, 2.9, -0.5), Vector3(1.2, 1.0, 1.2), 0.14, leaf)
-
-	return st.commit()
-
-
-## A saguaro-style cactus: a column with two arms.
+## A saguaro: a ribbed column with two raised arms.
 static func cactus(_seed_value: int = 5) -> ArrayMesh:
 	var st := _begin()
-	var green := Color(0.36, 0.6, 0.34)
-	var dark := Color(0.26, 0.46, 0.26)
-	_prism(st, Vector3.ZERO, Vector3(0.0, 2.6, 0.0), 0.3, 0.28, 8, green, dark)
-	_cone(st, Vector3(0.0, 2.6, 0.0), 0.28, 0.25, 8, green, green, 0.0)
+	var light := CACTUS_LIGHT
+	var dark := CACTUS_DARK
+	_prism(st, Vector3.ZERO, Vector3(0.0, 2.6, 0.0), 0.3, 0.28, 8, light, dark)
+	_cone(st, Vector3(0.0, 2.6, 0.0), 0.28, 0.25, 8, light, light, 0.0)
 
-	_prism(st, Vector3(0.2, 1.1, 0.0), Vector3(0.72, 1.15, 0.0), 0.17, 0.17, 6, green, dark)
-	_prism(st, Vector3(0.72, 1.0, 0.0), Vector3(0.72, 1.95, 0.0), 0.18, 0.16, 6, green, dark)
-	_cone(st, Vector3(0.72, 1.95, 0.0), 0.16, 0.14, 6, green, green, 0.0)
+	_prism(st, Vector3(0.2, 1.1, 0.0), Vector3(0.72, 1.15, 0.0), 0.17, 0.17, 6, light, dark)
+	_prism(st, Vector3(0.72, 1.0, 0.0), Vector3(0.72, 1.95, 0.0), 0.18, 0.16, 6, light, dark)
+	_cone(st, Vector3(0.72, 1.95, 0.0), 0.16, 0.14, 6, light, light, 0.0)
 
-	_prism(st, Vector3(-0.2, 1.5, 0.0), Vector3(-0.62, 1.55, 0.05), 0.15, 0.15, 6, green, dark)
-	_prism(st, Vector3(-0.62, 1.42, 0.05), Vector3(-0.62, 2.15, 0.05), 0.16, 0.14, 6, green, dark)
-	_cone(st, Vector3(-0.62, 2.15, 0.05), 0.14, 0.12, 6, green, green, 0.0)
-
-	return st.commit()
-
-
-## A leaning palm: a ringed trunk and drooping fronds.
-static func palm(seed_value: int = 6) -> ArrayMesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var st := _begin()
-
-	var segments := 6
-	var height := 5.6
-	var lean := 1.3
-	var previous := Vector3.ZERO
-	for index in segments:
-		var t := float(index + 1) / float(segments)
-		var point := Vector3(lean * t * t, height * t, 0.0)
-		var color := Color(0.64, 0.5, 0.34) if index % 2 == 0 else Color(0.56, 0.43, 0.3)
-		var r0 := lerpf(0.25, 0.15, float(index) / float(segments))
-		var r1 := lerpf(0.25, 0.15, t)
-		_prism(st, previous, point, r0, r1, 6, color, color.darkened(0.1))
-		previous = point
-
-	var top := previous
-	var leaf := Color(0.32, 0.6, 0.26)
-	var fronds := 7
-	for index in fronds:
-		var angle := TAU * float(index) / float(fronds) + rng.randf_range(-0.2, 0.2)
-		var dir := Vector3(cos(angle), 0.0, sin(angle))
-		var side := Vector3(-dir.z, 0.0, dir.x)
-		var length := rng.randf_range(2.4, 3.0)
-		var widths := [0.12, 0.42, 0.36, 0.0]
-		var spine: Array[Vector3] = []
-		for k in 4:
-			var s := float(k) / 3.0
-			spine.append(top + dir * (length * s) + Vector3.UP * (0.55 * s - 1.25 * s * s))
-		for k in 3:
-			var a: Vector3 = spine[k] - side * float(widths[k])
-			var b: Vector3 = spine[k] + side * float(widths[k])
-			var c: Vector3 = spine[k + 1] - side * float(widths[k + 1])
-			var d: Vector3 = spine[k + 1] + side * float(widths[k + 1])
-			var fold := Vector3.UP * 0.08
-			var mid_a := spine[k] + fold
-			var mid_c := spine[k + 1] + fold
-			var shade := leaf.darkened(0.12 * float(k))
-			_tri(st, a, mid_a, c, shade, Vector3.UP)
-			_tri(st, mid_a, mid_c, c, shade, Vector3.UP)
-			_tri(st, mid_a, b, mid_c, shade, Vector3.UP)
-			_tri(st, b, d, mid_c, shade, Vector3.UP)
-	_blob(st, rng, top + Vector3(0.0, -0.15, 0.0), Vector3(0.32, 0.25, 0.32), 0.1,
-		[Color(0.42, 0.3, 0.2), Color(0.5, 0.36, 0.22)])
+	_prism(st, Vector3(-0.2, 1.5, 0.0), Vector3(-0.62, 1.55, 0.05), 0.15, 0.15, 6, light, dark)
+	_prism(st, Vector3(-0.62, 1.42, 0.05), Vector3(-0.62, 2.15, 0.05), 0.16, 0.14, 6, light, dark)
+	_cone(st, Vector3(-0.62, 2.15, 0.05), 0.14, 0.12, 6, light, light, 0.0)
 
 	return st.commit()
 
 
-## A small cluster of flowers: thin green stems with a coloured four-petal head.
-## Like the grass, `UV.y` runs from 0 at the root to 1 at the head, so the grass
-## shader can sway and fade it; the petal colour is in the vertex colours.
-static func flower_cluster(seed_value: int, petal: Color, stems: int = 5) -> ArrayMesh:
+## A barrel cactus: a squat ribbed drum with a ring of dry blossoms on top.
+static func barrel_cactus(seed_value: int = 9) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var st := _begin()
-	var stem_color := Color(0.4, 0.62, 0.3)
+	_prism(st, Vector3(0.0, -0.05, 0.0), Vector3(0.0, 0.42, 0.0), 0.3, 0.33, 12, CACTUS_LIGHT, CACTUS_DARK)
+	_cone(st, Vector3(0.0, 0.42, 0.0), 0.33, 0.16, 12, CACTUS_LIGHT, CACTUS_LIGHT.darkened(0.05), 0.0)
+	var blossom := Color(0.92, 0.62, 0.3)
+	for index in 6:
+		var angle := TAU * float(index) / 6.0 + rng.randf_range(-0.2, 0.2)
+		var at := Vector3(cos(angle) * 0.13, 0.55, sin(angle) * 0.13)
+		_cone(st, at, 0.05, 0.07, 4, blossom, blossom.darkened(0.15), angle)
 
-	for index in stems:
+	return st.commit()
+
+
+## A prickly pear: a pile of flat oval paddles growing out of each other.
+static func prickly_pear(seed_value: int = 10) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var shade := [CACTUS_DARK, CACTUS_LIGHT]
+	var tips: Array[Vector3] = [Vector3(0.0, 0.0, 0.0)]
+	for index in 7:
+		var parent: Vector3 = tips[rng.randi_range(0, tips.size() - 1)] if index > 0 else tips[0]
 		var angle := rng.randf_range(0.0, TAU)
-		var root := Vector3(cos(angle), 0.0, sin(angle)) * rng.randf_range(0.0, 0.35)
-		var height := rng.randf_range(0.35, 0.6)
-		var lean := Vector3(rng.randf_range(-0.06, 0.06), 0.0, rng.randf_range(-0.06, 0.06))
-		var head := root + lean + Vector3.UP * height
-		var side := Vector3(cos(angle + PI * 0.5), 0.0, sin(angle + PI * 0.5)) * 0.02
-		st.set_normal(Vector3.UP)
-		st.set_color(stem_color)
-		st.set_uv(Vector2(0.0, 0.0))
-		st.add_vertex(root - side)
-		st.set_uv(Vector2(1.0, 0.0))
-		st.add_vertex(root + side)
-		st.set_uv(Vector2(0.5, 0.9))
-		st.add_vertex(head)
-
-		var size := rng.randf_range(0.1, 0.15)
-		var spin := rng.randf_range(0.0, TAU)
-		var tint := petal.lightened(rng.randf_range(0.0, 0.15))
-		for k in 4:
-			var a0 := spin + TAU * float(k) / 4.0
-			var tip := head + Vector3(cos(a0), 0.15, sin(a0)) * size * 1.6
-			var left := head + Vector3(cos(a0 - 0.5), 0.05, sin(a0 - 0.5)) * size
-			var right := head + Vector3(cos(a0 + 0.5), 0.05, sin(a0 + 0.5)) * size
-			st.set_color(tint)
-			st.set_uv(Vector2(0.5, 1.0))
-			st.add_vertex(head + Vector3.UP * 0.01)
-			st.add_vertex(left)
-			st.add_vertex(tip)
-			st.add_vertex(head + Vector3.UP * 0.01)
-			st.add_vertex(tip)
-			st.add_vertex(right)
+		var lean := rng.randf_range(-0.5, 0.5)
+		var up := Vector3(sin(lean) * cos(angle), cos(lean), sin(lean) * sin(angle)).normalized()
+		var center := parent + up * 0.28
+		var radius := Vector3(0.24, 0.3, 0.06)
+		# A paddle is a flattened blob turned to face a random way.
+		var paddle := _begin()
+		_blob(paddle, rng, Vector3.ZERO, radius, 0.08, shade)
+		var arrays := paddle.commit_to_arrays()
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var turn := Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, lean)
+		for k in vertices.size():
+			st.set_color(colors[k])
+			st.set_normal(turn * normals[k])
+			st.add_vertex(center + turn * vertices[k])
+		tips.append(center + turn * Vector3(0.0, 0.26, 0.0))
 
 	return st.commit()
+
+
+## A dry thorn bush: a fan of thin grey-brown twigs from one root, each with a
+## couple of side spurs and a few dead leaf clumps.
+static func thorn_bush(seed_value: int = 2) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var twig := Color(0.56, 0.46, 0.36)
+	var twig_dark := Color(0.42, 0.34, 0.27)
+	var leaf := [Color(0.62, 0.5, 0.34), Color(0.78, 0.66, 0.46)]
+	for index in 14:
+		var angle := rng.randf_range(0.0, TAU)
+		var lean := rng.randf_range(0.35, 1.1)
+		var length := rng.randf_range(0.75, 1.35)
+		var direction := Vector3(sin(lean) * cos(angle), cos(lean), sin(lean) * sin(angle))
+		var root := Vector3(rng.randf_range(-0.08, 0.08), -0.05, rng.randf_range(-0.08, 0.08))
+		var tip := root + direction * length
+		_prism(st, root, tip, 0.045, 0.01, 3, twig, twig_dark)
+		for k in 2:
+			var from := root.lerp(tip, rng.randf_range(0.35, 0.8))
+			var spur := (direction + Vector3(rng.randf_range(-0.9, 0.9), rng.randf_range(-0.2, 0.4), rng.randf_range(-0.9, 0.9))).normalized()
+			_prism(st, from, from + spur * length * 0.4, 0.018, 0.004, 3, twig, twig_dark)
+		if rng.randf() < 0.45:
+			_blob(st, rng, tip, Vector3(0.12, 0.09, 0.12), 0.3, leaf)
+
+	return st.commit()
+
+
+## A dead, bleached tree: a crooked trunk splitting into bare branches.
+static func dead_tree(seed_value: int = 3) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var wood := Color(0.7, 0.64, 0.56)
+	var wood_dark := Color(0.5, 0.44, 0.38)
+	var top := Vector3(rng.randf_range(-0.2, 0.2), 2.0, rng.randf_range(-0.2, 0.2))
+	_prism(st, Vector3(0.0, -0.2, 0.0), top, 0.24, 0.16, 6, wood, wood_dark)
+	_dead_branches(st, rng, top, Vector3.UP, 1.5, 0.15, 3, wood, wood_dark)
+
+	return st.commit()
+
+
+static func _dead_branches(
+	st: SurfaceTool, rng: RandomNumberGenerator, from: Vector3, direction: Vector3,
+	length: float, radius: float, depth: int, wood: Color, wood_dark: Color
+) -> void:
+	if depth <= 0:
+		return
+	var count := 2 if depth > 1 else rng.randi_range(1, 2)
+	for index in count:
+		var angle := rng.randf_range(0.0, TAU)
+		var spread := rng.randf_range(0.35, 0.8)
+		var side := Vector3(cos(angle), 0.0, sin(angle))
+		var next := (direction * cos(spread) + side * sin(spread)).normalized()
+		var to := from + next * length * rng.randf_range(0.75, 1.1)
+		_prism(st, from, to, radius, radius * 0.55, 5 if depth > 1 else 4, wood, wood_dark)
+		_dead_branches(st, rng, to, next, length * 0.65, radius * 0.55, depth - 1, wood, wood_dark)
+
+
+## A Joshua-tree-like yucca: a shaggy trunk forking into crooked arms, each
+## ending in a spiky ball of dry, khaki leaves over a skirt of dead ones.
+static func joshua_tree(seed_value: int = 4) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var bark := Color(0.5, 0.4, 0.3)
+	var bark_dark := Color(0.38, 0.3, 0.23)
+	var spike := Color(0.7, 0.66, 0.44)
+	var spike_dark := Color(0.52, 0.5, 0.34)
+	var skirt := Color(0.44, 0.34, 0.24)
+	var fork := Vector3(0.0, 1.7, 0.0)
+	_prism(st, Vector3(0.0, -0.2, 0.0), fork, 0.26, 0.2, 6, bark, bark_dark)
+
+	var arms := rng.randi_range(3, 4)
+	for index in arms:
+		var angle := TAU * float(index) / float(arms) + rng.randf_range(-0.4, 0.4)
+		var out := Vector3(cos(angle), 0.0, sin(angle))
+		var elbow := fork + out * rng.randf_range(0.5, 0.9) + Vector3.UP * rng.randf_range(0.4, 0.8)
+		var tip := elbow + out * rng.randf_range(0.2, 0.5) + Vector3.UP * rng.randf_range(0.5, 1.0)
+		_prism(st, fork, elbow, 0.17, 0.14, 5, bark, bark_dark)
+		_prism(st, elbow, tip, 0.14, 0.12, 5, bark, bark_dark)
+		# Dead leaves hang down under the live ball.
+		_prism(st, tip - Vector3.UP * 0.35, tip, 0.2, 0.24, 6, skirt, skirt.darkened(0.2))
+		for k in 14:
+			var a := rng.randf_range(0.0, TAU)
+			var up := rng.randf_range(-0.3, 1.0)
+			var direction := Vector3(cos(a) * sqrt(1.0 - up * up), up, sin(a) * sqrt(1.0 - up * up))
+			_prism(st, tip, tip + direction * rng.randf_range(0.3, 0.45), 0.05, 0.004, 3, spike, spike_dark)
+
+	return st.commit()
+
+
+## A tumbleweed: a loose ball of tangled dry twigs, 1 m across, centred 0.5 m
+## above its origin so it sits on the ground at scale 1.
+static func tumbleweed(seed_value: int = 12) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var twig := Color(0.78, 0.66, 0.46)
+	var twig_dark := Color(0.6, 0.48, 0.34)
+	var center := Vector3(0.0, 0.5, 0.0)
+	# A loose core gives the ball some body; the twigs make the outline.
+	_blob(st, rng, center, Vector3(0.3, 0.28, 0.3), 0.25, [twig_dark, twig])
+	for index in 70:
+		var a := _sphere_point(rng) * rng.randf_range(0.3, 0.5)
+		var b := _sphere_point(rng) * rng.randf_range(0.3, 0.5)
+		_prism(st, center + a, center + b, 0.03, 0.02, 3, twig, twig_dark)
+
+	return st.commit()
+
+
+static func _sphere_point(rng: RandomNumberGenerator) -> Vector3:
+	var up := rng.randf_range(-1.0, 1.0)
+	var angle := rng.randf_range(0.0, TAU)
+	var ring := sqrt(1.0 - up * up)
+	return Vector3(cos(angle) * ring, up, sin(angle) * ring)
 
 
 ## A cut tree stump with a pale top.
@@ -212,8 +234,8 @@ static func stump(seed_value: int = 7) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var st := _begin()
-	var bark := Color(0.46, 0.32, 0.22)
-	var wood := Color(0.86, 0.72, 0.5)
+	var bark := Color(0.58, 0.5, 0.42)
+	var wood := Color(0.84, 0.76, 0.62)
 	var height := rng.randf_range(0.45, 0.7)
 	_prism(st, Vector3(0.0, -0.1, 0.0), Vector3(0.0, height, 0.0), 0.42, 0.34, 8, bark, bark.darkened(0.2))
 	_cone(st, Vector3(0.0, height, 0.0), 0.34, 0.03, 8, wood, wood.darkened(0.1), 0.0)
@@ -230,8 +252,8 @@ static func fallen_log(seed_value: int = 8) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var st := _begin()
-	var bark := Color(0.44, 0.31, 0.22)
-	var wood := Color(0.84, 0.7, 0.5)
+	var bark := Color(0.6, 0.52, 0.44)
+	var wood := Color(0.84, 0.76, 0.62)
 	var length := rng.randf_range(3.2, 4.6)
 	var radius := rng.randf_range(0.22, 0.3)
 	var a := Vector3(-length * 0.5, radius * 0.8, 0.0)

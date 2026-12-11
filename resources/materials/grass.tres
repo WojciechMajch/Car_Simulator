@@ -4,7 +4,7 @@
 
 [resource]
 shader = ExtResource("1_grass")
-shader_parameter/root_color = Color(0.42, 0.4, 0.3, 1)
+shader_parameter/root_color = Color(0.64, 0.54, 0.4, 1)
 shader_parameter/tip_color = Color(1, 0.97, 0.8, 1)
 shader_parameter/wind_strength = 0.22
 shader_parameter/wind_speed = 1.3
