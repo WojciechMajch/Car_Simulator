@@ -22,6 +22,7 @@ var _gravel: Material
 var _dirt: Material
 var _rut: Material
 var _shoulder: Material
+var _paved: Array[Dictionary] = []
 ## Width of the gravel strip beside paved and gravel roads, in metres.
 var shoulder_width: float = 1.8
 ## Kept below the road's own lift, so the road edge draws on top of it.
@@ -42,8 +43,80 @@ func build(field: IslandHeightfield) -> void:
 	heightfield = field
 	_make_materials()
 
+	_paved.clear()
 	for road: Dictionary in field.roads:
-		_build_road(road)
+		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
+			_paved.append(road)
+
+	for road: Dictionary in field.roads:
+		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
+			_build_road(road)
+			continue
+		# A lesser road that meets or crosses the asphalt stops at its edge
+		# instead of being painted over it.
+		for run in _outside_paved(road["points"]):
+			var piece := road.duplicate()
+			piece["points"] = run
+			_build_road(piece)
+
+
+## Splits a road's centreline into the runs that lie outside every paved road,
+## each ended exactly at the asphalt's edge.
+func _outside_paved(points: PackedVector3Array) -> Array[PackedVector3Array]:
+	var runs: Array[PackedVector3Array] = []
+	var current := PackedVector3Array()
+	for index in points.size():
+		var point := points[index]
+		var outside := _paved_clearance(point) > 0.0
+		if index > 0:
+			var previous := points[index - 1]
+			var was_outside := _paved_clearance(previous) > 0.0
+			if outside != was_outside:
+				var edge := _edge_between(previous, point, was_outside)
+				if was_outside:
+					current.append(edge)
+					if current.size() >= 2:
+						runs.append(current)
+					current = PackedVector3Array()
+				else:
+					current.append(edge)
+		if outside:
+			current.append(point)
+	if current.size() >= 2:
+		runs.append(current)
+
+	return runs
+
+
+## Distance from a point to the edge of the nearest paved road plus a small
+## margin, negative inside it.
+func _paved_clearance(point: Vector3) -> float:
+	var best := INF
+	for road: Dictionary in _paved:
+		var line: PackedVector3Array = road["points"]
+		var half := float(road["width"]) * 0.5 + 0.4
+		for index in range(line.size() - 1):
+			var a := Vector2(line[index].x, line[index].z)
+			var b := Vector2(line[index + 1].x, line[index + 1].z)
+			var p := Vector2(point.x, point.z)
+			var ab := b - a
+			var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+			best = minf(best, p.distance_to(a + ab * t) - half)
+	return best
+
+
+## The point between `a` and `b` where the line meets the asphalt's edge.
+func _edge_between(a: Vector3, b: Vector3, a_outside: bool) -> Vector3:
+	var low := 0.0
+	var high := 1.0
+	for step in 20:
+		var mid := (low + high) * 0.5
+		var outside := _paved_clearance(a.lerp(b, mid)) > 0.0
+		if outside == a_outside:
+			low = mid
+		else:
+			high = mid
+	return a.lerp(b, (low + high) * 0.5)
 
 
 func _make_materials() -> void:

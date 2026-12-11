@@ -22,7 +22,10 @@ static func mesh_triangles(mesh: Mesh, xform: Transform3D) -> PackedVector3Array
 		if arrays.is_empty():
 			continue
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		# Meshes built with SurfaceTool and never indexed carry no index array.
+		var indices := PackedInt32Array()
+		if arrays[Mesh.ARRAY_INDEX] != null:
+			indices = arrays[Mesh.ARRAY_INDEX]
 		if indices.is_empty():
 			for vertex in vertices:
 				triangles.append(xform * vertex)

@@ -67,7 +67,6 @@ var baking: bool = false
 var _built: bool = false
 var _road_index: IslandRoadIndex
 var _landmarks: IslandLandmarks
-var _water: IslandWater
 
 
 func _ready() -> void:
@@ -166,7 +165,6 @@ func _generate() -> void:
 	_road_index = IslandRoadIndex.new()
 	_road_index.build(heightfield)
 	_build_landmarks()
-	_build_water()
 	if scatter_enabled:
 		_build_scatter()
 	_build_details()
@@ -231,17 +229,8 @@ func _build_scatter() -> void:
 	scatter.name = "Scatter"
 	if _landmarks != null:
 		scatter.exclusions = _landmarks.exclusions
-	scatter.water = _water
 	add_child(scatter)
 	scatter.build(heightfield)
-
-
-## The lagoons in the hollows of the southern coast.
-func _build_water() -> void:
-	_water = IslandWater.new()
-	_water.name = "Water"
-	add_child(_water)
-	_water.build(heightfield)
 
 
 ## The rock arch, water tower and lighthouse.

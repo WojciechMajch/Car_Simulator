@@ -1,10 +1,12 @@
 class_name IslandZones
 extends RefCounted
-## The four biome zones of the island: desert in the west, steppe in the middle,
-## forest in the east and a pale coast along the southern bays.
+## The four desert zones of the island. The names are historical: the island
+## is desert everywhere, and the zones are its moods. DESERT is the golden sand
+## and ochre of the west, STEPPE the bleached yellow flats in the middle, FOREST
+## the terracotta badlands in the east and COAST the pale dune sea in the south.
 ##
-## The zones only decide colour and decoration. They never touch the height
-## field, so the ground the car drives on is the same in every zone. Borders are
+## The zones decide colour and decoration, and where the dunes rise (see
+## `IslandHeightfield._dune_height`). Borders are
 ## warped by low-frequency noise and blended over several hundred metres, so a
 ## zone change reads as a gradual shift rather than a line.
 
@@ -23,10 +25,10 @@ var border_warp: float = 380.0
 
 # Ground albedos per zone, as sRGB: a base colour and a second colour for the
 # large soft patches.
-var desert_colors: Array[Color] = [Color(0.86, 0.66, 0.44), Color(0.82, 0.56, 0.38)]
-var steppe_colors: Array[Color] = [Color(0.78, 0.71, 0.42), Color(0.6, 0.64, 0.36)]
-var forest_colors: Array[Color] = [Color(0.36, 0.55, 0.25), Color(0.25, 0.43, 0.22)]
-var coast_colors: Array[Color] = [Color(0.94, 0.85, 0.64), Color(0.85, 0.77, 0.58)]
+var desert_colors: Array[Color] = [Color(0.88, 0.68, 0.45), Color(0.84, 0.6, 0.4)]
+var steppe_colors: Array[Color] = [Color(0.88, 0.76, 0.5), Color(0.8, 0.66, 0.42)]
+var forest_colors: Array[Color] = [Color(0.8, 0.52, 0.38), Color(0.7, 0.44, 0.33)]
+var coast_colors: Array[Color] = [Color(0.94, 0.82, 0.62), Color(0.9, 0.74, 0.54)]
 
 var _warp := FastNoiseLite.new()
 var _patch := FastNoiseLite.new()

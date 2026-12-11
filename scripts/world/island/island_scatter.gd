@@ -52,6 +52,13 @@ const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 @export var stump_count: int = 260
 @export var log_count: int = 200
 @export var tumbleweed_count: int = 140
+## Cover rocks: a cluster every `cover_spacing` metres along each road (on a
+## random side, at `cover_offset` metres beyond the road edge), a ring of
+## clusters around each camp and a few at each landmark.
+@export var cover_spacing: float = 130.0
+@export var cover_offset: Vector2 = Vector2(6.0, 11.0)
+@export var cover_per_camp: int = 6
+@export var cover_per_landmark: int = 2
 
 @export_group("Draw distance")
 ## How far each layer is drawn from the camera, in metres. The cell visibility
@@ -66,6 +73,7 @@ const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 @export var boulder_distance: float = 1300.0
 @export var deadwood_distance: float = 450.0
 @export var tumbleweed_distance: float = 300.0
+@export var cover_distance: float = 900.0
 
 @export_group("Look")
 ## Zone tints, as `(desert, steppe, forest, coast)` sRGB colours: golds,
@@ -84,8 +92,6 @@ const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 ## Footprints to keep clear, as `Vector3(x, z, radius)` (the landmarks). The
 ## boulders ignore them, so their placement and collision never change.
 var exclusions: Array[Vector3] = []
-## The lagoons; nothing but boulders stands in the water.
-var water: IslandWater
 
 var _foliage_material: Material
 ## Colour jitter only: kept apart from the placement generators so the tint can
@@ -113,6 +119,7 @@ func build(field: IslandHeightfield) -> void:
 	_build_boulders()
 	_build_deadwood()
 	_build_tumbleweeds()
+	_build_cover()
 
 
 func _init_materials() -> void:
@@ -254,6 +261,78 @@ func _build_deadwood() -> void:
 	_emit("Logs", IslandMeshes.fallen_log(73), logs, _vegetation_material, deadwood_distance, true)
 
 
+## Large rocks, chest to head high, as cover for gunfights: in small clusters
+## beside the roads, around the camps and at the landmarks. Never on a road or
+## inside a camp. Collision is the drawn rock triangles, like the boulders. A
+## separate random generator keeps every other layer where it was.
+func _build_cover() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = scatter_seed + 7777
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	var placed := {"transforms": transforms, "colors": colors}
+
+	for road: Dictionary in heightfield.roads:
+		var points: PackedVector3Array = road["points"]
+		var half := float(road["width"]) * 0.5
+		var travelled := rng.randf_range(0.0, cover_spacing)
+		for index in range(points.size() - 1):
+			var a := points[index]
+			var b := points[index + 1]
+			var flat := Vector2(b.x - a.x, b.z - a.z)
+			var length := flat.length()
+			if length < 0.05:
+				continue
+			travelled += length
+			if travelled < cover_spacing:
+				continue
+			travelled = rng.randf_range(-0.25, 0.25) * cover_spacing
+			var side := -1.0 if rng.randf() < 0.5 else 1.0
+			var lateral := Vector2(-flat.y, flat.x) / length * side
+			var at := Vector2(b.x, b.z) + lateral * (half + rng.randf_range(cover_offset.x, cover_offset.y))
+			_cover_cluster(rng, at, placed)
+
+	for camp: Dictionary in heightfield.camps:
+		var radius: float = camp["radius"]
+		for index in cover_per_camp:
+			var angle := TAU * (float(index) + rng.randf_range(-0.3, 0.3)) / float(cover_per_camp)
+			var reach := radius + heightfield.camp_blend * 0.6 + rng.randf_range(4.0, 12.0)
+			_cover_cluster(rng, Vector2(float(camp["x"]), float(camp["z"])) + Vector2(cos(angle), sin(angle)) * reach, placed)
+
+	for zone: Vector3 in exclusions:
+		for index in cover_per_landmark:
+			var angle := rng.randf_range(0.0, TAU)
+			_cover_cluster(rng, Vector2(zone.x, zone.y) + Vector2(cos(angle), sin(angle)) * (zone.z + rng.randf_range(3.0, 8.0)), placed)
+
+	_tint_by_zone(placed, rock_tints)
+	var mesh := IslandMeshes.rock(97, Vector3(1.5, 1.25, 1.3), 0.2, 1.0)
+	_emit("CoverRocks", mesh, placed, _vegetation_material, cover_distance, true, true)
+	var triangles := IslandCollision.instance_triangles(mesh, transforms)
+	IslandCollision.add_trimesh(self, "CoverRocksCollision", triangles)
+	print("[IslandScatter] %d cover rocks" % transforms.size())
+
+
+## Two or three cover rocks around `at`, each checked on its own.
+func _cover_cluster(rng: RandomNumberGenerator, at: Vector2, placed: Dictionary) -> void:
+	var transforms: Array[Transform3D] = placed["transforms"]
+	var colors: Array[Color] = placed["colors"]
+	var count := rng.randi_range(2, 3)
+	for index in count:
+		var x := at.x + rng.randf_range(-3.0, 3.0)
+		var z := at.y + rng.randf_range(-3.0, 3.0)
+		var scale_value := rng.randf_range(0.9, 1.3)
+		var yaw := rng.randf_range(0.0, TAU)
+		if heightfield.basin_distance(x, z) < 20.0 or heightfield.is_in_camp(x, z):
+			continue
+		if not _clear_of_roads(x, z, 3.5) or _excluded(Vector3(x, 0.0, z)):
+			continue
+		if 1.0 - heightfield.get_normal(x, z).y > 0.35:
+			continue
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale_value, scale_value * rng.randf_range(0.85, 1.1), scale_value))
+		transforms.append(Transform3D(basis, Vector3(x, heightfield.get_surface_height(x, z) + 0.85 * scale_value, z)))
+		colors.append(Color(1.0, 1.0, 1.0) * rng.randf_range(0.9, 1.08))
+
+
 ## Tumbleweeds on open, level ground. Each stands in the middle of the
 ## stretch it rolls along (see `tumbleweed.gdshader`), so the whole stretch,
 ## along the wind, must be level, off the roads, dry and clear of landmarks.
@@ -305,7 +384,8 @@ func _build_tumbleweeds() -> void:
 
 
 ## True when the ground along `length` metres of `direction`, centred on
-## `origin`, stays within half a metre of it and off every road, camp and lagoon.
+## `origin`, stays within half a metre of it and off every road and camp. The
+## dry lake pans are fine: tumbleweeds roll across the salt.
 func _level_stretch(origin: Vector3, direction: Vector2, length: float) -> bool:
 	var steps := 9
 	for index in steps:
@@ -315,8 +395,6 @@ func _level_stretch(origin: Vector3, direction: Vector2, length: float) -> bool:
 		if not _clear_of_roads(x, z, 2.5) or heightfield.is_in_camp(x, z):
 			return false
 		if _excluded(Vector3(x, 0.0, z)):
-			return false
-		if water != null and water.is_wet(x, z):
 			return false
 		if absf(heightfield.get_surface_height(x, z) - origin.y) > 0.5:
 			return false
@@ -437,7 +515,7 @@ func _grow_clumps(placed: Dictionary, size: int, radius: float, seed_offset: int
 			var z := origin.z + sin(angle) * reach
 			if heightfield.is_on_road(x, z) or heightfield.is_in_camp(x, z):
 				continue
-			if water != null and water.is_wet(x, z):
+			if heightfield.playa_weight(x, z) > 0.3:
 				continue
 			var scale_value := rng.randf_range(0.6, 1.25)
 			var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(
@@ -532,7 +610,7 @@ func _emit(
 		var origin := transforms[index].origin
 		if not ignore_exclusions and _excluded(origin):
 			continue
-		if not ignore_exclusions and water != null and water.is_wet(origin.x, origin.z):
+		if not ignore_exclusions and heightfield.playa_weight(origin.x, origin.z) > 0.3:
 			continue
 		var key := Vector2i(
 			int(floor((origin.x + heightfield.width * 0.5) / cell_size)),

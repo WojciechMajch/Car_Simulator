@@ -70,6 +70,25 @@ const PIN_RAMP := 60.0
 const SEGMENT_CELL := 50.0
 var camp_blend: float = 45.0
 
+## Dunes: soft, asymmetric sand waves whose crests run across the wind. They rise
+## in the dune sea (coast zone) and in patches of the western desert.
+var dune_height: float = 7.0
+var dune_wavelength: float = 110.0
+var dune_wind: Vector2 = Vector2(0.8, 0.6)
+
+## Dry lakes: closed hollows of the basin floor filled flat to `lake_level`, a
+## salt and clay pan with a crack pattern (drawn by the terrain shader). Only
+## hollows of at least `lake_min_points` grid points whose surrounding roads and
+## camps all lie `lake_freeboard` above the pan become lakes.
+var lake_level: float = 43.0
+var lake_min_points: int = 600
+var lake_freeboard: float = 0.8
+var salt_color: Color = Color(0.93, 0.89, 0.8)
+## Pan weight per grid point, `0..1`: 1 on the pan, softer on its shore.
+var playa: PackedFloat32Array = PackedFloat32Array()
+## Centre and size (grid points) of each dry lake.
+var dry_lakes: Array[Dictionary] = []
+
 # The terrain palette. These are albedos, not the final picture: a desert that
 # is lit by a warm low sun and a bright sky turns anything above about 0.75
 # luminance into white. The sand is therefore a mid golden yellow, the washes a
@@ -124,6 +143,7 @@ var _crag_noise := FastNoiseLite.new()
 var _color_noise := FastNoiseLite.new()
 var _gravel_noise := FastNoiseLite.new()
 var _scrub_noise := FastNoiseLite.new()
+var _dune_noise := FastNoiseLite.new()
 
 
 ## Sets the field up from a layout. Must be called before `build()`.
@@ -151,11 +171,14 @@ func build() -> void:
 
 	_init_noise()
 	_init_grid()
+	if zones == null:
+		zones = IslandZones.new(terrain_seed)
 	_prepare_mountains()
 	_build_basin_field()
 	_sample_natural_heights()
 	_flatten_camps()
 	_build_and_carve_roads()
+	_fill_dry_lakes()
 
 
 ## Interpolated terrain height at a world position, in metres.
@@ -208,6 +231,16 @@ func is_on_road(x: float, z: float) -> bool:
 	var j := clampi(int(round((z + depth * 0.5) / cell_z)), 0, rows)
 
 	return road_mask[j * (cols + 1) + i] != 0
+
+
+## How much a point is part of a dry lake pan, `0..1`.
+func playa_weight(x: float, z: float) -> float:
+	if playa.is_empty():
+		return 0.0
+	var i := clampi(int(round((x + width * 0.5) / cell_x)), 0, cols)
+	var j := clampi(int(round((z + depth * 0.5) / cell_z)), 0, rows)
+
+	return playa[j * (cols + 1) + i]
 
 
 func is_in_camp(x: float, z: float) -> bool:
@@ -267,7 +300,12 @@ func get_vertex_color(x: float, z: float, height: float, normal: Vector3) -> Col
 
 	var shade := 0.9 + 0.1 * (0.5 + 0.5 * _detail_noise.get_noise_2d(x, z))
 
-	return Color(color.r * shade, color.g * shade, color.b * shade)
+	# Dry lake pans are pale salt and clay; alpha carries the pan weight
+	# inverted (1 = ordinary ground) so the terrain shader can crack the pan.
+	var pan := playa_weight(x, z)
+	color = color.lerp(salt_color, pan * 0.85)
+
+	return Color(color.r * shade, color.g * shade, color.b * shade, 1.0 - pan)
 
 
 ## Height of the rendered terrain surface under a world position: the same
@@ -316,6 +354,8 @@ func _init_noise() -> void:
 	_configure(_color_noise, 0.0035, 3, FastNoiseLite.FRACTAL_FBM)
 	_configure(_gravel_noise, 0.008, 2, FastNoiseLite.FRACTAL_FBM)
 	_configure(_scrub_noise, 0.0009, 3, FastNoiseLite.FRACTAL_FBM)
+	_configure(_dune_noise, 0.0035, 2, FastNoiseLite.FRACTAL_FBM)
+	_dune_noise.seed = terrain_seed + 515
 
 
 func _configure(
@@ -478,7 +518,35 @@ func _sample_natural_heights() -> void:
 ## The natural ground: the basin floor and its own mountain masses, plus whatever
 ## the perimeter range adds at this point.
 func _natural_height(x: float, z: float, foot_distance: float) -> float:
-	return _inland_height(x, z) + _rim_rise(x, z, foot_distance)
+	var inland := _inland_height(x, z)
+	# Dunes only on the open floor: not on the mountains, not at the range.
+	var open := 1.0 - smoothstep(plateau_level + 12.0, plateau_level + 30.0, inland)
+	open *= smoothstep(60.0, 260.0, foot_distance)
+	return inland + _dune_height(x, z) * open + _rim_rise(x, z, foot_distance)
+
+
+## Height of the dunes at a point, in metres. Crests run across the wind; each
+## wave rises gently on the windward side and drops faster on the lee side, and
+## the crest lines wander and change height with noise.
+func _dune_height(x: float, z: float) -> float:
+	var w := zones.weights(x, z)
+	var patch := smoothstep(0.05, 0.35, _dune_noise.get_noise_2d(x * 0.25, z * 0.25))
+	var mask := clampf(w.w + w.x * patch, 0.0, 1.0)
+	if mask <= 0.001:
+		return 0.0
+
+	var wind := dune_wind.normalized()
+	var along := (x * wind.x + z * wind.y) / dune_wavelength
+	along += _dune_noise.get_noise_2d(x, z) * 0.9
+	var phase := fposmod(along, 1.0)
+	var profile := 0.0
+	if phase < 0.72:
+		profile = smoothstep(0.0, 0.72, phase)
+	else:
+		profile = 1.0 - smoothstep(0.72, 1.0, phase)
+	var size := 0.55 + 0.45 * (0.5 + 0.5 * _dune_noise.get_noise_2d(z * 0.7 + 300.0, x * 0.7))
+
+	return profile * dune_height * size * mask
 
 
 ## Height the perimeter range adds to the ground at a point, in metres.
@@ -950,3 +1018,99 @@ func _surface_index(name: String) -> int:
 			return Surface.DIRT
 		_:
 			return Surface.OFFROAD
+
+
+## Fills every closed hollow of the basin floor below `lake_level` that is big
+## enough and keeps its roads and camps dry: the hollow becomes a flat pan at
+## `lake_level`. Mesh and collision both come from these heights.
+func _fill_dry_lakes() -> void:
+	var count := heights.size()
+	playa = PackedFloat32Array()
+	playa.resize(count)
+	playa.fill(0.0)
+	dry_lakes.clear()
+
+	var stride := cols + 1
+	var visited := PackedByteArray()
+	visited.resize(count)
+	visited.fill(0)
+	for start in count:
+		if visited[start] != 0 or not _is_lake_low(start):
+			continue
+		var group := PackedInt32Array()
+		var stack := PackedInt32Array([start])
+		visited[start] = 1
+		while not stack.is_empty():
+			var at := stack[stack.size() - 1]
+			stack.resize(stack.size() - 1)
+			group.append(at)
+			var i := at % stride
+			var j := at / stride
+			for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var ni := i + step.x
+				var nj := j + step.y
+				if ni < 0 or nj < 0 or ni > cols or nj > rows:
+					continue
+				var next := nj * stride + ni
+				if visited[next] == 0 and _is_lake_low(next):
+					visited[next] = 1
+					stack.append(next)
+		if _lake_acceptable(group):
+			_fill_lake(group)
+
+
+func _is_lake_low(index: int) -> bool:
+	return heights[index] < lake_level and basin[index] > 0.0 and road_mask[index] == 0
+
+
+func _lake_acceptable(group: PackedInt32Array) -> bool:
+	if group.size() < lake_min_points:
+		return false
+	var stride := cols + 1
+	var low := Vector2(INF, INF)
+	var high := Vector2(-INF, -INF)
+	for cell in group:
+		var x := -width * 0.5 + float(cell % stride) * cell_x
+		var z := -depth * 0.5 + float(cell / stride) * cell_z
+		low = Vector2(minf(low.x, x), minf(low.y, z))
+		high = Vector2(maxf(high.x, x), maxf(high.y, z))
+
+	var reach := 30.0
+	for road: Dictionary in roads:
+		for point: Vector3 in road["points"]:
+			if point.x < low.x - reach or point.x > high.x + reach or point.z < low.y - reach or point.z > high.y + reach:
+				continue
+			if point.y < lake_level + lake_freeboard:
+				return false
+	for camp: Dictionary in camps:
+		var radius: float = camp["radius"]
+		var cx: float = camp["x"]
+		var cz: float = camp["z"]
+		if cx < low.x - radius - reach or cx > high.x + radius + reach or cz < low.y - radius - reach or cz > high.y + radius + reach:
+			continue
+		if float(camp["height"]) < lake_level + lake_freeboard:
+			return false
+	return true
+
+
+func _fill_lake(group: PackedInt32Array) -> void:
+	var stride := cols + 1
+	var centre := Vector2.ZERO
+	for cell in group:
+		heights[cell] = lake_level
+		playa[cell] = 1.0
+		centre += Vector2(-width * 0.5 + float(cell % stride) * cell_x, -depth * 0.5 + float(cell / stride) * cell_z)
+	# The shore: the ring of points just above the pan takes a lighter salt crust.
+	for cell in group:
+		var i := cell % stride
+		var j := cell / stride
+		for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var ni := i + step.x
+			var nj := j + step.y
+			if ni < 0 or nj < 0 or ni > cols or nj > rows:
+				continue
+			var next := nj * stride + ni
+			if playa[next] < 1.0 and heights[next] < lake_level + 1.5:
+				playa[next] = maxf(playa[next], 0.45)
+	centre /= float(group.size())
+	dry_lakes.append({"x": centre.x, "z": centre.y, "points": group.size()})
