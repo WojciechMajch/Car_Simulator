@@ -1,37 +1,73 @@
 class_name IslandScatter
 extends Node3D
-## Instances the sparse desert cover over the island: bushes, shrubs, dry grass,
-## dead trees, loose rock and the larger boulders around the mountain feet.
+## Instances the island's plant cover and loose rock: grass tufts, bushes and
+## shrubs everywhere, and zone-typical trees: cacti in the desert, round trees on
+## the steppe, pines in the forest and palms on the coast, plus angular rocks and
+## the larger boulders around the mountain feet.
 ##
 ## Every instance is rejected unless the ground is basin floor, gentle enough,
 ## clear of the roads, the camps and the perimeter range, and fertile enough for
 ## its layer, so nothing floats on a cliff or grows down the middle of the
-## highway. Everything repeated is one `MultiMesh`, which keeps the whole island's
-## cover to a handful of draw calls.
+## highway. Trees also keep a clearance from the road edge, since their crowns
+## overhang.
+##
+## Each layer is cut into square cells of `cell_size` metres, and every cell is
+## its own `MultiMeshInstance3D` placed at the cell centre with a visibility
+## range, so only the cells near the camera are drawn: grass close by, trees and
+## boulders further out. The meshes are chunky low-poly shapes from
+## `IslandMeshes`.
 
 var heightfield: IslandHeightfield
+
+const GRASS_MATERIAL := "res://resources/materials/grass.tres"
+const VEGETATION_MATERIAL := "res://resources/materials/vegetation_toon.tres"
 
 @export var scatter_seed: int = 4242
 ## Vegetation keeps this far from the foot of the perimeter range, in metres.
 @export var rim_clearance: float = 40.0
+## Side of one scatter cell, in metres.
+@export var cell_size: float = 250.0
 
 @export_group("Counts")
 @export var bush_count: int = 4200
 @export var shrub_count: int = 3600
-@export var grass_count: int = 7000
-@export var tree_count: int = 420
+@export var grass_count: int = 70000
+## Extra tufts grown around each placed grass tuft, within `grass_clump_radius`.
+@export var grass_clump_size: int = 6
+@export var grass_clump_radius: float = 2.6
+@export var cactus_count: int = 900
+@export var round_tree_count: int = 900
+@export var pine_count: int = 2600
+@export var palm_count: int = 380
 @export var rock_count: int = 3200
 @export var boulder_count: int = 520
 
-@export_group("Look")
-@export var bush_tint: Color = Color(0.35, 0.33, 0.21)
-@export var shrub_tint: Color = Color(0.42, 0.4, 0.26)
-@export var grass_tint: Color = Color(0.56, 0.5, 0.34)
-@export var tree_tint: Color = Color(0.36, 0.3, 0.24)
-@export var rock_tint: Color = Color(0.48, 0.4, 0.34)
-@export var boulder_tint: Color = Color(0.55, 0.44, 0.36)
+@export_group("Draw distance")
+## How far each layer is drawn from the camera, in metres. The cell visibility
+## range adds half a cell diagonal on top, because it is measured from the cell
+## centre. Grass also shrinks out in its shader (`fade_end` in `grass.tres`),
+## which should match `grass_distance`.
+@export var grass_distance: float = 130.0
+@export var shrub_distance: float = 260.0
+@export var bush_distance: float = 420.0
+@export var rock_distance: float = 380.0
+@export var tree_distance: float = 1100.0
+@export var boulder_distance: float = 1300.0
 
-var _vegetation_material: StandardMaterial3D
+@export_group("Look")
+## Zone tints, as `(desert, steppe, forest, coast)` sRGB colours.
+@export var grass_tints: PackedColorArray = PackedColorArray([
+	Color(0.86, 0.72, 0.46), Color(0.78, 0.86, 0.44), Color(0.46, 0.74, 0.32), Color(0.8, 0.84, 0.58),
+])
+@export var bush_tints: PackedColorArray = PackedColorArray([
+	Color(0.6, 0.6, 0.36), Color(0.5, 0.62, 0.3), Color(0.28, 0.5, 0.24), Color(0.48, 0.6, 0.42),
+])
+@export var rock_tints: PackedColorArray = PackedColorArray([
+	Color(0.86, 0.6, 0.48), Color(0.78, 0.74, 0.68), Color(0.66, 0.68, 0.66), Color(0.9, 0.86, 0.78),
+])
+
+var _vegetation_material: Material
+var _grass_material: Material
 
 
 func build(field: IslandHeightfield) -> void:
@@ -51,106 +87,133 @@ func build(field: IslandHeightfield) -> void:
 
 
 func _init_materials() -> void:
-	_vegetation_material = StandardMaterial3D.new()
-	_vegetation_material.albedo_color = Color.WHITE
-	_vegetation_material.vertex_color_use_as_albedo = true
-	_vegetation_material.roughness = 1.0
-	_vegetation_material.metallic_specular = 0.0
+	var fallback := StandardMaterial3D.new()
+	fallback.albedo_color = Color.WHITE
+	fallback.vertex_color_use_as_albedo = true
+	fallback.vertex_color_is_srgb = true
+	fallback.roughness = 1.0
+	fallback.metallic_specular = 0.0
+	fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_vegetation_material = IslandMaterials.load_or(VEGETATION_MATERIAL, fallback)
+	_grass_material = IslandMaterials.load_or(GRASS_MATERIAL, fallback)
 
 
 func _build_bushes() -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.55
-	mesh.height = 0.8
-	mesh.radial_segments = 7
-	mesh.rings = 3
-
-	_scatter(
-		"Bushes", mesh, bush_count, 0.34, Vector2(0.7, 1.6), bush_tint, 11, 0.18, 0.0, false
-	)
+	var placed := _place(bush_count, 0.34, Vector2(0.7, 1.6), 11, 0.18, 0.0)
+	_tint_by_zone(placed, bush_tints)
+	_emit("Bushes", IslandMeshes.bush(11), placed, _vegetation_material, bush_distance, true)
 
 
 func _build_shrubs() -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.38
-	mesh.height = 0.5
-	mesh.radial_segments = 6
-	mesh.rings = 2
-
-	_scatter(
-		"Shrubs", mesh, shrub_count, 0.3, Vector2(0.6, 1.2), shrub_tint, 23, 0.1, 0.0, false
-	)
+	var placed := _place(shrub_count, 0.3, Vector2(0.45, 0.85), 23, 0.1, 0.0)
+	_tint_by_zone(placed, bush_tints)
+	_emit("Shrubs", IslandMeshes.bush(23), placed, _vegetation_material, shrub_distance, false)
 
 
+## Grass grows thickest on the steppe, thinner in the forest and on the coast,
+## and only in sparse dry clumps in the desert.
 func _build_grass() -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.0
-	mesh.bottom_radius = 0.22
-	mesh.height = 0.75
-	mesh.radial_segments = 4
-	mesh.rings = 1
-
-	_scatter(
-		"DryGrass", mesh, grass_count, 0.24, Vector2(0.8, 1.5), grass_tint, 51, 0.24, 0.0, false
+	var placed := _place(
+		grass_count, 0.3, Vector2(0.9, 1.7), 51, 0.12, 0.0,
+		Vector4(0.25, 1.0, 0.6, 0.55), 6
 	)
+	_grow_clumps(placed, grass_clump_size, grass_clump_radius, 51)
+	_tint_by_zone(placed, grass_tints)
+	# Two tuft shapes, alternated, so the meadow does not repeat one silhouette.
+	var halves := _split(placed, 2)
+	_emit("Grass", IslandMeshes.grass_tuft(51), halves[0], _grass_material, grass_distance, false)
+	_emit("GrassB", IslandMeshes.grass_tuft(52, 7), halves[1], _grass_material, grass_distance, false)
 
 
 func _build_trees() -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.07
-	mesh.bottom_radius = 0.18
-	mesh.height = 2.8
-	mesh.radial_segments = 5
-	mesh.rings = 1
+	var cacti := _place(cactus_count, 0.14, Vector2(0.8, 1.4), 37, 0.0, -0.05,
+		Vector4(1.0, 0.06, 0.0, 0.0), 14, 3.0)
+	_shade(cacti, 0.9, 1.08)
+	_emit("Cacti", IslandMeshes.cactus(37), cacti, _vegetation_material, tree_distance, true)
 
-	_scatter(
-		"DeadTrees", mesh, tree_count, 0.16, Vector2(0.8, 1.5), tree_tint, 37, 0.42, 0.0, false
-	)
+	var round_trees := _place(round_tree_count, 0.16, Vector2(0.8, 1.5), 41, 0.2, -0.05,
+		Vector4(0.0, 0.7, 0.3, 0.08), 10, 6.0)
+	_shade(round_trees, 0.85, 1.1)
+	_emit("RoundTrees", IslandMeshes.round_tree(41), round_trees, _vegetation_material, tree_distance, true)
+
+	var pines := _place(pine_count, 0.2, Vector2(1.1, 2.1), 43, 0.08, -0.05,
+		Vector4(0.0, 0.03, 1.0, 0.0), 12, 6.0)
+	_shade(pines, 0.85, 1.12)
+	_emit("Pines", IslandMeshes.pine(43), pines, _vegetation_material, tree_distance, true)
+
+	var palms := _place(palm_count, 0.16, Vector2(0.85, 1.3), 47, 0.0, -0.05,
+		Vector4(0.0, 0.0, 0.0, 1.0), 40, 6.0)
+	_shade(palms, 0.9, 1.08)
+	_emit("Palms", IslandMeshes.palm(47), palms, _vegetation_material, tree_distance, true)
 
 
+## Same placement as before the restyle; only the shape and tint changed.
 func _build_rocks() -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.55
-	mesh.height = 0.95
-	mesh.radial_segments = 5
-	mesh.rings = 3
-
-	_scatter(
-		"Rocks", mesh, rock_count, 0.55, Vector2(0.5, 2.2), rock_tint, 67, 0.0, -0.2, false
-	)
+	var placed := _place(rock_count, 0.55, Vector2(0.5, 2.2), 67, 0.0, -0.2)
+	_tint_by_zone(placed, rock_tints)
+	var halves := _split(placed, 2)
+	var radius := Vector3(0.6, 0.46, 0.6)
+	_emit("Rocks", IslandMeshes.rock(67, radius), halves[0], _vegetation_material, rock_distance, true)
+	_emit("RocksB", IslandMeshes.rock(68, radius), halves[1], _vegetation_material, rock_distance, true)
 
 
+## The boulders keep exactly the placement and the collision they had before:
+## the collider is still built from the original sphere mesh at the same
+## transforms. Only the drawn shape is new, an angular rock kept inside that
+## sphere so the car never meets an invisible wall.
 func _build_boulders() -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 1.5
-	mesh.height = 2.1
-	mesh.radial_segments = 6
-	mesh.rings = 4
+	var placed := _place(boulder_count, 0.62, Vector2(0.8, 2.4), 83, 0.0, -0.45)
+	_tint_by_zone(placed, rock_tints)
 
-	_scatter(
-		"Boulders", mesh, boulder_count, 0.62, Vector2(0.8, 2.4), boulder_tint, 83, 0.0, -0.45, true
-	)
+	var drawn := IslandMeshes.rock(83, Vector3(1.5, 1.05, 1.5), 0.2, 1.0)
+	_emit("Boulders", drawn, placed, _vegetation_material, boulder_distance, true)
+
+	var collider := SphereMesh.new()
+	collider.radius = 1.5
+	collider.height = 2.1
+	collider.radial_segments = 6
+	collider.rings = 4
+	# A MultiMesh carries no physics, so the boulders were scenery the car
+	# drove straight through. Their triangles become one concave shape: the
+	# collision matches what is drawn, and the whole layer costs one body.
+	# The smaller rocks stay decorative on purpose.
+	var triangles := IslandCollision.instance_triangles(collider, placed["transforms"])
+	IslandCollision.add_trimesh(self, "BouldersCollision", triangles)
 
 
-## Rejection-samples `count` instances of one layer over the island.
-func _scatter(
-	node_name: String,
-	mesh: Mesh,
+## Rejection-samples `count` instances of one layer over the island and returns
+## `{"transforms": Array[Transform3D], "colors": Array[Color]}`.
+##
+## Without `zone_density` (all zero) the random sequence is exactly the one the
+## island has always used, so the rocks and boulders land where they always did.
+## With it, an instance is kept with the probability `zone_density` gives for the
+## zone weights at its position; that draw comes from a separate generator so it
+## never shifts the main sequence. `road_clearance` also rejects points within
+## that many metres of a road.
+func _place(
 	count: int,
 	slope_max: float,
 	scale_range: Vector2,
-	tint: Color,
 	seed_offset: int,
 	min_fertility: float,
 	sink: float,
-	solid: bool
-) -> void:
+	zone_density: Vector4 = Vector4.ZERO,
+	attempt_factor: int = 10,
+	road_clearance: float = 0.0
+) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = scatter_seed + seed_offset
+	var zone_rng := RandomNumberGenerator.new()
+	zone_rng.seed = scatter_seed + seed_offset + 100003
+	var use_zones := zone_density != Vector4.ZERO
+	var zones := heightfield.zones
+	if zones == null:
+		zones = IslandZones.new(heightfield.terrain_seed)
+		heightfield.zones = zones
 
 	var transforms: Array[Transform3D] = []
 	var colors: Array[Color] = []
-	var max_attempts := maxi(count * 10, 1)
+	var max_attempts := maxi(count * attempt_factor, 1)
 	var attempts := 0
 
 	while transforms.size() < count and attempts < max_attempts:
@@ -163,6 +226,10 @@ func _scatter(
 		if heightfield.is_on_road(x, z) or heightfield.is_in_camp(x, z):
 			continue
 		if heightfield.get_scrub_density(x, z) < min_fertility:
+			continue
+		if use_zones and zone_rng.randf() > zones.weights(x, z).dot(zone_density):
+			continue
+		if road_clearance > 0.0 and not _clear_of_roads(x, z, road_clearance):
 			continue
 
 		var height := heightfield.get_height(x, z)
@@ -184,31 +251,163 @@ func _scatter(
 		))
 
 		var shade := rng.randf_range(0.84, 1.14)
-		colors.append(Color(tint.r * shade, tint.g * shade, tint.b * shade))
+		colors.append(Color(shade, shade, shade))
 
+	return {"transforms": transforms, "colors": colors}
+
+
+## Adds `size` smaller tufts around every placed instance, so grass grows in
+## dense clumps instead of single tufts spread thin. Cheap compared with full
+## rejection sampling: a clump tuft only checks that it is off the road and out
+## of the camps.
+func _grow_clumps(placed: Dictionary, size: int, radius: float, seed_offset: int) -> void:
+	if size <= 0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = scatter_seed + seed_offset + 200003
+	var transforms: Array[Transform3D] = placed["transforms"]
+	var colors: Array[Color] = placed["colors"]
+	var seeds := transforms.size()
+
+	for index in seeds:
+		var origin := transforms[index].origin
+		var shade := colors[index].r
+		for k in size:
+			var angle := rng.randf_range(0.0, TAU)
+			var reach := sqrt(rng.randf()) * radius
+			var x := origin.x + cos(angle) * reach
+			var z := origin.z + sin(angle) * reach
+			if heightfield.is_on_road(x, z) or heightfield.is_in_camp(x, z):
+				continue
+			var scale_value := rng.randf_range(0.6, 1.25)
+			var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(
+				Vector3(scale_value, scale_value * rng.randf_range(0.8, 1.3), scale_value)
+			)
+			transforms.append(Transform3D(basis, Vector3(x, heightfield.get_height(x, z), z)))
+			var variation := clampf(shade * rng.randf_range(0.92, 1.08), 0.8, 1.2)
+			colors.append(Color(variation, variation, variation))
+
+
+## True when no road lies within `radius` metres of the point.
+func _clear_of_roads(x: float, z: float, radius: float) -> bool:
+	for offset: Vector2 in [
+		Vector2(radius, 0.0), Vector2(-radius, 0.0), Vector2(0.0, radius), Vector2(0.0, -radius),
+	]:
+		if heightfield.is_on_road(x + offset.x, z + offset.y):
+			return false
+
+	return true
+
+
+## Multiplies each instance's shade by the zone tint at its position.
+func _tint_by_zone(placed: Dictionary, tints: PackedColorArray) -> void:
+	var zones := heightfield.zones
+	var transforms: Array[Transform3D] = placed["transforms"]
+	var colors: Array[Color] = placed["colors"]
+	for index in transforms.size():
+		var origin := transforms[index].origin
+		var w := zones.weights(origin.x, origin.z)
+		var tint := tints[0] * w.x + tints[1] * w.y + tints[2] * w.z + tints[3] * w.w
+		var shade := colors[index].r
+		colors[index] = Color(tint.r * shade, tint.g * shade, tint.b * shade)
+
+
+## Narrows the per-instance shade to `low..high`, for meshes that carry their own
+## colours (trees), so the variation stays subtle.
+func _shade(placed: Dictionary, low: float, high: float) -> void:
+	var colors: Array[Color] = placed["colors"]
+	for index in colors.size():
+		var t := inverse_lerp(0.84, 1.14, colors[index].r)
+		var value := lerpf(low, high, t)
+		colors[index] = Color(value, value * 1.01, value * 0.98)
+
+
+## Deals the instances round-robin into `parts` layers.
+func _split(placed: Dictionary, parts: int) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for part in parts:
+		var transforms: Array[Transform3D] = []
+		var colors: Array[Color] = []
+		result.append({"transforms": transforms, "colors": colors})
+
+	var source_transforms: Array[Transform3D] = placed["transforms"]
+	var source_colors: Array[Color] = placed["colors"]
+	for index in source_transforms.size():
+		var target: Dictionary = result[index % parts]
+		var target_transforms: Array[Transform3D] = target["transforms"]
+		var target_colors: Array[Color] = target["colors"]
+		target_transforms.append(source_transforms[index])
+		target_colors.append(source_colors[index])
+
+	return result
+
+
+## Draws one layer as one `MultiMeshInstance3D` per cell. Each cell sits at its
+## own centre with its instances stored relative to it, so its visibility range
+## is measured from the cell and not from the island origin.
+func _emit(
+	node_name: String,
+	mesh: Mesh,
+	placed: Dictionary,
+	material: Material,
+	draw_distance: float,
+	shadows: bool
+) -> void:
+	var transforms: Array[Transform3D] = placed["transforms"]
+	var colors: Array[Color] = placed["colors"]
 	if transforms.is_empty():
 		return
 
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_colors = true
-	multimesh.mesh = mesh
-	multimesh.instance_count = transforms.size()
-
+	var cells: Dictionary = {}
 	for index in transforms.size():
-		multimesh.set_instance_transform(index, transforms[index])
-		multimesh.set_instance_color(index, colors[index])
+		var origin := transforms[index].origin
+		var key := Vector2i(
+			int(floor((origin.x + heightfield.width * 0.5) / cell_size)),
+			int(floor((origin.z + heightfield.depth * 0.5) / cell_size))
+		)
+		if not cells.has(key):
+			cells[key] = PackedInt32Array()
+		var members: PackedInt32Array = cells[key]
+		members.append(index)
+		cells[key] = members
 
-	var instance := MultiMeshInstance3D.new()
-	instance.name = node_name
-	instance.multimesh = multimesh
-	instance.material_override = _vegetation_material
-	add_child(instance)
+	var layer := Node3D.new()
+	layer.name = node_name
+	add_child(layer)
 
-	if solid:
-		# A MultiMesh carries no physics, so the boulders were scenery the car
-		# drove straight through. Their triangles become one concave shape: the
-		# collision matches what is drawn, and the whole layer costs one body.
-		# The smaller rocks stay decorative on purpose.
-		var triangles := IslandCollision.instance_triangles(mesh, transforms)
-		IslandCollision.add_trimesh(self, node_name + "Collision", triangles)
+	var half_diagonal := cell_size * 0.7072
+	for key: Vector2i in cells:
+		var members: PackedInt32Array = cells[key]
+		var center := Vector3(
+			-heightfield.width * 0.5 + (float(key.x) + 0.5) * cell_size,
+			0.0,
+			-heightfield.depth * 0.5 + (float(key.y) + 0.5) * cell_size
+		)
+		center.y = heightfield.get_height(center.x, center.z)
+
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_colors = true
+		multimesh.mesh = mesh
+		multimesh.instance_count = members.size()
+		for slot in members.size():
+			var index := members[slot]
+			var xform := transforms[index]
+			xform.origin -= center
+			multimesh.set_instance_transform(slot, xform)
+			multimesh.set_instance_color(slot, colors[index])
+
+		var instance := MultiMeshInstance3D.new()
+		instance.name = "%s_%d_%d" % [node_name, key.x, key.y]
+		instance.multimesh = multimesh
+		instance.material_override = material
+		instance.position = center
+		instance.visibility_range_end = draw_distance + half_diagonal
+		instance.visibility_range_end_margin = 20.0
+		instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		instance.cast_shadow = (
+			GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if shadows
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		)
+		layer.add_child(instance)

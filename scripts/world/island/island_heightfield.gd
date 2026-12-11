@@ -238,7 +238,8 @@ func get_vertex_color(x: float, z: float, height: float, normal: Vector3) -> Col
 	color = color.lerp(dirt_color, smoothstep(0.1, 0.7, _color_noise.get_noise_2d(x, z)) * 0.25)
 	var gravel := smoothstep(0.3, 0.8, _gravel_noise.get_noise_2d(x, z))
 	color = color.lerp(gravel_color, gravel * 0.25)
-	color = color.lerp(sediment_color, _wash_mask(x, z) * 0.35)
+	# Washes are a lighter shade of the zone's own ground, not a separate yellow.
+	color = color.lerp(floor_color.lightened(0.12), _wash_mask(x, z) * 0.4)
 
 	# The mountains are a different material from the flats: sun-baked sandstone
 	# on top, darker grey-brown rock on the faces, so the two read apart at a

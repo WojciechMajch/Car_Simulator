@@ -17,9 +17,9 @@
 
 ## 3. Vegetation
 
-- [ ] 3.1 `IslandMeshes`: grass tuft, bush, pine, round tree, cactus, palm, angular rock; verify headless.
-- [ ] 3.2 Grass wind shader with root→tip gradient and distance shrink; verify headless.
-- [ ] 3.3 Scatter in 250 m cells with per-layer visibility ranges and zone species; boulder transforms/collision identical (checksum of collision faces); verify headless and load time.
+- [x] 3.1 `IslandMeshes`: grass tuft, bush, pine, round tree, cactus, palm, angular rock; verify headless.
+- [x] 3.2 Grass wind shader with root→tip gradient and distance shrink; verify headless.
+- [x] 3.3 Scatter in 250 m cells with per-layer visibility ranges and zone species; boulder transforms/collision identical (checksum of collision faces); verify headless and load time.
 
 ## 4. Details & landmarks
 
