@@ -1,0 +1,34 @@
+# Tasks
+
+## 1. Light & atmosphere
+
+- [x] 1.1 Re-check `island.tscn`, `desert_atmosphere.gd`, `project.godot` rendering settings before editing.
+- [x] 1.2 Write `resources/shaders/stylized_sky.gdshader` and `resources/environment/island_environment.tres` (gradient sky + clouds, violet-tinted sky ambient, AgX, SSAO, SDFGI, subtle glow, depth fog + aerial perspective, saturation ~1.25); verify it loads in a headless run.
+- [x] 1.3 `desert_atmosphere.gd`: `use_assigned_environment` keeps the assigned environment and only places the sun; verify `main.tscn` still loads unchanged.
+- [x] 1.4 `island.tscn`: assign the resource, sun ~30°, warm colour, shadow distance 300; verify headless load.
+- [x] 1.5 `project.godot`: MSAA 3D 4x, directional shadow size 4096; verify `godot --headless --path . --quit` is clean.
+
+## 2. Zones & surfaces
+
+- [ ] 2.1 `IslandZones` + zone colours in `get_vertex_color()` (heights untouched); verify headless build and that the height array is identical to before (checksum).
+- [ ] 2.2 Terrain shader material `.tres` with soft noise variation; load it in `island_terrain.gd` and `island_backdrop.gd`; verify headless.
+- [ ] 2.3 Road UVs + road shader materials (asphalt, gravel, dirt, rut); verify headless and that no collision code changed (`git diff` review).
+- [ ] 2.4 Toon prop template; highway and camp materials use it; verify headless.
+
+## 3. Vegetation
+
+- [ ] 3.1 `IslandMeshes`: grass tuft, bush, pine, round tree, cactus, palm, angular rock; verify headless.
+- [ ] 3.2 Grass wind shader with root→tip gradient and distance shrink; verify headless.
+- [ ] 3.3 Scatter in 250 m cells with per-layer visibility ranges and zone species; boulder transforms/collision identical (checksum of collision faces); verify headless and load time.
+
+## 4. Details & landmarks
+
+- [ ] 4.1 Rock arch, water tower, lighthouse with colliders, off roads/camps; verify placement checks in headless log.
+- [ ] 4.2 Tyre-mark/dust decals and reflector posts along roads; verify headless.
+- [ ] 4.3 Final grade tweaks in the environment resource.
+
+## 5. Playtest (manual, single player)
+
+- [ ] 5.1 Car spawns and drives the highway and a gravel road exactly as before (needs manual playtest).
+- [ ] 5.2 Frame rate on the highway and in the forest is not worse than before (needs manual playtest).
+- [ ] 5.3 Look check: zones, landmarks, wind, shadows, fog (needs manual playtest).
