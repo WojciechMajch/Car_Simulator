@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="VehicleStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_stats.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+vehicle_name = "Kingsley Eldoro"
+mass = 1950.0
+front_weight_distribution = 0.55
+center_of_mass_height = 0.82
+maximum_steering_angle = 44.0
+steering_input_speed = 145.0
+steering_centering_speed = 165.0
+front_tire_grip = 1.16
+rear_tire_grip = 1.14
+lateral_grip = 3.0
+wheel_radius = 0.381
+wheel_inertia = 1.9
+brake_torque = 6200.0
+handbrake_torque = 7600.0
+rolling_resistance_coefficient = 0.018
+drag_coefficient = 0.34
+frontal_area = 2.2
+rolling_epsilon = 0.1
+suspension_spring_stiffness = 19000.0
+suspension_damping = 1950.0
+suspension_rebound = 1250.0
+anti_roll_stiffness = 2600.0
+suspension_rest_length = 0.47
+suspension_max_travel = 0.46
