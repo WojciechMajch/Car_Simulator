@@ -15,10 +15,10 @@ var gravel_lift: float = 0.03
 var dirt_lift: float = 0.04
 var rut_lift: float = 0.055
 
-var _asphalt: StandardMaterial3D
-var _gravel: StandardMaterial3D
-var _dirt: StandardMaterial3D
-var _rut: StandardMaterial3D
+var _asphalt: Material
+var _gravel: Material
+var _dirt: Material
+var _rut: Material
 
 @export_group("Look")
 var asphalt_color: Color = Color(0.17, 0.17, 0.18)
@@ -40,10 +40,11 @@ func build(field: IslandHeightfield) -> void:
 
 
 func _make_materials() -> void:
-	_asphalt = _make_material(asphalt_color)
-	_gravel = _make_material(gravel_color)
-	_dirt = _make_material(dirt_color)
-	_rut = _make_material(rut_color)
+	# The stylized road shaders, with the old flat colours as the fallback.
+	_asphalt = IslandMaterials.load_or(IslandMaterials.ROAD_ASPHALT, _make_material(asphalt_color))
+	_gravel = IslandMaterials.load_or(IslandMaterials.ROAD_GRAVEL, _make_material(gravel_color))
+	_dirt = IslandMaterials.load_or(IslandMaterials.ROAD_DIRT, _make_material(dirt_color))
+	_rut = IslandMaterials.load_or(IslandMaterials.ROAD_RUT, _make_material(rut_color))
 
 
 func _make_material(color: Color) -> StandardMaterial3D:
@@ -75,6 +76,11 @@ func _build_road(road: Dictionary) -> void:
 
 ## Lays a flat strip along the road centreline. `offset` moves it sideways, used
 ## for the two wheel ruts of a dirt track.
+##
+## Each vertex carries a UV (`x` across the strip from 0 to 1, `y` in metres
+## along it) and the terrain colour under it, which the road shader uses to vary
+## the surface and to fade the edges into the ground. Drawing only: the strips
+## have no collision, the carved terrain carries the wheels.
 func _add_ribbon(
 	points: PackedVector3Array,
 	width: float,
@@ -100,6 +106,14 @@ func _add_ribbon(
 		direction = direction.normalized()
 		laterals[index] = Vector3(-direction.z, 0.0, direction.x)
 
+	var along := PackedFloat32Array()
+	along.resize(count)
+	along[0] = 0.0
+	for index in range(1, count):
+		var step := points[index] - points[index - 1]
+		step.y = 0.0
+		along[index] = along[index - 1] + step.length()
+
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
@@ -122,7 +136,11 @@ func _add_ribbon(
 		c.y = heightfield.get_surface_height(c.x, c.z) + lift
 		d.y = heightfield.get_surface_height(d.x, d.z) + lift
 
-		_add_quad(surface, a, b, c, d)
+		var uv_a := Vector2(0.0, along[index])
+		var uv_b := Vector2(1.0, along[index])
+		var uv_c := Vector2(0.0, along[index + 1])
+		var uv_d := Vector2(1.0, along[index + 1])
+		_add_quad(surface, [a, b, c, d], [uv_a, uv_b, uv_c, uv_d])
 
 	var mesh := surface.commit()
 	if mesh == null:
@@ -134,7 +152,13 @@ func _add_ribbon(
 	add_child(instance)
 
 
-func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+## `corners` and `uvs` are `[a, b, c, d]`: `a`/`b` the left/right edge at one
+## end of the segment, `c`/`d` at the other.
+func _add_quad(surface: SurfaceTool, corners: Array, uvs: Array) -> void:
+	var a: Vector3 = corners[0]
+	var b: Vector3 = corners[1]
+	var c: Vector3 = corners[2]
+	var d: Vector3 = corners[3]
 	var normal := (c - a).cross(b - a)
 	if normal.length_squared() < 0.000001:
 		normal = Vector3.UP
@@ -143,14 +167,22 @@ func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vect
 	if normal.y < 0.0:
 		normal = -normal
 
-	_add_vertex(surface, a, normal)
-	_add_vertex(surface, b, normal)
-	_add_vertex(surface, c, normal)
-	_add_vertex(surface, b, normal)
-	_add_vertex(surface, d, normal)
-	_add_vertex(surface, c, normal)
+	_add_vertex(surface, a, normal, uvs[0])
+	_add_vertex(surface, b, normal, uvs[1])
+	_add_vertex(surface, c, normal, uvs[2])
+	_add_vertex(surface, b, normal, uvs[1])
+	_add_vertex(surface, d, normal, uvs[3])
+	_add_vertex(surface, c, normal, uvs[2])
 
 
-func _add_vertex(surface: SurfaceTool, vertex: Vector3, normal: Vector3) -> void:
+func _add_vertex(surface: SurfaceTool, vertex: Vector3, normal: Vector3, uv: Vector2) -> void:
 	surface.set_normal(normal)
+	surface.set_uv(uv)
+	surface.set_color(_ground_color(vertex))
 	surface.add_vertex(vertex)
+
+
+## The terrain colour under a point, which the road edge fades into.
+func _ground_color(vertex: Vector3) -> Color:
+	var normal := heightfield.get_normal(vertex.x, vertex.z)
+	return heightfield.get_vertex_color(vertex.x, vertex.z, vertex.y, normal)

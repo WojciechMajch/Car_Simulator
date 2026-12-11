@@ -38,12 +38,13 @@ var crack_count: int = 150
 
 @export_group("Look")
 var asphalt_color: Color = Color(0.17, 0.17, 0.18)
-var marking_color: Color = Color(0.86, 0.84, 0.76)
-var rail_color: Color = Color(0.56, 0.5, 0.42)
-var concrete_color: Color = Color(0.62, 0.59, 0.54)
-var rusty_color: Color = Color(0.35, 0.22, 0.16)
-var dark_color: Color = Color(0.03, 0.03, 0.035)
-var warning_color: Color = Color(0.72, 0.62, 0.2)
+var marking_color: Color = Color(0.96, 0.94, 0.86)
+var rail_color: Color = Color(0.8, 0.76, 0.68)
+var concrete_color: Color = Color(0.84, 0.79, 0.7)
+var rusty_color: Color = Color(0.68, 0.33, 0.2)
+var dark_color: Color = Color(0.05, 0.05, 0.07)
+var warning_color: Color = Color(0.98, 0.76, 0.2)
+var rock_color: Color = Color(0.7, 0.46, 0.36)
 
 var _rng := RandomNumberGenerator.new()
 var _road: Dictionary = {}
@@ -97,18 +98,12 @@ func _init_materials() -> void:
 	_rusty = _make_material(rusty_color, 0.8, true)
 	_dark = _make_material(dark_color, 1.0)
 	_warning = _make_material(warning_color, 0.8)
-	_rock = _make_material(Color(0.44, 0.37, 0.31), 0.98)
+	_rock = _make_material(rock_color, 0.98)
 
 
+## A toon-shaded prop material (see `IslandMaterials.prop`).
 func _make_material(color: Color, roughness: float, metallic: bool = false) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	if metallic:
-		material.metallic = 0.55
-		material.metallic_specular = 0.35
-
-	return material
+	return IslandMaterials.prop(color, roughness, 0.55 if metallic else 0.0)
 
 
 func _build_centre_line(points: PackedVector3Array) -> void:

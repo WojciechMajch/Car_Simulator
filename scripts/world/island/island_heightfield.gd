@@ -70,17 +70,17 @@ var camp_blend: float = 45.0
 # luminance into white. The sand is therefore a mid golden yellow, the washes a
 # dusty beige, and the rock a dark warm grey-brown, so the sunlit result stays
 # sun-baked instead of looking like snow.
-var sand_color: Color = Color(0.64, 0.5, 0.32)
-var dirt_color: Color = Color(0.46, 0.33, 0.22)
-var gravel_color: Color = Color(0.47, 0.41, 0.32)
+var sand_color: Color = Color(0.82, 0.6, 0.36)
+var dirt_color: Color = Color(0.62, 0.42, 0.28)
+var gravel_color: Color = Color(0.66, 0.58, 0.46)
 var rock_color: Color = Color(0.28, 0.24, 0.21)
-var sandstone_color: Color = Color(0.55, 0.35, 0.24)
-var sediment_color: Color = Color(0.7, 0.6, 0.44)
-var mesa_top_color: Color = Color(0.6, 0.43, 0.29)
-var highland_color: Color = Color(0.44, 0.33, 0.25)
+var sandstone_color: Color = Color(0.76, 0.46, 0.34)
+var sediment_color: Color = Color(0.88, 0.74, 0.54)
+var mesa_top_color: Color = Color(0.8, 0.56, 0.36)
+var highland_color: Color = Color(0.66, 0.44, 0.34)
 ## The perimeter range: weathered grey-brown stone, darker than the basin floor, so
 ## the wall behind the flats reads as rock and never as snow.
-var wall_rock_color: Color = Color(0.33, 0.28, 0.24)
+var wall_rock_color: Color = Color(0.62, 0.5, 0.48)
 var rock_slope_min: float = 0.2
 var rock_slope_max: float = 0.46
 
@@ -97,6 +97,9 @@ var camp_mask: PackedByteArray = PackedByteArray()
 var roads: Array[Dictionary] = []
 var camps: Array[Dictionary] = []
 var mountains: Array[Dictionary] = []
+## The biome zones, which colour the basin floor. Colour only: the heights never
+## read them.
+var zones: IslandZones
 
 var _built: bool = false
 var _plains_noise := FastNoiseLite.new()
@@ -225,16 +228,22 @@ func get_vertex_color(x: float, z: float, height: float, normal: Vector3) -> Col
 	var rock := smoothstep(rock_slope_min, rock_slope_max, slope)
 	var high := smoothstep(plateau_level + 45.0, plateau_level + 165.0, height)
 
-	var color := sand_color
-	color = color.lerp(dirt_color, smoothstep(-0.1, 0.5, _color_noise.get_noise_2d(x, z)))
-	var gravel := smoothstep(0.2, 0.7, _gravel_noise.get_noise_2d(x, z))
-	color = color.lerp(gravel_color, gravel * 0.6)
-	color = color.lerp(sediment_color, _wash_mask(x, z) * 0.7)
+	if zones == null:
+		zones = IslandZones.new(terrain_seed)
+
+	# The basin floor takes its colour from the zone it lies in; the dirt, gravel
+	# and wash patches stay as a lighter touch on top of it.
+	var floor_color: Color = zones.ground_color(x, z)
+	var color := floor_color
+	color = color.lerp(dirt_color, smoothstep(0.1, 0.7, _color_noise.get_noise_2d(x, z)) * 0.25)
+	var gravel := smoothstep(0.3, 0.8, _gravel_noise.get_noise_2d(x, z))
+	color = color.lerp(gravel_color, gravel * 0.25)
+	color = color.lerp(sediment_color, _wash_mask(x, z) * 0.35)
 
 	# The mountains are a different material from the flats: sun-baked sandstone
 	# on top, darker grey-brown rock on the faces, so the two read apart at a
 	# distance without a hard line between them.
-	color = color.lerp(mesa_top_color, high * 0.6)
+	color = color.lerp(mesa_top_color.lerp(floor_color, 0.4), high * 0.6)
 	color = color.lerp(sandstone_color if high > 0.35 else highland_color, rock * 0.9)
 	color = color.lerp(highland_color, high * 0.3)
 

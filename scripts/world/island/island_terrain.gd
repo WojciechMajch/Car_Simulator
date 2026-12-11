@@ -30,7 +30,7 @@ var lod_distance: float = 2600.0
 ## Sample spacing of the far mesh, in metres.
 var far_cell_size: float = 50.0
 
-var _material: StandardMaterial3D
+var _material: Material
 var _preview: bool = false
 
 
@@ -56,14 +56,13 @@ func build(field: IslandHeightfield, preview: bool = false) -> void:
 
 
 func _make_material() -> void:
-	_material = StandardMaterial3D.new()
-	_material.albedo_color = Color.WHITE
-	_material.vertex_color_use_as_albedo = true
-	_material.roughness = 1.0
-	# Kept low: a shiny ground reads as wet or icy, which is the opposite of a
-	# sun-baked desert.
-	_material.metallic_specular = 0.06
-	_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var fallback := StandardMaterial3D.new()
+	fallback.albedo_color = Color.WHITE
+	fallback.vertex_color_use_as_albedo = true
+	fallback.vertex_color_is_srgb = true
+	fallback.roughness = 1.0
+	fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_material = IslandMaterials.load_or(IslandMaterials.TERRAIN, fallback)
 
 
 func _build_chunks() -> void:

@@ -10,10 +10,10 @@
 
 ## 2. Zones & surfaces
 
-- [ ] 2.1 `IslandZones` + zone colours in `get_vertex_color()` (heights untouched); verify headless build and that the height array is identical to before (checksum).
-- [ ] 2.2 Terrain shader material `.tres` with soft noise variation; load it in `island_terrain.gd` and `island_backdrop.gd`; verify headless.
-- [ ] 2.3 Road UVs + road shader materials (asphalt, gravel, dirt, rut); verify headless and that no collision code changed (`git diff` review).
-- [ ] 2.4 Toon prop template; highway and camp materials use it; verify headless.
+- [x] 2.1 `IslandZones` + zone colours in `get_vertex_color()` (heights untouched); verify headless build and that the height array is identical to before (checksum).
+- [x] 2.2 Terrain shader material `.tres` with soft noise variation; load it in `island_terrain.gd` and `island_backdrop.gd`; verify headless.
+- [x] 2.3 Road UVs + road shader materials (asphalt, gravel, dirt, rut); verify headless and that no collision code changed (`git diff` review).
+- [x] 2.4 Toon prop template; highway and camp materials use it; verify headless.
 
 ## 3. Vegetation
 
