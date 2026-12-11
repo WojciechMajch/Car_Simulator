@@ -1,27 +1,9 @@
-[gd_resource type="Resource" script_class="VehicleStats" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="VehicleStats" format=3 uid="uid://fxqjt2ic45ok"]
 
-[ext_resource type="Script" path="res://scripts/vehicle/vehicle_stats.gd" id="1_stats"]
+[ext_resource type="Script" uid="uid://dvrnmy6yh0c6j" path="res://scripts/vehicle/vehicle_stats.gd" id="1_stats"]
 
 [resource]
 script = ExtResource("1_stats")
-vehicle_name = "Sedan"
-mass = 1200.0
-front_weight_distribution = 0.53
 center_of_mass_height = 0.83
-front_tire_grip = 1.22
-rear_tire_grip = 1.20
-lateral_grip = 3.0
-wheel_radius = 0.402
-wheel_inertia = 1.65
-brake_torque = 4600.0
-handbrake_torque = 6200.0
-rolling_resistance_coefficient = 0.015
-drag_coefficient = 0.3
-frontal_area = 1.5
-rolling_epsilon = 0.1
-suspension_spring_stiffness = 17000.0
-suspension_damping = 1680.0
-suspension_rebound = 1050.0
 anti_roll_stiffness = 2400.0
 suspension_rest_length = 0.47
-suspension_max_travel = 0.46
