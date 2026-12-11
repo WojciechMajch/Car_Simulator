@@ -149,6 +149,8 @@ func _add_ribbon(
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material
+	# Road decals project onto this layer as well as the default one.
+	instance.layers = 1 | IslandDetails.DECAL_LAYER
 	add_child(instance)
 
 

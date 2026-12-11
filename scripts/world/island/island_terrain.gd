@@ -164,6 +164,8 @@ func _build_chunk(
 	instance.mesh = mesh
 	instance.material_override = _material
 	instance.position = origin
+	# Road decals project onto this layer as well as the default one.
+	instance.layers = 1 | IslandDetails.DECAL_LAYER
 	# The chunks stop exactly where the far tiles start; see the note at the top.
 	# In the editor there are no far tiles and nothing is culled.
 	if not _preview:
@@ -271,6 +273,8 @@ func _build_far_tile(
 	instance.mesh = mesh
 	instance.material_override = _material
 	instance.position = origin
+	# Road decals project onto this layer as well as the default one.
+	instance.layers = 1 | IslandDetails.DECAL_LAYER
 	instance.visibility_range_begin = lod_distance
 	instance.visibility_range_begin_margin = 0.0
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

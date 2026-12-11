@@ -23,9 +23,9 @@
 
 ## 4. Details & landmarks
 
-- [ ] 4.1 Rock arch, water tower, lighthouse with colliders, off roads/camps; verify placement checks in headless log.
-- [ ] 4.2 Tyre-mark/dust decals and reflector posts along roads; verify headless.
-- [ ] 4.3 Final grade tweaks in the environment resource.
+- [x] 4.1 Rock arch, water tower, lighthouse with colliders, off roads/camps; verify placement checks in headless log.
+- [x] 4.2 Tyre-mark/dust decals and reflector posts along roads; verify headless.
+- [x] 4.3 Final grade tweaks in the environment resource.
 
 ## 5. Playtest (manual, single player)
 

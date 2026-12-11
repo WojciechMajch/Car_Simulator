@@ -180,6 +180,54 @@ static func rock(
 	return st.commit()
 
 
+# --- public building blocks, for the landmarks ------------------------------
+
+
+static func begin() -> SurfaceTool:
+	return _begin()
+
+
+static func add_prism(
+	st: SurfaceTool, from: Vector3, to: Vector3, radius_from: float, radius_to: float,
+	sides: int, color: Color, color_low: Color
+) -> void:
+	_prism(st, from, to, radius_from, radius_to, sides, color, color_low)
+
+
+static func add_cone(
+	st: SurfaceTool, base: Vector3, radius: float, height: float, sides: int,
+	color: Color, color_low: Color
+) -> void:
+	_cone(st, base, radius, height, sides, color, color_low, 0.0)
+
+
+static func add_blob(
+	st: SurfaceTool, rng: RandomNumberGenerator, center: Vector3, radius: Vector3,
+	jitter: float, bottom: Color, top: Color
+) -> void:
+	_blob(st, rng, center, radius, jitter, [bottom, top])
+
+
+## An axis-aligned box around `center`, flat-shaded.
+static func add_box(st: SurfaceTool, center: Vector3, size: Vector3, color: Color) -> void:
+	var h := size * 0.5
+	var c := [
+		center + Vector3(-h.x, -h.y, -h.z), center + Vector3(h.x, -h.y, -h.z),
+		center + Vector3(h.x, -h.y, h.z), center + Vector3(-h.x, -h.y, h.z),
+		center + Vector3(-h.x, h.y, -h.z), center + Vector3(h.x, h.y, -h.z),
+		center + Vector3(h.x, h.y, h.z), center + Vector3(-h.x, h.y, h.z),
+	]
+	var quads := [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]]
+	for q: Array in quads:
+		var a: Vector3 = c[q[0]]
+		var b: Vector3 = c[q[1]]
+		var d: Vector3 = c[q[2]]
+		var e: Vector3 = c[q[3]]
+		var shade := color.darkened(0.12) if (a.y + b.y + d.y + e.y) * 0.25 < center.y else color
+		_tri(st, a, b, d, shade, center, true)
+		_tri(st, a, d, e, shade, center, true)
+
+
 # --- building blocks -------------------------------------------------------
 
 

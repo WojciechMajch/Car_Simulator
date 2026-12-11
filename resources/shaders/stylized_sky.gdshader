@@ -8,6 +8,8 @@
 shader_type sky;
 render_mode use_debanding;
 
+#include "res://resources/shaders/stylized_noise.gdshaderinc"
+
 group_uniforms gradient;
 uniform vec3 zenith_color : source_color = vec3(0.13, 0.4, 0.86);
 uniform vec3 horizon_color : source_color = vec3(0.95, 0.86, 0.72);
@@ -35,28 +37,12 @@ uniform float cloud_scale : hint_range(0.1, 8.0) = 1.4;
 uniform float cloud_opacity : hint_range(0.0, 1.0) = 0.85;
 uniform vec2 cloud_offset = vec2(3.7, 1.3);
 
-float hash(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
-}
-
-float value_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	float a = hash(i);
-	float b = hash(i + vec2(1.0, 0.0));
-	float c = hash(i + vec2(0.0, 1.0));
-	float d = hash(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-float fbm(vec2 p) {
+// Five octaves for the clouds; the include's fbm has four.
+float sky_fbm(vec2 p) {
 	float total = 0.0;
 	float amplitude = 0.5;
 	for (int i = 0; i < 5; i++) {
-		total += value_noise(p) * amplitude;
+		total += sn_noise(p) * amplitude;
 		p = p * 2.03 + vec2(17.1, 9.2);
 		amplitude *= 0.5;
 	}
@@ -90,10 +76,10 @@ void sky() {
 	if (!AT_CUBEMAP_PASS && up > 0.0) {
 		// Project onto a flat cloud layer, so the clouds squash toward the horizon.
 		vec2 uv = dir.xz / (up + 0.35) * cloud_scale + cloud_offset;
-		float n = fbm(uv);
+		float n = sky_fbm(uv);
 		float cover = smoothstep(cloud_coverage, cloud_coverage + cloud_softness, n);
 		// The thicker middle of a cloud is shaded, its thin edge lit.
-		float thick = smoothstep(cloud_coverage + 0.05, cloud_coverage + 0.3, fbm(uv + vec2(0.06, 0.04)));
+		float thick = smoothstep(cloud_coverage + 0.05, cloud_coverage + 0.3, sky_fbm(uv + vec2(0.06, 0.04)));
 		vec3 cloud = mix(cloud_color, cloud_shade_color, thick * 0.6);
 		if (LIGHT0_ENABLED) {
 			float facing = max(dot(dir, LIGHT0_DIRECTION), 0.0);

@@ -59,6 +59,8 @@ var layout: IslandLayout
 var baking: bool = false
 
 var _built: bool = false
+var _road_index: IslandRoadIndex
+var _landmarks: IslandLandmarks
 
 
 func _ready() -> void:
@@ -154,8 +156,12 @@ func _generate() -> void:
 	_build_roads()
 	_build_highway()
 	_build_camps()
+	_road_index = IslandRoadIndex.new()
+	_road_index.build(heightfield)
+	_build_landmarks()
 	if scatter_enabled:
 		_build_scatter()
+	_build_details()
 
 	_build_bounds()
 	_build_spawn_anchor()
@@ -215,8 +221,26 @@ func _build_camps() -> void:
 func _build_scatter() -> void:
 	var scatter := IslandScatter.new()
 	scatter.name = "Scatter"
+	if _landmarks != null:
+		scatter.exclusions = _landmarks.exclusions
 	add_child(scatter)
 	scatter.build(heightfield)
+
+
+## The rock arch, water tower and lighthouse.
+func _build_landmarks() -> void:
+	_landmarks = IslandLandmarks.new()
+	_landmarks.name = "Landmarks"
+	add_child(_landmarks)
+	_landmarks.build(heightfield, _road_index)
+
+
+## Tyre marks, dust and reflector posts along the roads.
+func _build_details() -> void:
+	var details := IslandDetails.new()
+	details.name = "RoadDetails"
+	add_child(details)
+	details.build(heightfield, _road_index)
 
 
 ## Invisible walls on the edges of the 8 x 5 km world, behind and above the

@@ -1,10 +1,19 @@
 // Small value-noise helpers shared by the island's stylized shaders. No
 // textures: everything is computed from world position.
 
+// Integer hash of a lattice point. The input is always a whole number, so it
+// is rounded to an int first: a float hash (fract(p * k) ...) gives slightly
+// different results for the same corner seen from two neighbouring cells once
+// the GPU reorders the arithmetic, which shows up as hard straight seams.
 float sn_hash(vec2 p) {
-	p = fract(p * vec2(123.34, 456.21));
-	p += dot(p, p + 45.32);
-	return fract(p.x * p.y);
+	uvec2 q = uvec2(ivec2(floor(p + 0.5)));
+	uint h = q.x * 1597334673u ^ q.y * 3812015801u;
+	h ^= h >> 16u;
+	h *= 2246822519u;
+	h ^= h >> 13u;
+	h *= 3266489917u;
+	h ^= h >> 16u;
+	return float(h) * (1.0 / 4294967295.0);
 }
 
 float sn_noise(vec2 p) {

@@ -66,6 +66,10 @@ const VEGETATION_MATERIAL := "res://resources/materials/vegetation_toon.tres"
 	Color(0.86, 0.6, 0.48), Color(0.78, 0.74, 0.68), Color(0.66, 0.68, 0.66), Color(0.9, 0.86, 0.78),
 ])
 
+## Footprints to keep clear, as `Vector3(x, z, radius)` (the landmarks). The
+## boulders ignore them, so their placement and collision never change.
+var exclusions: Array[Vector3] = []
+
 var _vegetation_material: Material
 var _grass_material: Material
 
@@ -166,7 +170,7 @@ func _build_boulders() -> void:
 	_tint_by_zone(placed, rock_tints)
 
 	var drawn := IslandMeshes.rock(83, Vector3(1.5, 1.05, 1.5), 0.2, 1.0)
-	_emit("Boulders", drawn, placed, _vegetation_material, boulder_distance, true)
+	_emit("Boulders", drawn, placed, _vegetation_material, boulder_distance, true, true)
 
 	var collider := SphereMesh.new()
 	collider.radius = 1.5
@@ -322,6 +326,14 @@ func _shade(placed: Dictionary, low: float, high: float) -> void:
 		colors[index] = Color(value, value * 1.01, value * 0.98)
 
 
+func _excluded(origin: Vector3) -> bool:
+	for zone: Vector3 in exclusions:
+		if Vector2(origin.x - zone.x, origin.z - zone.y).length_squared() < zone.z * zone.z:
+			return true
+
+	return false
+
+
 ## Deals the instances round-robin into `parts` layers.
 func _split(placed: Dictionary, parts: int) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -351,7 +363,8 @@ func _emit(
 	placed: Dictionary,
 	material: Material,
 	draw_distance: float,
-	shadows: bool
+	shadows: bool,
+	ignore_exclusions: bool = false
 ) -> void:
 	var transforms: Array[Transform3D] = placed["transforms"]
 	var colors: Array[Color] = placed["colors"]
@@ -361,6 +374,8 @@ func _emit(
 	var cells: Dictionary = {}
 	for index in transforms.size():
 		var origin := transforms[index].origin
+		if not ignore_exclusions and _excluded(origin):
+			continue
 		var key := Vector2i(
 			int(floor((origin.x + heightfield.width * 0.5) / cell_size)),
 			int(floor((origin.z + heightfield.depth * 0.5) / cell_size))
