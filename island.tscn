@@ -23,7 +23,7 @@ height = 1.8
 
 [node name="Main" type="Node3D" unique_id=1422428275]
 
-[node name="Car" parent="." instance=ExtResource("18_sedan") unique_id=1015222783]
+[node name="Car" parent="." unique_id=1015222783 instance=ExtResource("18_sedan")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3050, 60, 60)
 
 [node name="Player" type="CharacterBody3D" parent="." unique_id=941010 node_paths=PackedStringArray("camera", "collision_shape")]
@@ -152,8 +152,8 @@ theme_override_colors/font_color = Color(1, 0.72, 0.55, 1)
 theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
 
-[node name="Rancher" parent="." instance=ExtResource("19_rancher") unique_id=1552428991]
+[node name="Rancher" parent="." unique_id=1552428991 instance=ExtResource("19_rancher")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3167.4343, 38.272568, 55.382507)
 
-[node name="Billiard" parent="." instance=ExtResource("20_billiard") unique_id=1552428992]
+[node name="Billiard" parent="." unique_id=1552428992 instance=ExtResource("20_billiard")]
 transform = Transform3D(0.001978, 0, -0.999998, 0, 1, 0, 0.999998, 0, 0.001978, -3157.287, 35.62, 58.28033)

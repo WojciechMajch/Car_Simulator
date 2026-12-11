@@ -5,10 +5,12 @@
 [resource]
 script = ExtResource("1_specs")
 engine_name = "Inline 6, 6-speed"
-max_engine_force = 5400.0
+peak_engine_torque = 190.0
+max_engine_power_kw = 195.0
+max_speed = 320.0
 idle_rpm = 900.0
-redline_rpm = 6500.0
-light_acceleration_rpm = 3200.0
+redline_rpm = 7200.0
+light_acceleration_rpm = 4350.0
 rpm_response = 3.0
 rpm_fall_response = 8.0
 coupled_rpm_response = 12.0
@@ -18,7 +20,7 @@ engine_braking_torque_at_redline = 80.0
 throttle_support_rpm = 1500.0
 stall_rpm = 900.0
 stall_duration = 0.25
-gear_ratios = [-3.1999998, 0.0, 4.8899999, 2.9300001, 1.91, 1.4199999, 1.13, 0.95999998]
+gear_ratios = [-3.2, 0.0, 4.89, 3.08, 2.12, 1.55, 1.17, 0.84]
 final_drive = 3.9
 shift_clutch_threshold = 0.15
 shift_time = 0.25

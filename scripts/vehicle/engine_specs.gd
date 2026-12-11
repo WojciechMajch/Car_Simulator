@@ -11,16 +11,18 @@ extends Resource
 ## This resource is deliberately separate from `VehicleStats`, which holds the
 ## chassis. Swapping engines swaps this file and leaves the body alone; swapping
 ## a body swaps `VehicleStats` and leaves the engine alone. Clutch behaviour and
-## the driveline cap (`wheel_radius`, `max_speed`) stay on the Drivetrain node
-## because they describe the vehicle's driveline rather than the engine.
+## wheel geometry are configured separately by the driveline and chassis.
 
 @export var engine_name: String = "Inline 6, 6-speed"
 
 @export_group("Output")
-## Force the engine can put at the wheels through 1st gear, in N. The drivetrain
-## derives its torque equivalent from this and the lowest forward ratio, so it is
-## the one number that decides how hard a given engine pulls.
+## Legacy first-gear wheel force, in N. Used when explicit engine torque is zero.
 @export var max_engine_force: float = 5400.0
+## Peak torque before gear compensation, in N*m. Zero uses the legacy force setting.
+@export_range(0.0, 1200.0, 1.0, "suffix:N·m") var peak_engine_torque: float = 0.0
+## Maximum engine power, in kW. Zero leaves output governed by the torque curve.
+@export_range(0.0, 650.0, 1.0, "suffix:kW") var max_engine_power_kw: float = 0.0
+@export_range(30.0, 450.0, 1.0, "suffix:km/h") var max_speed: float = 240.0
 
 @export_group("Engine Speed")
 ## Speed the engine holds at closed throttle, in RPM.

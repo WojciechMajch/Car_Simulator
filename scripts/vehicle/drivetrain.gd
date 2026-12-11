@@ -13,6 +13,8 @@ extends Node
 ## car quickly, and idle creep, which moves it forward in 1st at closed throttle.
 
 const KMH_PER_MS: float = 3.6
+const REVERSE_BRAKE_SPEED: float = 0.5
+const THROTTLE_RISE_RATE: float = 8.0
 
 @export var engine: CarEngine
 @export var clutch: Clutch
@@ -21,6 +23,8 @@ const KMH_PER_MS: float = 3.6
 @export_group("Vehicle")
 @export var max_engine_force: float = 5400.0
 @export var wheel_radius: float = 0.35
+@export var peak_engine_torque: float = 0.0
+@export var max_engine_power_kw: float = 0.0
 ## Above this road speed the drive force is suppressed. It sits above 6th gear's
 ## redline speed, so the car is limited by drag rather than by this cap.
 @export var max_speed: float = 240.0
@@ -28,7 +32,7 @@ const KMH_PER_MS: float = 3.6
 @export_group("Acceleration Modes")
 ## Drive force in light acceleration as a fraction of the hard-mode force. Light
 ## mode is the gentle one: the car pulls away and builds speed more slowly,
-## while the engine's 3200 RPM ceiling stays reachable in every gear.
+## while the engine's lower RPM ceiling stays reachable in every gear.
 @export var light_acceleration_force_scale: float = 0.7
 
 @export_group("Gear Force Compensation")
@@ -38,7 +42,7 @@ const KMH_PER_MS: float = 3.6
 ## forward gear's force back toward 1st gear's, so the car still builds speed -
 ## and sheds revs on a lift-off - in 5th and 6th. 1st gear and reverse are left
 ## unchanged.
-@export var tall_gear_force_boost: float = 1.2
+@export var tall_gear_force_boost: float = 0.65
 
 @export_group("Engine Braking")
 ## Below this speed engine braking fades out, so it cannot reverse the car.
@@ -65,6 +69,7 @@ const KMH_PER_MS: float = 3.6
 
 var _wheel_force: float = 0.0
 var _throttle: float = 0.0
+var _drive_throttle: float = 0.0
 var _forward_speed: float = 0.0
 var _wheel_rpm: float = 0.0
 var _pending_shift_direction: int = 0
@@ -96,6 +101,9 @@ func apply_specs(specs: EngineSpecs) -> void:
 		transmission.apply_specs(specs)
 
 	max_engine_force = specs.max_engine_force
+	peak_engine_torque = specs.peak_engine_torque
+	max_engine_power_kw = specs.max_engine_power_kw
+	max_speed = specs.max_speed
 
 
 func update(
@@ -103,7 +111,9 @@ func update(
 	accelerate_input: float,
 	reverse_input: float,
 	clutch_input: float,
-	forward_speed: float
+	forward_speed: float,
+	driven_wheel_angular_speed: float = -1.0,
+	rear_drive_only: bool = false
 ) -> void:
 	if not _is_configured:
 		return
@@ -111,7 +121,10 @@ func update(
 	clutch.update(delta, clutch_input)
 
 	_forward_speed = forward_speed
-	_wheel_rpm = (absf(forward_speed) / wheel_radius) * 60.0 / TAU
+	var wheel_speed_rad_s: float = driven_wheel_angular_speed
+	if wheel_speed_rad_s < 0.0:
+		wheel_speed_rad_s = absf(forward_speed) / wheel_radius
+	_wheel_rpm = wheel_speed_rad_s * 60.0 / TAU
 
 	transmission.tick(delta)
 
@@ -122,7 +135,13 @@ func update(
 			_rev_matching = true
 		_pending_shift_direction = 0
 
-	_throttle = reverse_input if transmission.is_reverse() else accelerate_input
+	_throttle = accelerate_input if rear_drive_only else accelerate_input * (1.0 - reverse_input)
+	if transmission.is_reverse():
+		_throttle = 0.0
+		if forward_speed <= REVERSE_BRAKE_SPEED:
+			_throttle = reverse_input * (1.0 - accelerate_input)
+	# Ease into positive torque. Lifting off immediately hands control to engine drag.
+	_drive_throttle = minf(_throttle, move_toward(_drive_throttle, _throttle, THROTTLE_RISE_RATE * delta))
 
 	var driveline_rpm: float = absf(transmission.get_driveline_ratio()) * _wheel_rpm
 
@@ -152,6 +171,14 @@ func update(
 	)
 
 	_wheel_force = _calculate_wheel_force()
+
+
+func reset_motion() -> void:
+	_pending_shift_direction = 0
+	_rev_matching = false
+	_drive_throttle = 0.0
+	_wheel_force = 0.0
+	transmission.select_neutral()
 
 
 func request_shift(direction: int) -> void:
@@ -186,7 +213,7 @@ func _calculate_wheel_force() -> float:
 	if brake_torque > 0.0:
 		return _over_rev_brake_force(brake_torque)
 
-	if not engine.is_torque_allowed():
+	if not engine.is_running() or not is_torque_allowed():
 		return 0.0
 
 	var reference_ratio: float = transmission.get_lowest_forward_driveline_ratio()
@@ -195,20 +222,23 @@ func _calculate_wheel_force() -> float:
 
 	# Recomputed from the exports rather than cached, so inspector tuning takes
 	# effect immediately.
-	var engine_torque_equivalent: float = max_engine_force * wheel_radius / reference_ratio
+	var peak_torque: float = peak_engine_torque
+	if peak_torque <= 0.0:
+		peak_torque = max_engine_force * wheel_radius / reference_ratio
 	var driveline_ratio: float = absf(transmission.get_driveline_ratio())
-	var drive_force: float = (
-		engine_torque_equivalent
-		* _throttle
-		* driveline_ratio
-		/ wheel_radius
-		* clutch.get_engagement()
-	)
+	var drive_force: float = 0.0
+	if engine.is_torque_allowed():
+		var engine_torque: float = peak_torque * engine.get_drive_torque_scale()
+		engine_torque *= _get_tall_gear_force_factor()
+		if max_engine_power_kw > 0.0:
+			var angular_speed: float = engine.get_rpm() * TAU / 60.0
+			engine_torque = minf(engine_torque, max_engine_power_kw * 1000.0 / maxf(angular_speed, 1.0))
+		drive_force = (
+			engine_torque * _drive_throttle * driveline_ratio / wheel_radius * clutch.get_engagement()
+		)
 
 	if engine.is_light_acceleration():
 		drive_force *= light_acceleration_force_scale
-
-	drive_force *= _get_tall_gear_force_factor()
 
 	return (
 		signf(transmission.get_ratio()) * drive_force
@@ -309,6 +339,20 @@ func _over_rev_brake_force(brake_torque: float) -> float:
 	var brake_force: float = brake_torque * driveline_ratio / wheel_radius * clutch.get_engagement()
 
 	return -signf(_forward_speed) * brake_force
+
+
+func is_forward_selected() -> bool:
+	return transmission.get_ratio() > 0.0
+
+
+func is_reverse_selected() -> bool:
+	return transmission.is_reverse()
+
+
+func is_propelling() -> bool:
+	return _wheel_force * transmission.get_ratio() > 0.0 and (
+		_drive_throttle > 0.0 or _is_creeping()
+	) and engine.is_running() and engine.get_over_rev_braking_torque() <= 0.0
 
 
 func get_wheel_force() -> float:
