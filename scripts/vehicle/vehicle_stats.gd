@@ -37,13 +37,17 @@ extends Resource
 @export_range(0.0, 0.5) var drift_assist_strength: float = 0.14
 ## Rear longitudinal grip retained while the contact patch is sliding.
 @export_range(0.0, 1.0) var drift_drive_grip: float = 0.85
-## Fraction of parking handbrake force retained at high speed once sliding.
+## Fraction of rear longitudinal grip available to locked tires at speed.
 @export_range(0.0, 1.0) var drifting_handbrake_drag: float = 0.08
 
-@export_group("Braking")
-## Total service brake force and total rear handbrake force, in N.
-@export var brake_force: float = 9000.0
-@export var handbrake_force: float = 3000.0
+@export_group("Wheels and Brakes")
+@export_range(0.15, 0.8, 0.001, "suffix:m") var wheel_radius: float = 0.402
+@export_range(0.2, 8.0, 0.05, "suffix:kg·m²") var wheel_inertia: float = 1.65
+@export_range(0.4, 2.0) var longitudinal_grip: float = 1.24
+## Total service brake torque, split between the four wheels.
+@export_range(100.0, 12000.0, 10.0, "suffix:N·m") var brake_torque: float = 4600.0
+## Total brake torque applied to the rear axle with Space.
+@export_range(100.0, 12000.0, 10.0, "suffix:N·m") var handbrake_torque: float = 6200.0
 
 @export_group("Resistance")
 ## Rolling resistance as a fraction of the car's weight.
@@ -57,12 +61,14 @@ extends Resource
 
 @export_group("Suspension")
 ## Spring rate per corner, in N/m.
-@export var suspension_spring_stiffness: float = 30000.0
-## Damping per corner, in N*s/m.
-@export var suspension_damping: float = 3000.0
+@export var suspension_spring_stiffness: float = 17000.0
+## Compression damping per corner, in N*s/m.
+@export var suspension_damping: float = 1680.0
+## Extension damping per corner, in N*s/m.
+@export var suspension_rebound: float = 1050.0
 ## Anti-roll bar rate per axle, in N/m of left-right compression difference.
 @export_range(0.0, 30000.0, 100.0, "or_greater") var anti_roll_stiffness: float = 2800.0
 ## Uncompressed spring length, in m.
 @export var suspension_rest_length: float = 0.35
 ## Maximum wheel travel from rest length, in m.
-@export var suspension_max_travel: float = 0.25
+@export var suspension_max_travel: float = 0.46

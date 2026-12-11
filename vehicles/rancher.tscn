@@ -20,6 +20,7 @@ size = Vector3(2.8, 1.72, 7.4)
 [node name="Rancher" type="RigidBody3D" node_paths=PackedStringArray("wheels", "drivetrain", "engine_audio", "acceleration_audio", "hard_acceleration_audio")]
 physics_material_override = SubResource("PhysicsMaterial_body")
 linear_damp_mode = 1
+continuous_cd = true
 script = ExtResource("1_car")
 stats = ExtResource("3_stats")
 engine_specs = ExtResource("4_specs")

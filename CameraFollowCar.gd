@@ -32,6 +32,11 @@ extends Camera3D
 ## straight at the car still leaves the view the right way up.
 @export var max_pitch_degrees: float = 80.0
 
+@export_group("Speed Feedback")
+@export_range(0.0, 20.0, 0.1, "degrees") var speed_fov_increase: float = 9.0
+@export_range(40.0, 350.0, 1.0, "suffix:km/h") var full_fov_speed: float = 240.0
+@export_range(0.0, 2.0) var camera_movement_intensity: float = 1.0
+
 ## False while the player is on foot and the walking camera is current.
 var active: bool = true
 
@@ -46,6 +51,9 @@ var _rest_pitch: float = 0.0
 ## Set on activation so the camera snaps behind the car instead of sweeping in
 ## from wherever it was left while the player was walking.
 var _snap: bool = true
+var _rest_fov: float
+var _last_velocity: Vector3
+var _acceleration_offset: Vector3
 
 func _ready() -> void:
 	# A camera placed under a vehicle follows its parent unless told otherwise, so
@@ -53,6 +61,7 @@ func _ready() -> void:
 	if target == null and get_parent() is Node3D:
 		target = get_parent() as Node3D
 
+	_rest_fov = fov
 	_distance = maxf(Vector2(offset.z, offset.y).length(), 0.1)
 	_rest_pitch = atan2(offset.y, offset.z)
 	_pitch = _rest_pitch
@@ -86,18 +95,34 @@ func _physics_process(delta: float) -> void:
 		behind = Vector3.BACK
 	behind = behind.normalized().rotated(Vector3.UP, _yaw)
 
+	var body := target as RigidBody3D
+	var velocity: Vector3 = body.linear_velocity if body != null else Vector3.ZERO
+	var speed_kmh: float = velocity.slide(Vector3.UP).length() * 3.6
+	var widen: float = smoothstep(25.0, full_fov_speed, speed_kmh) * speed_fov_increase
+	fov = lerpf(fov, _rest_fov + widen, 1.0 - exp(-4.0 * delta))
+	if _snap:
+		_last_velocity = velocity
+		_acceleration_offset = Vector3.ZERO
+	var acceleration: Vector3 = (velocity - _last_velocity) / delta
+	_last_velocity = velocity
+	var car_back: Vector3 = target.global_basis.z.slide(Vector3.UP).normalized()
+	var surge: float = clampf(-acceleration.dot(car_back) * 0.030, -0.30, 0.26)
+	var heave: float = clampf(-acceleration.y * 0.014, -0.18, 0.14)
+	var feedback: Vector3 = (behind * surge + Vector3.UP * heave) * camera_movement_intensity
+	_acceleration_offset = _acceleration_offset.lerp(feedback, 1.0 - exp(-7.0 * delta))
+
 	# Yaw moves the camera around the ring, pitch moves it up and down that ring,
 	# and both are applied to the same radius, so the horizontal angle is the same
 	# at every pitch.
 	var desired_position: Vector3 = target.global_position \
 		+ behind * (_distance * cos(_pitch)) \
-		+ Vector3.UP * (_distance * sin(_pitch))
+		+ Vector3.UP * (_distance * sin(_pitch)) + _acceleration_offset
 
 	if _snap:
 		global_position = desired_position
 		_snap = false
 	else:
-		global_position = global_position.lerp(desired_position, follow_speed * delta)
+		global_position = global_position.lerp(desired_position, 1.0 - exp(-follow_speed * delta))
 
 	# Look slightly above the car's center
 	look_at(target.global_position + look_ahead, Vector3.UP)
@@ -111,4 +136,5 @@ func set_active(value: bool) -> void:
 		_yaw = 0.0
 		_pitch = _rest_pitch
 		_snap = true
+		fov = _rest_fov
 		make_current()
