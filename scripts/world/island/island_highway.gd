@@ -22,7 +22,7 @@ var dash_gap: float = 9.0
 @export_range(0.0, 0.9) var missing_dash_chance: float = 0.28
 ## Height of the paint above the ground, in metres. Low enough to read as paint,
 ## high enough to stay clear of the asphalt ribbon under it.
-var marking_lift: float = 0.05
+var marking_lift: float = 0.08
 
 @export_group("Guardrail")
 var rail_height: float = 0.78
@@ -31,6 +31,17 @@ var post_size: float = 0.12
 var post_spacing: float = 8.0
 ## Chance that a whole rail run is missing, leaving the posts bent and bare.
 @export_range(0.0, 0.9) var broken_rail_chance: float = 0.18
+## A rail is built beside a drop of more than this many metres.
+@export var rail_drop: float = 4.0
+## ...on the outside of bends tighter than this radius, in metres.
+@export var rail_bend_radius: float = 220.0
+## ...and over this many metres before the tunnel.
+@export var rail_tunnel_approach: float = 90.0
+## Rail segments in a run before a gap, and how many segments the gap is.
+@export var rail_run_segments: int = 7
+@export var rail_gap_segments: int = 2
+## Length of the sloped piece that ends a run, in metres.
+var rail_end_length: float = 3.0
 
 @export_group("Debris")
 var debris_count: int = 110
@@ -38,12 +49,13 @@ var crack_count: int = 150
 
 @export_group("Look")
 var asphalt_color: Color = Color(0.17, 0.17, 0.18)
-var marking_color: Color = Color(0.86, 0.84, 0.76)
-var rail_color: Color = Color(0.56, 0.5, 0.42)
-var concrete_color: Color = Color(0.62, 0.59, 0.54)
-var rusty_color: Color = Color(0.35, 0.22, 0.16)
-var dark_color: Color = Color(0.03, 0.03, 0.035)
-var warning_color: Color = Color(0.72, 0.62, 0.2)
+var marking_color: Color = Color(0.96, 0.94, 0.86)
+var rail_color: Color = Color(0.8, 0.76, 0.68)
+var concrete_color: Color = Color(0.84, 0.79, 0.7)
+var rusty_color: Color = Color(0.68, 0.33, 0.2)
+var dark_color: Color = Color(0.05, 0.05, 0.07)
+var warning_color: Color = Color(0.98, 0.76, 0.2)
+var rock_color: Color = Color(0.7, 0.46, 0.36)
 
 var _rng := RandomNumberGenerator.new()
 var _road: Dictionary = {}
@@ -97,18 +109,12 @@ func _init_materials() -> void:
 	_rusty = _make_material(rusty_color, 0.8, true)
 	_dark = _make_material(dark_color, 1.0)
 	_warning = _make_material(warning_color, 0.8)
-	_rock = _make_material(Color(0.44, 0.37, 0.31), 0.98)
+	_rock = _make_material(rock_color, 0.98)
 
 
+## A toon-shaded prop material (see `IslandMaterials.prop`).
 func _make_material(color: Color, roughness: float, metallic: bool = false) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-	if metallic:
-		material.metallic = 0.55
-		material.metallic_specular = 0.35
-
-	return material
+	return IslandMaterials.prop(color, roughness, 0.55 if metallic else 0.0)
 
 
 func _build_centre_line(points: PackedVector3Array) -> void:
@@ -135,6 +141,8 @@ func _add_dashes(
 	var transforms: Array[Transform3D] = []
 	var period := dash + gap
 	var travelled := 0.0
+	var current_dash := -1
+	var dash_present := false
 
 	for index in range(points.size() - 1):
 		var a := points[index]
@@ -149,30 +157,56 @@ func _add_dashes(
 		var local := 0.0
 		while local < length:
 			if fmod(travelled + local, period) < dash:
-				var center := a.lerp(b, local / length) + lateral * offset
-				center.y = heightfield.get_surface_height(center.x, center.z) + marking_lift
-				if _rng.randf() >= missing_chance:
-					transforms.append(Transform3D(
-						Basis(Vector3.UP, atan2(direction.x, direction.z)),
-						center
-					))
+				# A dash is laid as 1 m pieces, each pitched to the ground under
+				# it, so a long line follows a grade instead of a single flat bar
+				# whose ends dip into the asphalt. Whether paint is missing is
+				# decided once per dash, as before.
+				var dash_index := int(floor((travelled + local) / period))
+				if dash_index != current_dash:
+					current_dash = dash_index
+					dash_present = _rng.randf() >= missing_chance
+				if dash_present:
+					var center := a.lerp(b, local / length) + lateral * offset
+					var back := center - direction * 0.5
+					var front := center + direction * 0.5
+					back.y = heightfield.get_surface_height(back.x, back.z)
+					front.y = heightfield.get_surface_height(front.x, front.z)
+					center.y = maxf(back.y, front.y) + marking_lift
+					var pitch := atan2(front.y - back.y, 1.0)
+					var basis := Basis(Vector3.UP, atan2(direction.x, direction.z))
+					basis = basis * Basis(Vector3.RIGHT, -pitch)
+					transforms.append(Transform3D(basis, center))
 			local += 1.0
 
 		travelled += length
 
 	var mesh := BoxMesh.new()
-	mesh.size = Vector3(width, 0.02, dash)
+	mesh.size = Vector3(width, 0.02, 1.02)
 	_add_multimesh("Markings%d" % int(offset * 10.0), mesh, material, transforms)
 
 
+## Guardrails stand only where a car needs them: beside a drop of more than
+## `rail_drop` metres, on the outside of a tight bend, and on the approach to the
+## tunnel. Everywhere else the road is open, so a car can leave it for the
+## desert. Each run is broken by a gap every `rail_run_segments` segments and
+## ends in a rail sloping down into the ground instead of a blunt end.
+##
+## The random sequence is consumed exactly as before for every segment, kept or
+## not, because the same generator then places the debris, which has collision.
 func _build_guardrails(points: PackedVector3Array, width: float) -> void:
 	var rail_mesh := BoxMesh.new()
 	rail_mesh.size = Vector3(rail_thickness, rail_height, post_spacing - 0.4)
 	var post_mesh := BoxMesh.new()
 	post_mesh.size = Vector3(post_size, rail_height + 0.15, post_size)
+	var end_mesh := BoxMesh.new()
+	end_mesh.size = Vector3(rail_thickness, rail_height, rail_end_length)
+	var end_pitch := atan2(rail_height, rail_end_length)
 
+	var kept_total := 0
 	for side: float in [-1.0, 1.0]:
+		var keep := _rail_plan(points, width, side)
 		var transforms: Array[Transform3D] = []
+		var ends: Array[Transform3D] = []
 		var posts: Array[Transform3D] = []
 		var travelled := 0.0
 		var runway := 0.0
@@ -196,28 +230,127 @@ func _build_guardrails(points: PackedVector3Array, width: float) -> void:
 			if intact and runway >= post_spacing:
 				runway = 0.0
 				var tilt := _rng.randf_range(-0.22, 0.22) if _rng.randf() < 0.18 else 0.0
-				var basis := Basis(Vector3.UP, yaw).rotated(Vector3.FORWARD, tilt)
-				transforms.append(Transform3D(basis, center))
+				if keep[index]:
+					var basis := Basis(Vector3.UP, yaw).rotated(Vector3.FORWARD, tilt)
+					transforms.append(Transform3D(basis, center))
 
 			var post_center := a + lateral * side * (width * 0.5 + 0.4)
 			post_center.y = a.y + rail_height * 0.5
 			if _rng.randf() > 0.25:
-				posts.append(Transform3D(
-					Basis(Vector3.UP, yaw).rotated(Vector3.FORWARD, _rng.randf_range(-0.3, 0.3)),
-					post_center
-				))
+				var lean := _rng.randf_range(-0.3, 0.3)
+				if keep[index]:
+					posts.append(Transform3D(
+						Basis(Vector3.UP, yaw).rotated(Vector3.FORWARD, lean),
+						post_center
+					))
+
+			# Sloped ends where a run starts or stops.
+			var starts := keep[index] and (index == 0 or not keep[index - 1])
+			var stops := keep[index] and (index + 1 >= keep.size() or not keep[index + 1])
+			var half_rail := (post_spacing - 0.4) * 0.5
+			for is_start: bool in [true, false]:
+				if (is_start and not starts) or (not is_start and not stops):
+					continue
+				var outward := -direction if is_start else direction
+				var joint := center + outward * half_rail
+				var end_center := joint + outward * rail_end_length * 0.5
+				end_center.y = center.y - sin(end_pitch) * rail_end_length * 0.5
+				# Local +Z runs away from the rail; tip it so that end meets the ground.
+				var end_basis := Basis(Vector3.UP, atan2(outward.x, outward.z))
+				end_basis = end_basis * Basis(Vector3.RIGHT, end_pitch)
+				ends.append(Transform3D(end_basis, end_center))
 
 			travelled += length
 
+		kept_total += transforms.size()
 		_add_multimesh("Guardrail%d" % int(side), rail_mesh, _rail, transforms)
+		_add_multimesh("GuardrailEnds%d" % int(side), end_mesh, _rail, ends)
 		_add_multimesh("GuardrailPosts%d" % int(side), post_mesh, _rail, posts)
 
 		# The rails were drawn, not built: a MultiMesh has no collision at all, so
-		# the car went through them. The drawn rail triangles become one concave
-		# shape per side, which is also why the cars cannot fall off the viaduct
-		# sections any more.
+		# the car went through them. The drawn rail triangles, ends included,
+		# become one concave shape per side. Rails that are not built have no
+		# collision either.
 		var rail_triangles := IslandCollision.instance_triangles(rail_mesh, transforms)
+		rail_triangles.append_array(IslandCollision.instance_triangles(end_mesh, ends))
 		IslandCollision.add_trimesh(self, "GuardrailCollision%d" % int(side), rail_triangles)
+
+	print("[IslandHighway] guardrail segments: %d (of %d road segments per side)" % [
+		kept_total, points.size() - 1,
+	])
+
+
+## Which segments of the road carry a rail on `side`, as one flag per segment.
+func _rail_plan(points: PackedVector3Array, width: float, side: float) -> Array[bool]:
+	var count := points.size() - 1
+	var need: Array[bool] = []
+	need.resize(count)
+	need.fill(false)
+
+	var total := 0.0
+	var along := PackedFloat32Array()
+	along.resize(points.size())
+	for index in range(1, points.size()):
+		total += Vector2(points[index].x - points[index - 1].x, points[index].z - points[index - 1].z).length()
+		along[index] = total
+
+	for index in count:
+		var a := points[index]
+		var b := points[index + 1]
+		var direction := Vector3(b.x - a.x, 0.0, b.z - a.z).normalized()
+		var lateral := Vector3(-direction.z, 0.0, direction.x) * side
+		var road_height := (a.y + b.y) * 0.5
+		var mid := a.lerp(b, 0.5)
+
+		# A drop beside the road.
+		for reach: float in [8.0, 14.0, 20.0, 26.0, 32.0]:
+			var probe := mid + lateral * (width * 0.5 + reach)
+			if road_height - heightfield.get_surface_height(probe.x, probe.z) > rail_drop:
+				need[index] = true
+				break
+
+		# The outside of a tight bend.
+		var before := points[maxi(index - 4, 0)]
+		var after := points[mini(index + 5, points.size() - 1)]
+		var heading_in := Vector3(a.x - before.x, 0.0, a.z - before.z)
+		var heading_out := Vector3(after.x - b.x, 0.0, after.z - b.z)
+		if heading_in.length() > 1.0 and heading_out.length() > 1.0:
+			heading_in = heading_in.normalized()
+			heading_out = heading_out.normalized()
+			var turn := heading_in.angle_to(heading_out)
+			var span := along[mini(index + 5, points.size() - 1)] - along[maxi(index - 4, 0)]
+			if turn > 0.01 and span / turn < rail_bend_radius:
+				if lateral.dot(heading_out - heading_in) < 0.0:
+					need[index] = true
+
+		# The approach to the tunnel at the end of the road.
+		if total - along[index] < rail_tunnel_approach:
+			need[index] = true
+
+	# Close one-segment holes, then drop lone pieces.
+	for index in range(1, count - 1):
+		if not need[index] and need[index - 1] and need[index + 1]:
+			need[index] = true
+	var keep: Array[bool] = need.duplicate()
+	var run_start := -1
+	for index in count + 1:
+		var on := index < count and need[index]
+		if on and run_start < 0:
+			run_start = index
+		elif not on and run_start >= 0:
+			if index - run_start < 3:
+				for k in range(run_start, index):
+					keep[k] = false
+			else:
+				# Leave a gap every `rail_run_segments` segments.
+				var position := 0
+				for k in range(run_start, index):
+					if position % (rail_run_segments + rail_gap_segments) >= rail_run_segments:
+						keep[k] = false
+					position += 1
+			run_start = -1
+
+	return keep
 
 
 func _build_cracks(points: PackedVector3Array, width: float) -> void:
@@ -337,14 +470,21 @@ func _build_wreck(
 	wreck.add_child(collider)
 
 
+## The abandoned gas station beside the highway: a cracked forecourt, a faded
+## red-and-white canopy on four pillars (one buckled), two pump islands, a shop
+## with blind windows and a sagging roof edge, and a tall price sign at the road.
+## Built with its own random generator, so nothing else on the highway moves.
 func _build_fuel_ruin(points: PackedVector3Array, width: float, t: float) -> void:
 	var position := _point_at(points, t)
 	var direction := _direction_at(points, t)
 	var lateral := Vector3(-direction.z, 0.0, direction.x)
 	var yaw := atan2(direction.x, direction.z)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed + 404
 
 	var ruin := Node3D.new()
-	ruin.position = position + lateral * (width * 0.5 + 13.0)
+	ruin.name = "GasStation"
+	ruin.position = position + lateral * (width * 0.5 + 15.0)
 	# The forecourt is built at the height of its own ground, not of the road
 	# centreline it was measured from, so it sits in the shoulder instead of
 	# floating over it.
@@ -352,42 +492,110 @@ func _build_fuel_ruin(points: PackedVector3Array, width: float, t: float) -> voi
 	ruin.rotation.y = yaw
 	add_child(ruin)
 
-	var pad := BoxMesh.new()
-	pad.size = Vector3(18.0, 0.3, 12.0)
-	_add_mesh(ruin, pad, _concrete, Vector3(0.0, 0.1, 0.0))
+	var red := _make_material(Color(0.72, 0.27, 0.21), 0.85)
+	var white := _make_material(Color(0.9, 0.86, 0.78), 0.9)
+	var glass := _make_material(Color(0.16, 0.18, 0.2), 0.3)
 
+	# Forecourt with darker cracked patches.
+	var pad := BoxMesh.new()
+	pad.size = Vector3(24.0, 0.3, 16.0)
+	_add_mesh(ruin, pad, _concrete, Vector3(0.0, 0.1, 0.0))
+	for index in 7:
+		var patch := BoxMesh.new()
+		patch.size = Vector3(rng.randf_range(1.5, 4.0), 0.02, rng.randf_range(1.0, 3.0))
+		var piece := _add_mesh(ruin, patch, _dark, Vector3(rng.randf_range(-10.0, 10.0), 0.26, rng.randf_range(-7.0, 7.0)))
+		piece.rotation.y = rng.randf_range(0.0, PI)
+		piece.transparency = 0.6
+
+	# Canopy: four pillars, a white roof and a red fascia; one pillar buckled.
 	var pillar := BoxMesh.new()
-	pillar.size = Vector3(0.55, 4.6, 0.55)
-	for x: float in [-6.0, 6.0]:
-		for z: float in [-3.6, 3.6]:
-			var instance := _add_mesh(ruin, pillar, _concrete, Vector3(x, 2.3, z))
+	pillar.size = Vector3(0.6, 4.8, 0.6)
+	for x: float in [-6.5, 6.5]:
+		for z: float in [-3.8, 3.8]:
+			var instance := _add_mesh(ruin, pillar, white, Vector3(x, 2.4, z))
 			if x > 0.0 and z > 0.0:
 				instance.rotation = Vector3(deg_to_rad(9.0), 0.0, deg_to_rad(-7.0))
+	var canopy := Node3D.new()
+	canopy.position = Vector3(0.0, 5.1, 0.0)
+	canopy.rotation = Vector3(0.0, 0.0, deg_to_rad(3.5))
+	ruin.add_child(canopy)
+	var roof := BoxMesh.new()
+	roof.size = Vector3(16.0, 0.4, 10.5)
+	_add_mesh(canopy, roof, white, Vector3.ZERO)
+	var fascia := BoxMesh.new()
+	fascia.size = Vector3(16.3, 0.7, 10.8)
+	_add_mesh(canopy, fascia, red, Vector3(0.0, -0.35, 0.0))
 
-	var canopy := BoxMesh.new()
-	canopy.size = Vector3(15.0, 0.5, 10.0)
-	var roof := _add_mesh(ruin, canopy, _concrete, Vector3(0.0, 4.85, 0.0))
-	roof.rotation = Vector3(0.0, 0.0, deg_to_rad(4.0))
+	# Two pump islands, each with two pumps; one pump has fallen over.
+	var island := BoxMesh.new()
+	island.size = Vector3(1.4, 0.25, 4.2)
+	var pump := BoxMesh.new()
+	pump.size = Vector3(0.8, 1.6, 0.6)
+	var pump_top := BoxMesh.new()
+	pump_top.size = Vector3(0.84, 0.3, 0.64)
+	var display := BoxMesh.new()
+	display.size = Vector3(0.6, 0.35, 0.02)
+	for x: float in [-3.0, 3.0]:
+		_add_mesh(ruin, island, _concrete, Vector3(x, 0.37, 0.0))
+		for z: float in [-1.2, 1.2]:
+			var fallen := x > 0.0 and z > 0.0
+			var holder := Node3D.new()
+			holder.position = Vector3(x, 0.5, z)
+			if fallen:
+				holder.position = Vector3(x + 1.3, 0.55, z)
+				holder.rotation = Vector3(0.0, 0.4, deg_to_rad(-90.0))
+			ruin.add_child(holder)
+			_add_mesh(holder, pump, red, Vector3(0.0, 0.8, 0.0))
+			_add_mesh(holder, pump_top, white, Vector3(0.0, 1.75, 0.0))
+			_add_mesh(holder, display, glass, Vector3(0.0, 1.2, 0.31))
+
+	# The shop behind the canopy: blind windows, a door hole, a sagging roof edge.
+	var shop := BoxMesh.new()
+	shop.size = Vector3(10.0, 3.8, 6.5)
+	_add_mesh(ruin, shop, white, Vector3(-13.5, 1.9, 0.0))
+	var shop_band := BoxMesh.new()
+	shop_band.size = Vector3(10.2, 0.6, 6.7)
+	_add_mesh(ruin, shop_band, red, Vector3(-13.5, 3.6, 0.0))
+	var window := BoxMesh.new()
+	window.size = Vector3(0.05, 1.5, 2.2)
+	for z: float in [-2.0, 2.0]:
+		_add_mesh(ruin, window, glass, Vector3(-8.47, 1.9, z))
+	var door := BoxMesh.new()
+	door.size = Vector3(0.05, 2.3, 1.1)
+	_add_mesh(ruin, door, _dark, Vector3(-8.47, 1.3, 0.0))
+	var awning := BoxMesh.new()
+	awning.size = Vector3(1.6, 0.12, 6.4)
+	var hang := _add_mesh(ruin, awning, _rusty, Vector3(-7.8, 2.9, 0.0))
+	hang.rotation = Vector3(deg_to_rad(6.0), 0.0, deg_to_rad(-14.0))
+	_add_label(ruin, "GAS  ·  FOOD", Vector3(-8.4, 3.6, 0.0), 96, 0.012, Color(0.98, 0.95, 0.88), PI * 0.5)
+
+	# Tall price sign at the road edge, leaning a little.
+	var sign_node := Node3D.new()
+	sign_node.position = Vector3(8.0, 0.0, 9.5)
+	sign_node.rotation = Vector3(0.0, -PI * 0.5, deg_to_rad(4.0))
+	ruin.add_child(sign_node)
+	var pole := BoxMesh.new()
+	pole.size = Vector3(0.35, 8.0, 0.35)
+	_add_mesh(sign_node, pole, _rusty, Vector3(0.0, 4.0, 0.0))
+	var board := BoxMesh.new()
+	board.size = Vector3(3.6, 2.4, 0.3)
+	_add_mesh(sign_node, board, red, Vector3(0.0, 8.6, 0.0))
+	var board_face := BoxMesh.new()
+	board_face.size = Vector3(3.2, 1.0, 0.32)
+	_add_mesh(sign_node, board_face, white, Vector3(0.0, 8.2, 0.0))
+	_add_label(sign_node, "FUEL", Vector3(0.0, 9.25, 0.17), 140, 0.01, Color(0.98, 0.95, 0.88))
+	_add_label(sign_node, "0.89", Vector3(0.0, 8.2, 0.17), 120, 0.01, Color(0.2, 0.16, 0.14))
 
 	# The canopy is a solid roof the car can drive under, so the pillars under it
 	# are solid too.
-	for x: float in [-6.0, 6.0]:
-		for z: float in [-3.6, 3.6]:
-			_add_box_collider(ruin, Vector3(0.55, 4.6, 0.55), Vector3(x, 2.3, z))
-	_add_box_collider(ruin, Vector3(18.0, 0.3, 12.0), Vector3(0.0, 0.1, 0.0))
-	_add_box_collider(ruin, Vector3(4.6, 3.0, 3.4), Vector3(-8.6, 1.5, 0.0))
-
-	var kiosk := BoxMesh.new()
-	kiosk.size = Vector3(4.6, 3.0, 3.4)
-	_add_mesh(ruin, kiosk, _concrete, Vector3(-8.6, 1.5, 0.0))
-	var window := BoxMesh.new()
-	window.size = Vector3(0.1, 1.4, 2.2)
-	_add_mesh(ruin, window, _dark, Vector3(-6.25, 1.9, 0.0))
-
-	var pump := BoxMesh.new()
-	pump.size = Vector3(0.8, 1.5, 0.6)
-	_add_mesh(ruin, pump, _rusty, Vector3(0.0, 0.75, 1.6))
-	_add_mesh(ruin, pump, _rusty, Vector3(0.0, 0.75, -1.7))
+	for x: float in [-6.5, 6.5]:
+		for z: float in [-3.8, 3.8]:
+			_add_box_collider(ruin, Vector3(0.6, 4.8, 0.6), Vector3(x, 2.4, z))
+	_add_box_collider(ruin, Vector3(24.0, 0.3, 16.0), Vector3(0.0, 0.1, 0.0))
+	_add_box_collider(ruin, Vector3(10.0, 3.8, 6.5), Vector3(-13.5, 1.9, 0.0))
+	for x: float in [-3.0, 3.0]:
+		_add_box_collider(ruin, Vector3(1.4, 1.9, 4.2), Vector3(x, 1.1, 0.0))
+	_add_box_collider(ruin, Vector3(0.5, 8.0, 0.5), Vector3(8.0, 4.0, 9.5))
 
 
 func _build_shed_ruin(points: PackedVector3Array, width: float, t: float) -> void:

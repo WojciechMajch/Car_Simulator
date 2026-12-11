@@ -10,6 +10,11 @@ extends WorldEnvironment
 ## late-afternoon daylight.
 
 @export var sun: DirectionalLight3D
+## Keep the `environment` resource assigned in the scene instead of building one
+## from the exports below. The island uses this with
+## `res://resources/environment/island_environment.tres`; only the sun is then
+## placed from here. Off by default, so scenes without a resource are unchanged.
+@export var use_assigned_environment: bool = false
 
 @export_group("Sun")
 ## Degrees above the horizon. Low values give the long shadows.
@@ -47,7 +52,8 @@ extends WorldEnvironment
 
 
 func _ready() -> void:
-	_apply_environment()
+	if not (use_assigned_environment and environment != null):
+		_apply_environment()
 	_apply_sun()
 
 

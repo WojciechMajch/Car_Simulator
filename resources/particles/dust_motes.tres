@@ -1,0 +1,25 @@
+[gd_resource type="ParticleProcessMaterial" load_steps=3 format=3]
+
+[sub_resource type="Gradient" id="Gradient_motes"]
+offsets = PackedFloat32Array(0, 0.2, 0.75, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_motes"]
+gradient = SubResource("Gradient_motes")
+
+[resource]
+emission_shape = 3
+emission_box_extents = Vector3(22, 5, 22)
+direction = Vector3(0.8, 0.08, 0.6)
+spread = 20.0
+initial_velocity_min = 1.0
+initial_velocity_max = 2.6
+gravity = Vector3(0, -0.04, 0)
+scale_min = 0.05
+scale_max = 0.13
+color_ramp = SubResource("GradientTexture1D_motes")
+turbulence_enabled = true
+turbulence_noise_strength = 0.8
+turbulence_noise_scale = 6.0
+turbulence_influence_min = 0.04
+turbulence_influence_max = 0.12

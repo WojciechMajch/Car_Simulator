@@ -28,7 +28,7 @@ var heightfield: IslandHeightfield
 ## How far the backdrop is tinted towards the fog colour. The engine's fog does
 ## most of the work; this keeps the far side of the band from ending in a hard
 ## silhouette.
-@export var haze_color: Color = Color(0.7, 0.6, 0.47)
+@export var haze_color: Color = Color(0.9, 0.78, 0.64)
 @export_range(0.0, 1.0) var haze: float = 0.35
 
 var _ridge := FastNoiseLite.new()
@@ -180,12 +180,15 @@ func _color(x: float, z: float, height: float, normal: Vector3) -> Color:
 	return heightfield.get_vertex_color(x, z, height, normal).lerp(haze_color, haze)
 
 
-func _make_material() -> StandardMaterial3D:
+## The same stylized terrain material as the basin, so the far ranges share its
+## colour handling; the old flat material is the fallback.
+func _make_material() -> Material:
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color.WHITE
 	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
 	material.roughness = 1.0
 	material.metallic_specular = 0.04
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	return material
+	return IslandMaterials.load_or(IslandMaterials.TERRAIN, material)

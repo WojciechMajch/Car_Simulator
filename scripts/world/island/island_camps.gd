@@ -15,12 +15,12 @@ var _sign_material: StandardMaterial3D
 var _mast_material: StandardMaterial3D
 
 @export_group("Look")
-var pad_color: Color = Color(0.47, 0.4, 0.31)
+var pad_color: Color = Color(0.76, 0.62, 0.44)
 ## Weathered timber, not painted white: the stakes and posts are the brightest
 ## thing on a camp and used to read as snow at a distance.
-var post_color: Color = Color(0.62, 0.55, 0.44)
-var sign_color: Color = Color(0.42, 0.33, 0.24)
-var mast_color: Color = Color(0.55, 0.56, 0.57)
+var post_color: Color = Color(0.78, 0.64, 0.46)
+var sign_color: Color = Color(0.56, 0.36, 0.24)
+var mast_color: Color = Color(0.74, 0.76, 0.8)
 
 
 func build(field: IslandHeightfield) -> void:
@@ -53,12 +53,9 @@ func _add_box_collider(parent: Node3D, size: Vector3, at: Vector3) -> void:
 	parent.add_child(body)
 
 
+## A toon-shaded prop material (see `IslandMaterials.prop`).
 func _make_material(color: Color, roughness: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = roughness
-
-	return material
+	return IslandMaterials.prop(color, roughness)
 
 
 func _build_camp(camp: Dictionary) -> void:

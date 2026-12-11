@@ -37,6 +37,20 @@ extends Node3D
 @export var far_cell_size: float = 50.0
 @export var scatter_enabled: bool = true
 
+@export_group("Atmosphere")
+## Distant ground near the horizon wavers in the heat (a full-screen pass).
+@export var heat_shimmer: bool = true:
+	set(value):
+		heat_shimmer = value
+		if _atmosphere != null:
+			_atmosphere.set_heat_shimmer(value)
+## Dust motes and faint sand clouds drifting with the wind around the camera.
+@export var dust_particles: bool = true:
+	set(value):
+		dust_particles = value
+		if _atmosphere != null:
+			_atmosphere.set_dust(value)
+
 @export_group("Generation")
 ## Build the island while the scene is open in the editor. Turn off to open the
 ## scene quickly and generate only when the game runs.
@@ -47,6 +61,12 @@ extends Node3D
 @export var vehicle: Node3D
 ## The player, placed on the shoulder beside the car.
 @export var player: Node3D
+## Other cars parked in the scene at fixed spots. Their height is set to the
+## ground under them at load, so a change to the terrain can never leave one
+## buried in the road or dropping onto it.
+@export var parked_vehicles: Array[Node3D] = []
+## How far above the ground a parked car is released, in metres.
+@export var parked_drop: float = 0.12
 ## Where along the highway the car starts, as `0..1` from the western cliff.
 @export_range(0.0, 1.0) var spawn_along_highway: float = 0.14
 
@@ -59,6 +79,10 @@ var layout: IslandLayout
 var baking: bool = false
 
 var _built: bool = false
+var _road_index: IslandRoadIndex
+var _props: IslandProps
+var _atmosphere: IslandAtmosphere
+var _landmarks: IslandLandmarks
 
 
 func _ready() -> void:
@@ -154,8 +178,14 @@ func _generate() -> void:
 	_build_roads()
 	_build_highway()
 	_build_camps()
+	_road_index = IslandRoadIndex.new()
+	_road_index.build(heightfield)
+	_build_landmarks()
+	_build_props()
 	if scatter_enabled:
 		_build_scatter()
+	_build_details()
+	_build_atmosphere()
 
 	_build_bounds()
 	_build_spawn_anchor()
@@ -215,8 +245,49 @@ func _build_camps() -> void:
 func _build_scatter() -> void:
 	var scatter := IslandScatter.new()
 	scatter.name = "Scatter"
+	if _landmarks != null:
+		scatter.exclusions = _landmarks.exclusions
+	if _props != null:
+		scatter.clear_spots = _props.footprints
+	scatter.road_index = _road_index
 	add_child(scatter)
 	scatter.build(heightfield)
+
+
+## Heat shimmer and blowing dust; only in the running game, not in the editor.
+func _build_atmosphere() -> void:
+	if Engine.is_editor_hint() or baking:
+		return
+	_atmosphere = IslandAtmosphere.new()
+	_atmosphere.name = "Atmosphere"
+	add_child(_atmosphere)
+	_atmosphere.build(heightfield, heat_shimmer, dust_particles)
+
+
+## Power line, wrecks, pumpjacks, drums, fences and bones.
+func _build_props() -> void:
+	_props = IslandProps.new()
+	_props.name = "Props"
+	if _landmarks != null:
+		_props.exclusions = _landmarks.exclusions
+	add_child(_props)
+	_props.build(heightfield, _road_index)
+
+
+## The rock arch, water tower and lighthouse.
+func _build_landmarks() -> void:
+	_landmarks = IslandLandmarks.new()
+	_landmarks.name = "Landmarks"
+	add_child(_landmarks)
+	_landmarks.build(heightfield, _road_index)
+
+
+## Tyre marks, dust and reflector posts along the roads.
+func _build_details() -> void:
+	var details := IslandDetails.new()
+	details.name = "RoadDetails"
+	add_child(details)
+	details.build(heightfield, _road_index)
 
 
 ## Invisible walls on the edges of the 8 x 5 km world, behind and above the
@@ -271,6 +342,26 @@ func _place_spawns() -> void:
 		player.global_position = (
 			anchor.global_position + anchor.global_basis.x * 7.0 + Vector3.UP * 0.2
 		)
+
+	_settle_parked_vehicles()
+
+
+## Drops each parked car onto the highest ground under its footprint. Their
+## origins sit at the bottom of the wheels, so this is the ground height plus a
+## small drop for the suspension to settle.
+func _settle_parked_vehicles() -> void:
+	if heightfield == null:
+		return
+	for parked in parked_vehicles:
+		if parked == null:
+			continue
+		var at := parked.global_position
+		var ground := -INF
+		for offset: Vector2 in [
+			Vector2.ZERO, Vector2(2.5, 0.0), Vector2(-2.5, 0.0), Vector2(0.0, 2.5), Vector2(0.0, -2.5),
+		]:
+			ground = maxf(ground, heightfield.get_surface_height(at.x + offset.x, at.z + offset.y))
+		parked.global_position = Vector3(at.x, ground + parked_drop, at.z)
 
 
 ## Marks where the car starts, on the highway, facing down the road.

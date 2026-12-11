@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://vehicles/sedan.tscn" id="18_sedan"]
 [ext_resource type="PackedScene" path="res://vehicles/rancher.tscn" id="19_rancher"]
 [ext_resource type="PackedScene" path="res://vehicles/billiard.tscn" id="20_billiard"]
+[ext_resource type="Environment" path="res://resources/environment/island_environment.tres" id="21_env"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
@@ -60,28 +61,21 @@ script = ExtResource("1_quit")
 transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 80, 0)
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=187348888 node_paths=PackedStringArray("sun")]
+environment = ExtResource("21_env")
 script = ExtResource("1_atm")
 sun = NodePath("../DirectionalLight3D")
-sun_elevation_degrees = 19.0
-sun_color = Color(1, 0.9, 0.75, 1)
-sun_energy = 1.2
-shadow_max_distance = 850.0
-sky_horizon_color = Color(0.76, 0.66, 0.52, 1)
-ground_horizon_color = Color(0.58, 0.47, 0.35, 1)
-ambient_energy = 0.62
-fog_color = Color(0.74, 0.64, 0.5, 1)
-fog_density = 0.00028
-fog_aerial_perspective = 0.45
-fog_height = 30.0
-fog_height_density = 0.012
-tonemap_exposure = 0.94
-color_saturation = 1.03
-color_contrast = 1.04
+use_assigned_environment = true
+sun_elevation_degrees = 30.0
+sun_azimuth_degrees = 130.0
+sun_color = Color(1, 0.86, 0.68, 1)
+sun_energy = 2.1
+shadow_max_distance = 300.0
 
-[node name="IslandWorld" type="Node3D" parent="." unique_id=637275405 node_paths=PackedStringArray("vehicle", "player")]
+[node name="IslandWorld" type="Node3D" parent="." unique_id=637275405 node_paths=PackedStringArray("vehicle", "player", "parked_vehicles")]
 script = ExtResource("1_isl")
 vehicle = NodePath("../Car")
 player = NodePath("../Player")
+parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard")]
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]
 

@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://resources/shaders/stylized_grass.gdshader" id="1_grass"]
+
+[resource]
+shader = ExtResource("1_grass")
+shader_parameter/root_color = Color(0.64, 0.54, 0.4, 1)
+shader_parameter/tip_color = Color(1, 0.97, 0.8, 1)
+shader_parameter/wind_strength = 0.22
+shader_parameter/wind_speed = 1.3
+shader_parameter/wind_wave_scale = 0.06
+shader_parameter/wind_direction = Vector2(0.8, 0.6)
+shader_parameter/gust_strength = 0.5
+shader_parameter/fade_start = 95.0
+shader_parameter/fade_end = 130.0
+shader_parameter/roughness_value = 0.9

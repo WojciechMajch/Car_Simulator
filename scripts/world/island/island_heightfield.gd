@@ -63,24 +63,48 @@ var rim_crag: float = 5.0
 
 var road_step: float = 8.0
 var road_smooth_metres: float = 42.0
+## Narrowest embankment beside a road bed, in metres.
+const EMBANKMENT_MIN := 6.0
+## Length of the ramp over which a lesser road meets a better one's height.
+const PIN_RAMP := 60.0
+const SEGMENT_CELL := 50.0
 var camp_blend: float = 45.0
+
+## Dunes: soft, asymmetric sand waves whose crests run across the wind. They rise
+## in the dune sea (coast zone) and in patches of the western desert.
+var dune_height: float = 7.0
+var dune_wavelength: float = 110.0
+var dune_wind: Vector2 = Vector2(0.8, 0.6)
+
+## Dry lakes: closed hollows of the basin floor filled flat to `lake_level`, a
+## salt and clay pan with a crack pattern (drawn by the terrain shader). Only
+## hollows of at least `lake_min_points` grid points whose surrounding roads and
+## camps all lie `lake_freeboard` above the pan become lakes.
+var lake_level: float = 43.0
+var lake_min_points: int = 600
+var lake_freeboard: float = 0.8
+var salt_color: Color = Color(0.93, 0.89, 0.8)
+## Pan weight per grid point, `0..1`: 1 on the pan, softer on its shore.
+var playa: PackedFloat32Array = PackedFloat32Array()
+## Centre and size (grid points) of each dry lake.
+var dry_lakes: Array[Dictionary] = []
 
 # The terrain palette. These are albedos, not the final picture: a desert that
 # is lit by a warm low sun and a bright sky turns anything above about 0.75
 # luminance into white. The sand is therefore a mid golden yellow, the washes a
 # dusty beige, and the rock a dark warm grey-brown, so the sunlit result stays
 # sun-baked instead of looking like snow.
-var sand_color: Color = Color(0.64, 0.5, 0.32)
-var dirt_color: Color = Color(0.46, 0.33, 0.22)
-var gravel_color: Color = Color(0.47, 0.41, 0.32)
+var sand_color: Color = Color(0.82, 0.6, 0.36)
+var dirt_color: Color = Color(0.62, 0.42, 0.28)
+var gravel_color: Color = Color(0.66, 0.58, 0.46)
 var rock_color: Color = Color(0.28, 0.24, 0.21)
-var sandstone_color: Color = Color(0.55, 0.35, 0.24)
-var sediment_color: Color = Color(0.7, 0.6, 0.44)
-var mesa_top_color: Color = Color(0.6, 0.43, 0.29)
-var highland_color: Color = Color(0.44, 0.33, 0.25)
+var sandstone_color: Color = Color(0.76, 0.46, 0.34)
+var sediment_color: Color = Color(0.88, 0.74, 0.54)
+var mesa_top_color: Color = Color(0.8, 0.56, 0.36)
+var highland_color: Color = Color(0.66, 0.44, 0.34)
 ## The perimeter range: weathered grey-brown stone, darker than the basin floor, so
 ## the wall behind the flats reads as rock and never as snow.
-var wall_rock_color: Color = Color(0.33, 0.28, 0.24)
+var wall_rock_color: Color = Color(0.62, 0.5, 0.48)
 var rock_slope_min: float = 0.2
 var rock_slope_max: float = 0.46
 
@@ -97,8 +121,15 @@ var camp_mask: PackedByteArray = PackedByteArray()
 var roads: Array[Dictionary] = []
 var camps: Array[Dictionary] = []
 var mountains: Array[Dictionary] = []
+## The biome zones, which colour the basin floor. Colour only: the heights never
+## read them.
+var zones: IslandZones
 
 var _built: bool = false
+# Road carving state; see `_build_and_carve_roads()`.
+var _uncut_heights: PackedFloat32Array = PackedFloat32Array()
+var _carve_weight: PackedFloat32Array = PackedFloat32Array()
+var _segment_grid: Dictionary = {}
 var _plains_noise := FastNoiseLite.new()
 var _ridge_noise := FastNoiseLite.new()
 var _valley_noise := FastNoiseLite.new()
@@ -112,6 +143,7 @@ var _crag_noise := FastNoiseLite.new()
 var _color_noise := FastNoiseLite.new()
 var _gravel_noise := FastNoiseLite.new()
 var _scrub_noise := FastNoiseLite.new()
+var _dune_noise := FastNoiseLite.new()
 
 
 ## Sets the field up from a layout. Must be called before `build()`.
@@ -139,11 +171,14 @@ func build() -> void:
 
 	_init_noise()
 	_init_grid()
+	if zones == null:
+		zones = IslandZones.new(terrain_seed)
 	_prepare_mountains()
 	_build_basin_field()
 	_sample_natural_heights()
 	_flatten_camps()
 	_build_and_carve_roads()
+	_fill_dry_lakes()
 
 
 ## Interpolated terrain height at a world position, in metres.
@@ -198,6 +233,16 @@ func is_on_road(x: float, z: float) -> bool:
 	return road_mask[j * (cols + 1) + i] != 0
 
 
+## How much a point is part of a dry lake pan, `0..1`.
+func playa_weight(x: float, z: float) -> float:
+	if playa.is_empty():
+		return 0.0
+	var i := clampi(int(round((x + width * 0.5) / cell_x)), 0, cols)
+	var j := clampi(int(round((z + depth * 0.5) / cell_z)), 0, rows)
+
+	return playa[j * (cols + 1) + i]
+
+
 func is_in_camp(x: float, z: float) -> bool:
 	if camp_mask.is_empty():
 		return false
@@ -225,16 +270,23 @@ func get_vertex_color(x: float, z: float, height: float, normal: Vector3) -> Col
 	var rock := smoothstep(rock_slope_min, rock_slope_max, slope)
 	var high := smoothstep(plateau_level + 45.0, plateau_level + 165.0, height)
 
-	var color := sand_color
-	color = color.lerp(dirt_color, smoothstep(-0.1, 0.5, _color_noise.get_noise_2d(x, z)))
-	var gravel := smoothstep(0.2, 0.7, _gravel_noise.get_noise_2d(x, z))
-	color = color.lerp(gravel_color, gravel * 0.6)
-	color = color.lerp(sediment_color, _wash_mask(x, z) * 0.7)
+	if zones == null:
+		zones = IslandZones.new(terrain_seed)
+
+	# The basin floor takes its colour from the zone it lies in; the dirt, gravel
+	# and wash patches stay as a lighter touch on top of it.
+	var floor_color: Color = zones.ground_color(x, z)
+	var color := floor_color
+	color = color.lerp(dirt_color, smoothstep(0.1, 0.7, _color_noise.get_noise_2d(x, z)) * 0.25)
+	var gravel := smoothstep(0.3, 0.8, _gravel_noise.get_noise_2d(x, z))
+	color = color.lerp(gravel_color, gravel * 0.25)
+	# Washes are a lighter shade of the zone's own ground, not a separate yellow.
+	color = color.lerp(floor_color.lightened(0.12), _wash_mask(x, z) * 0.4)
 
 	# The mountains are a different material from the flats: sun-baked sandstone
 	# on top, darker grey-brown rock on the faces, so the two read apart at a
 	# distance without a hard line between them.
-	color = color.lerp(mesa_top_color, high * 0.6)
+	color = color.lerp(mesa_top_color.lerp(floor_color, 0.4), high * 0.6)
 	color = color.lerp(sandstone_color if high > 0.35 else highland_color, rock * 0.9)
 	color = color.lerp(highland_color, high * 0.3)
 
@@ -248,7 +300,12 @@ func get_vertex_color(x: float, z: float, height: float, normal: Vector3) -> Col
 
 	var shade := 0.9 + 0.1 * (0.5 + 0.5 * _detail_noise.get_noise_2d(x, z))
 
-	return Color(color.r * shade, color.g * shade, color.b * shade)
+	# Dry lake pans are pale salt and clay; alpha carries the pan weight
+	# inverted (1 = ordinary ground) so the terrain shader can crack the pan.
+	var pan := playa_weight(x, z)
+	color = color.lerp(salt_color, pan * 0.85)
+
+	return Color(color.r * shade, color.g * shade, color.b * shade, 1.0 - pan)
 
 
 ## Height of the rendered terrain surface under a world position: the same
@@ -297,6 +354,8 @@ func _init_noise() -> void:
 	_configure(_color_noise, 0.0035, 3, FastNoiseLite.FRACTAL_FBM)
 	_configure(_gravel_noise, 0.008, 2, FastNoiseLite.FRACTAL_FBM)
 	_configure(_scrub_noise, 0.0009, 3, FastNoiseLite.FRACTAL_FBM)
+	_configure(_dune_noise, 0.0035, 2, FastNoiseLite.FRACTAL_FBM)
+	_dune_noise.seed = terrain_seed + 515
 
 
 func _configure(
@@ -459,7 +518,35 @@ func _sample_natural_heights() -> void:
 ## The natural ground: the basin floor and its own mountain masses, plus whatever
 ## the perimeter range adds at this point.
 func _natural_height(x: float, z: float, foot_distance: float) -> float:
-	return _inland_height(x, z) + _rim_rise(x, z, foot_distance)
+	var inland := _inland_height(x, z)
+	# Dunes only on the open floor: not on the mountains, not at the range.
+	var open := 1.0 - smoothstep(plateau_level + 12.0, plateau_level + 30.0, inland)
+	open *= smoothstep(60.0, 260.0, foot_distance)
+	return inland + _dune_height(x, z) * open + _rim_rise(x, z, foot_distance)
+
+
+## Height of the dunes at a point, in metres. Crests run across the wind; each
+## wave rises gently on the windward side and drops faster on the lee side, and
+## the crest lines wander and change height with noise.
+func _dune_height(x: float, z: float) -> float:
+	var w := zones.weights(x, z)
+	var patch := smoothstep(0.05, 0.35, _dune_noise.get_noise_2d(x * 0.25, z * 0.25))
+	var mask := clampf(w.w + w.x * patch, 0.0, 1.0)
+	if mask <= 0.001:
+		return 0.0
+
+	var wind := dune_wind.normalized()
+	var along := (x * wind.x + z * wind.y) / dune_wavelength
+	along += _dune_noise.get_noise_2d(x, z) * 0.9
+	var phase := fposmod(along, 1.0)
+	var profile := 0.0
+	if phase < 0.72:
+		profile = smoothstep(0.0, 0.72, phase)
+	else:
+		profile = 1.0 - smoothstep(0.72, 1.0, phase)
+	var size := 0.55 + 0.45 * (0.5 + 0.5 * _dune_noise.get_noise_2d(z * 0.7 + 300.0, x * 0.7))
+
+	return profile * dune_height * size * mask
 
 
 ## Height the perimeter range adds to the ground at a point, in metres.
@@ -638,13 +725,16 @@ func _mark(mask: PackedByteArray, x: float, z: float, radius: float) -> void:
 
 ## Grades and carves every road one at a time, best surface first.
 ##
-## The order is the point. Two roads that cross each carve a flat bench into the
-## same ground, and whichever is carved last wins, so grading every road against
-## the untouched island buries the highway under every track that meets it. Here
-## the highway is graded and cut first, then the gravel roads, then the dirt and
-## the trails, each against the ground the better road has already cut. A lesser
-## road therefore climbs to the highway it joins instead of driving a step or a
-## ramp through it.
+## The order is the point. The highway is graded and cut first, then the gravel
+## roads, then the dirt and the trails, each against the ground the better road
+## has already cut, and each pinned to the height of any better road it meets, so
+## a lesser road climbs to the highway instead of driving a step through it.
+##
+## The cut itself is composed, not stacked: every grid point remembers the
+## strongest pull any road has on it and the height that road wants, and its
+## final height is the untouched ground blended toward that one target. A later
+## road can therefore never dig into a better road's bed where they cross, which
+## used to leave the highway ribbon under the terrain at junctions.
 func _build_and_carve_roads() -> void:
 	roads.clear()
 	var entries: Array[Dictionary] = []
@@ -653,13 +743,22 @@ func _build_and_carve_roads() -> void:
 	entries.append_array(layout.roads)
 	entries.sort_custom(_road_comes_first)
 
+	_uncut_heights = heights.duplicate()
+	_carve_weight = PackedFloat32Array()
+	_carve_weight.resize(heights.size())
+	_carve_weight.fill(0.0)
+	_segment_grid.clear()
+
 	for entry: Dictionary in entries:
 		var control := _spline(_control_points(entry))
 		if control.size() < 2:
 			continue
 
 		var width_value := float(entry["width"])
-		var points := _grade(control, float(entry["max_grade"]))
+		var max_grade := float(entry["max_grade"])
+		var points := _grade(control, max_grade)
+		var flat := _flat_radius(width_value)
+		_pin_to_earlier_roads(points, width_value * 0.5)
 		var surface_name := String(entry["surface"])
 
 		var road := {
@@ -668,11 +767,23 @@ func _build_and_carve_roads() -> void:
 			"width": width_value,
 			"points": points,
 			"bench": width_value * 0.5 + 1.5,
+			"flat": flat,
 			"blend": float(entry["blend"]),
 			"paved": surface_name == "paved",
 		}
 		roads.append(road)
 		_carve_road(road)
+		_index_road_segments(roads.size() - 1)
+
+
+## Half-width of the flattened road bed, in metres. The terrain is drawn and
+## collides as flat triangles on a `cell_size` grid, so the triangles under a
+## road edge have corners up to one cell diagonal away from it. A bed only as wide
+## as the road leaves those corners at the height of the hillside, which tilts the
+## driving surface and lifts it metres off the road line on a steep slope; the bed
+## therefore reaches one cell diagonal past the road edge.
+func _flat_radius(road_width: float) -> float:
+	return road_width * 0.5 + cell_size * 1.42
 
 
 func _road_comes_first(a: Dictionary, b: Dictionary) -> bool:
@@ -727,6 +838,10 @@ func _catmull_rom(
 
 ## Samples the ground under a road, smooths the bumps out and limits the climb
 ## so no stretch is steeper than the surface's maximum grade.
+##
+## The grade limit runs forwards and backwards, so a climb is spread over both
+## ends of a slope instead of piling up into a kink at the top, and a short
+## second smoothing pass rounds off what is left of the corners.
 func _grade(points: PackedVector3Array, max_grade: float) -> PackedVector3Array:
 	var graded := points
 
@@ -736,35 +851,112 @@ func _grade(points: PackedVector3Array, max_grade: float) -> PackedVector3Array:
 		graded[index] = point
 
 	var window := maxi(1, int(round(road_smooth_metres / maxf(road_step, 1.0))))
-	var smoothed := graded
+	graded = _smooth_heights(graded, window)
+	graded = _limit_grade(graded, max_grade)
+	graded = _smooth_heights(graded, 2)
+	graded = _limit_grade(graded, max_grade)
 
-	for index in graded.size():
+	return graded
+
+
+func _smooth_heights(points: PackedVector3Array, window: int) -> PackedVector3Array:
+	var smoothed := points
+	for index in points.size():
 		var total := 0.0
 		var samples := 0
-		for other in range(maxi(0, index - window), mini(graded.size(), index + window + 1)):
-			total += graded[other].y
+		for other in range(maxi(0, index - window), mini(points.size(), index + window + 1)):
+			total += points[other].y
 			samples += 1
 		var point := smoothed[index]
 		point.y = total / float(maxi(samples, 1))
 		smoothed[index] = point
 
-	var max_step := max_grade * road_step
-	for index in range(1, smoothed.size()):
-		var point := smoothed[index]
-		var previous := smoothed[index - 1].y
-		point.y = clampf(point.y, previous - max_step, previous + max_step)
-		smoothed[index] = point
-
 	return smoothed
 
 
-## Cuts a flat bench for a road into the grid, then blends the shoulder back
-## into the surrounding ground so the road never ends in a cut face.
+## Clamps the climb between neighbouring points to `max_grade`, in both
+## directions, using the real horizontal distance between them.
+func _limit_grade(points: PackedVector3Array, max_grade: float) -> PackedVector3Array:
+	var limited := points
+	for pass_index in 2:
+		var forward := pass_index == 0
+		var count := limited.size()
+		for step in range(1, count):
+			var index := step if forward else count - 1 - step
+			var previous_index := index - 1 if forward else index + 1
+			var point := limited[index]
+			var previous := limited[previous_index]
+			var run := Vector2(point.x - previous.x, point.z - previous.z).length()
+			var max_step := max_grade * maxf(run, 0.01)
+			point.y = clampf(point.y, previous.y - max_step, previous.y + max_step)
+			limited[index] = point
+
+	return limited
+
+
+## Pulls a road's heights toward any better road it meets, over a ramp of about
+## 60 m, so both carve the same height where they cross.
+func _pin_to_earlier_roads(points: PackedVector3Array, half_width: float) -> void:
+	if roads.is_empty():
+		return
+
+	for index in points.size():
+		var point := points[index]
+		var key := Vector2i(int(floor(point.x / SEGMENT_CELL)), int(floor(point.z / SEGMENT_CELL)))
+		if not _segment_grid.has(key):
+			continue
+
+		var best_influence := 0.0
+		var best_height := point.y
+		for entry: Vector2i in _segment_grid[key]:
+			var other: Dictionary = roads[entry.x]
+			var other_points: PackedVector3Array = other["points"]
+			var a := other_points[entry.y]
+			var b := other_points[entry.y + 1]
+			var hit := _segment_hit(point.x, point.z, a, b)
+			var reach: float = float(other["flat"]) + half_width
+			var influence := 1.0 - smoothstep(reach, reach + PIN_RAMP, hit.x)
+			if influence > best_influence:
+				best_influence = influence
+				best_height = lerpf(a.y, b.y, hit.y)
+
+		if best_influence > 0.0:
+			point.y = lerpf(point.y, best_height, best_influence)
+			points[index] = point
+
+
+func _index_road_segments(road_index: int) -> void:
+	var road := roads[road_index]
+	var points: PackedVector3Array = road["points"]
+	var reach: float = float(road["flat"]) + PIN_RAMP + 20.0
+	for index in range(points.size() - 1):
+		var a := points[index]
+		var b := points[index + 1]
+		var i0 := int(floor((minf(a.x, b.x) - reach) / SEGMENT_CELL))
+		var i1 := int(floor((maxf(a.x, b.x) + reach) / SEGMENT_CELL))
+		var j0 := int(floor((minf(a.z, b.z) - reach) / SEGMENT_CELL))
+		var j1 := int(floor((maxf(a.z, b.z) + reach) / SEGMENT_CELL))
+		for j in range(j0, j1 + 1):
+			for i in range(i0, i1 + 1):
+				var key := Vector2i(i, j)
+				if not _segment_grid.has(key):
+					_segment_grid[key] = []
+				(_segment_grid[key] as Array).append(Vector2i(road_index, index))
+
+
+## Cuts a flat bed for a road into the grid, then blends an embankment back into
+## the untouched ground so the road never ends in a cut face.
+##
+## The embankment is about 6 m where the road sits close to the ground and widens
+## with the height it has to make up (up to the road's `blend`), so a deep cut
+## gets a slope rather than a cliff. A grid point keeps the strongest pull of any
+## road; see `_build_and_carve_roads()`.
 func _carve_road(road: Dictionary) -> void:
 	var points: PackedVector3Array = road["points"]
-	var bench: float = road["bench"]
+	var flat: float = road["flat"]
 	var blend: float = road["blend"]
-	var reach := bench + blend
+	var mask_radius := maxf(float(road["bench"]), float(road["width"]) * 0.5 + cell_size * 0.5)
+	var reach := flat + blend
 	var stride := cols + 1
 
 	for index in range(points.size() - 1):
@@ -789,11 +981,15 @@ func _carve_road(road: Dictionary) -> void:
 				if distance > reach:
 					continue
 
-				var target := lerpf(a.y, b.y, hit.y)
-				var weight := 1.0 - smoothstep(bench, reach, distance)
 				var cell := j * stride + i
-				heights[cell] = lerpf(heights[cell], target, weight)
-				if distance <= bench:
+				var target := lerpf(a.y, b.y, hit.y)
+				var rise := absf(_uncut_heights[cell] - target)
+				var embankment := clampf(EMBANKMENT_MIN + rise * 1.5, EMBANKMENT_MIN, maxf(blend, EMBANKMENT_MIN))
+				var weight := 1.0 - smoothstep(flat, flat + embankment, distance)
+				if weight > _carve_weight[cell] + 0.0001:
+					_carve_weight[cell] = weight
+					heights[cell] = lerpf(_uncut_heights[cell], target, weight)
+				if distance <= mask_radius:
 					road_mask[cell] = 1
 
 
@@ -822,3 +1018,99 @@ func _surface_index(name: String) -> int:
 			return Surface.DIRT
 		_:
 			return Surface.OFFROAD
+
+
+## Fills every closed hollow of the basin floor below `lake_level` that is big
+## enough and keeps its roads and camps dry: the hollow becomes a flat pan at
+## `lake_level`. Mesh and collision both come from these heights.
+func _fill_dry_lakes() -> void:
+	var count := heights.size()
+	playa = PackedFloat32Array()
+	playa.resize(count)
+	playa.fill(0.0)
+	dry_lakes.clear()
+
+	var stride := cols + 1
+	var visited := PackedByteArray()
+	visited.resize(count)
+	visited.fill(0)
+	for start in count:
+		if visited[start] != 0 or not _is_lake_low(start):
+			continue
+		var group := PackedInt32Array()
+		var stack := PackedInt32Array([start])
+		visited[start] = 1
+		while not stack.is_empty():
+			var at := stack[stack.size() - 1]
+			stack.resize(stack.size() - 1)
+			group.append(at)
+			var i := at % stride
+			var j := at / stride
+			for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var ni := i + step.x
+				var nj := j + step.y
+				if ni < 0 or nj < 0 or ni > cols or nj > rows:
+					continue
+				var next := nj * stride + ni
+				if visited[next] == 0 and _is_lake_low(next):
+					visited[next] = 1
+					stack.append(next)
+		if _lake_acceptable(group):
+			_fill_lake(group)
+
+
+func _is_lake_low(index: int) -> bool:
+	return heights[index] < lake_level and basin[index] > 0.0 and road_mask[index] == 0
+
+
+func _lake_acceptable(group: PackedInt32Array) -> bool:
+	if group.size() < lake_min_points:
+		return false
+	var stride := cols + 1
+	var low := Vector2(INF, INF)
+	var high := Vector2(-INF, -INF)
+	for cell in group:
+		var x := -width * 0.5 + float(cell % stride) * cell_x
+		var z := -depth * 0.5 + float(cell / stride) * cell_z
+		low = Vector2(minf(low.x, x), minf(low.y, z))
+		high = Vector2(maxf(high.x, x), maxf(high.y, z))
+
+	var reach := 30.0
+	for road: Dictionary in roads:
+		for point: Vector3 in road["points"]:
+			if point.x < low.x - reach or point.x > high.x + reach or point.z < low.y - reach or point.z > high.y + reach:
+				continue
+			if point.y < lake_level + lake_freeboard:
+				return false
+	for camp: Dictionary in camps:
+		var radius: float = camp["radius"]
+		var cx: float = camp["x"]
+		var cz: float = camp["z"]
+		if cx < low.x - radius - reach or cx > high.x + radius + reach or cz < low.y - radius - reach or cz > high.y + radius + reach:
+			continue
+		if float(camp["height"]) < lake_level + lake_freeboard:
+			return false
+	return true
+
+
+func _fill_lake(group: PackedInt32Array) -> void:
+	var stride := cols + 1
+	var centre := Vector2.ZERO
+	for cell in group:
+		heights[cell] = lake_level
+		playa[cell] = 1.0
+		centre += Vector2(-width * 0.5 + float(cell % stride) * cell_x, -depth * 0.5 + float(cell / stride) * cell_z)
+	# The shore: the ring of points just above the pan takes a lighter salt crust.
+	for cell in group:
+		var i := cell % stride
+		var j := cell / stride
+		for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var ni := i + step.x
+			var nj := j + step.y
+			if ni < 0 or nj < 0 or ni > cols or nj > rows:
+				continue
+			var next := nj * stride + ni
+			if playa[next] < 1.0 and heights[next] < lake_level + 1.5:
+				playa[next] = maxf(playa[next], 0.45)
+	centre /= float(group.size())
+	dry_lakes.append({"x": centre.x, "z": centre.y, "points": group.size()})

@@ -10,15 +10,23 @@ var heightfield: IslandHeightfield
 ## How far each surface sits above the ground under it, in metres. Every surface
 ## has its own step, so where two roads cross exactly one of them is on top
 ## instead of both being drawn into the same depth.
-var paved_lift: float = 0.02
-var gravel_lift: float = 0.03
-var dirt_lift: float = 0.04
-var rut_lift: float = 0.055
+var paved_lift: float = 0.03
+var gravel_lift: float = 0.04
+var dirt_lift: float = 0.05
+var rut_lift: float = 0.065
+## Spacing of the ribbon vertices along and across the road, in metres.
+var ribbon_step: float = 2.5
 
-var _asphalt: StandardMaterial3D
-var _gravel: StandardMaterial3D
-var _dirt: StandardMaterial3D
-var _rut: StandardMaterial3D
+var _asphalt: Material
+var _gravel: Material
+var _dirt: Material
+var _rut: Material
+var _shoulder: Material
+var _paved: Array[Dictionary] = []
+## Width of the gravel strip beside paved and gravel roads, in metres.
+var shoulder_width: float = 1.8
+## Kept below the road's own lift, so the road edge draws on top of it.
+var shoulder_lift: float = 0.02
 
 @export_group("Look")
 var asphalt_color: Color = Color(0.17, 0.17, 0.18)
@@ -35,15 +43,89 @@ func build(field: IslandHeightfield) -> void:
 	heightfield = field
 	_make_materials()
 
+	_paved.clear()
 	for road: Dictionary in field.roads:
-		_build_road(road)
+		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
+			_paved.append(road)
+
+	for road: Dictionary in field.roads:
+		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
+			_build_road(road)
+			continue
+		# A lesser road that meets or crosses the asphalt stops at its edge
+		# instead of being painted over it.
+		for run in _outside_paved(road["points"]):
+			var piece := road.duplicate()
+			piece["points"] = run
+			_build_road(piece)
+
+
+## Splits a road's centreline into the runs that lie outside every paved road,
+## each ended exactly at the asphalt's edge.
+func _outside_paved(points: PackedVector3Array) -> Array[PackedVector3Array]:
+	var runs: Array[PackedVector3Array] = []
+	var current := PackedVector3Array()
+	for index in points.size():
+		var point := points[index]
+		var outside := _paved_clearance(point) > 0.0
+		if index > 0:
+			var previous := points[index - 1]
+			var was_outside := _paved_clearance(previous) > 0.0
+			if outside != was_outside:
+				var edge := _edge_between(previous, point, was_outside)
+				if was_outside:
+					current.append(edge)
+					if current.size() >= 2:
+						runs.append(current)
+					current = PackedVector3Array()
+				else:
+					current.append(edge)
+		if outside:
+			current.append(point)
+	if current.size() >= 2:
+		runs.append(current)
+
+	return runs
+
+
+## Distance from a point to the edge of the nearest paved road plus a small
+## margin, negative inside it.
+func _paved_clearance(point: Vector3) -> float:
+	var best := INF
+	for road: Dictionary in _paved:
+		var line: PackedVector3Array = road["points"]
+		var half := float(road["width"]) * 0.5 + 0.4
+		for index in range(line.size() - 1):
+			var a := Vector2(line[index].x, line[index].z)
+			var b := Vector2(line[index + 1].x, line[index + 1].z)
+			var p := Vector2(point.x, point.z)
+			var ab := b - a
+			var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+			best = minf(best, p.distance_to(a + ab * t) - half)
+	return best
+
+
+## The point between `a` and `b` where the line meets the asphalt's edge.
+func _edge_between(a: Vector3, b: Vector3, a_outside: bool) -> Vector3:
+	var low := 0.0
+	var high := 1.0
+	for step in 20:
+		var mid := (low + high) * 0.5
+		var outside := _paved_clearance(a.lerp(b, mid)) > 0.0
+		if outside == a_outside:
+			low = mid
+		else:
+			high = mid
+	return a.lerp(b, (low + high) * 0.5)
 
 
 func _make_materials() -> void:
-	_asphalt = _make_material(asphalt_color)
-	_gravel = _make_material(gravel_color)
-	_dirt = _make_material(dirt_color)
-	_rut = _make_material(rut_color)
+	# The stylized road shaders, with the old flat colours as the fallback.
+	_asphalt = IslandMaterials.load_or(IslandMaterials.ROAD_ASPHALT, _make_material(asphalt_color))
+	_gravel = IslandMaterials.load_or(IslandMaterials.ROAD_GRAVEL, _make_material(gravel_color))
+	_dirt = IslandMaterials.load_or(IslandMaterials.ROAD_DIRT, _make_material(dirt_color))
+	_rut = IslandMaterials.load_or(IslandMaterials.ROAD_RUT, _make_material(rut_color))
+	_shoulder = IslandMaterials.load_or(IslandMaterials.ROAD_SHOULDER, _make_material(gravel_color))
 
 
 func _make_material(color: Color) -> StandardMaterial3D:
@@ -64,8 +146,10 @@ func _build_road(road: Dictionary) -> void:
 	match surface:
 		IslandHeightfield.Surface.PAVED:
 			_add_ribbon(points, width, paved_lift, 0.0, _asphalt)
+			_add_shoulders(points, width)
 		IslandHeightfield.Surface.GRAVEL:
 			_add_ribbon(points, width, gravel_lift, 0.0, _gravel)
+			_add_shoulders(points, width)
 		_:
 			_add_ribbon(points, width, dirt_lift, 0.0, _dirt)
 			var ruts := width * 0.3
@@ -73,8 +157,28 @@ func _build_road(road: Dictionary) -> void:
 			_add_ribbon(points, 0.5, rut_lift, ruts, _rut)
 
 
-## Lays a flat strip along the road centreline. `offset` moves it sideways, used
-## for the two wheel ruts of a dirt track.
+## A strip of loose gravel along both edges, tucked a little under the road
+## edge and fading into the ground on its outer side.
+func _add_shoulders(points: PackedVector3Array, width: float) -> void:
+	var offset := width * 0.5 + shoulder_width * 0.5 - 0.25
+	for side: float in [-1.0, 1.0]:
+		_add_ribbon(points, shoulder_width, shoulder_lift, offset * side, _shoulder)
+
+
+## Lays a strip along the road centreline. `offset` moves it sideways, used for
+## the two wheel ruts of a dirt track.
+##
+## The strip is resampled every `ribbon_step` metres along the road and split
+## into columns about as wide, and every vertex sits `lift` above the highest
+## terrain within half a step of it. The terrain is piecewise flat on a 12.5 m
+## grid, so a coarse strip laid over it dipped under the ground between its
+## vertices; this dense one follows the ground the wheels actually roll on and
+## stays a few centimetres above it.
+##
+## Each vertex carries a UV (`x` across the strip from 0 to 1, `y` in metres
+## along it) and the terrain colour under it, which the road shader uses to vary
+## the surface and to fade the edges into the ground. Drawing only: the strips
+## have no collision, the carved terrain carries the wheels.
 func _add_ribbon(
 	points: PackedVector3Array,
 	width: float,
@@ -82,47 +186,43 @@ func _add_ribbon(
 	offset: float,
 	material: Material
 ) -> void:
-	var count := points.size()
+	var samples := _resample(points, ribbon_step)
+	var centres: PackedVector3Array = samples["centres"]
+	var laterals: PackedVector3Array = samples["laterals"]
+	var along: PackedFloat32Array = samples["along"]
+	var count := centres.size()
 	if count < 2:
 		return
 
+	var columns := maxi(1, int(ceil(width / ribbon_step)))
 	var half := width * 0.5
-	var laterals := PackedVector3Array()
-	laterals.resize(count)
 
-	for index in count:
-		var previous := points[maxi(index - 1, 0)]
-		var following := points[mini(index + 1, count - 1)]
-		var direction := following - previous
-		direction.y = 0.0
-		if direction.length_squared() < 0.0001:
-			direction = Vector3.FORWARD
-		direction = direction.normalized()
-		laterals[index] = Vector3(-direction.z, 0.0, direction.x)
+	# One grid of vertices, rows along the road and columns across it.
+	var grid := PackedVector3Array()
+	grid.resize(count * (columns + 1))
+	for row in count:
+		for column in columns + 1:
+			var across := offset - half + width * float(column) / float(columns)
+			var vertex := centres[row] + laterals[row] * across
+			vertex.y = _ground_under(vertex, laterals[row]) + lift
+			grid[row * (columns + 1) + column] = vertex
 
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	for index in count - 1:
-		var center_a := points[index]
-		var center_b := points[index + 1]
-		var lateral_a := laterals[index]
-		var lateral_b := laterals[index + 1]
-
-		var a := center_a + lateral_a * (offset - half)
-		var b := center_a + lateral_a * (offset + half)
-		var c := center_b + lateral_b * (offset - half)
-		var d := center_b + lateral_b * (offset + half)
-		# Follow the ground that actually carries the wheels: the bench carved into
-		# the height field, sampled as the rendered triangle rather than the road
-		# spline, plus this surface's lift. The ribbon is then always a little proud
-		# of the terrain instead of sinking through it on a crest or a bend.
-		a.y = heightfield.get_surface_height(a.x, a.z) + lift
-		b.y = heightfield.get_surface_height(b.x, b.z) + lift
-		c.y = heightfield.get_surface_height(c.x, c.z) + lift
-		d.y = heightfield.get_surface_height(d.x, d.z) + lift
-
-		_add_quad(surface, a, b, c, d)
+	for row in count - 1:
+		for column in columns:
+			var a := grid[row * (columns + 1) + column]
+			var b := grid[row * (columns + 1) + column + 1]
+			var c := grid[(row + 1) * (columns + 1) + column]
+			var d := grid[(row + 1) * (columns + 1) + column + 1]
+			var u0 := float(column) / float(columns)
+			var u1 := float(column + 1) / float(columns)
+			var uv_a := Vector2(u0, along[row])
+			var uv_b := Vector2(u1, along[row])
+			var uv_c := Vector2(u0, along[row + 1])
+			var uv_d := Vector2(u1, along[row + 1])
+			_add_quad(surface, [a, b, c, d], [uv_a, uv_b, uv_c, uv_d])
 
 	var mesh := surface.commit()
 	if mesh == null:
@@ -131,6 +231,8 @@ func _add_ribbon(
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material
+	# Road decals project onto this layer as well as the default one.
+	instance.layers = 1 | IslandDetails.DECAL_LAYER
 	add_child(instance)
 
 	# Ribbons are rendered just above the physical terrain. A dedicated query
@@ -142,7 +244,85 @@ func _add_ribbon(
 		TireSurface.add_proxy(instance, mesh.create_trimesh_shape(), kind)
 
 
-func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+## The terrain surface at a vertex, raised by how much the ground bulges above
+## the ribbon's edges around it.
+##
+## The terrain is flat triangles, so between two ribbon vertices it can only rise
+## above the straight edge joining them where it is convex: on a crest or over a
+## crease of the grid. For each of the eight neighbours (along, across and the
+## diagonals) this measures the ground at the middle of that edge against the
+## edge's midpoint and lifts the vertex by the largest excess. A steady slope has
+## no excess, so the ribbon does not float on hills.
+func _ground_under(vertex: Vector3, lateral: Vector3) -> float:
+	var forward := Vector3(lateral.z, 0.0, -lateral.x)
+	var centre := heightfield.get_surface_height(vertex.x, vertex.z)
+	var excess := 0.0
+	for direction: Vector3 in [
+		forward, -forward, lateral, -lateral,
+		forward + lateral, forward - lateral, -forward + lateral, -forward - lateral,
+	]:
+		var reach := direction * ribbon_step
+		var far := heightfield.get_surface_height(vertex.x + reach.x, vertex.z + reach.z)
+		var middle := heightfield.get_surface_height(vertex.x + reach.x * 0.5, vertex.z + reach.z * 0.5)
+		excess = maxf(excess, middle - (centre + far) * 0.5)
+
+	return centre + excess * 2.0
+
+
+## The road centreline resampled every `step` metres, with a unit lateral
+## (pointing to the road's right) and the distance along the road at each sample.
+func _resample(points: PackedVector3Array, step: float) -> Dictionary:
+	var centres := PackedVector3Array()
+	var laterals := PackedVector3Array()
+	var along := PackedFloat32Array()
+	var count := points.size()
+	if count < 2:
+		return {"centres": centres, "laterals": laterals, "along": along}
+
+	var travelled := 0.0
+	for index in count - 1:
+		var a := points[index]
+		var b := points[index + 1]
+		var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
+		var length := flat.length()
+		if length < 0.001:
+			continue
+		var lateral_a := _lateral(points, index)
+		var lateral_b := _lateral(points, index + 1)
+		var pieces := maxi(1, int(ceil(length / step)))
+		for piece in pieces:
+			var t := float(piece) / float(pieces)
+			centres.append(a.lerp(b, t))
+			laterals.append(lateral_a.lerp(lateral_b, t).normalized())
+			along.append(travelled + length * t)
+		travelled += length
+
+	centres.append(points[count - 1])
+	laterals.append(_lateral(points, count - 1))
+	along.append(travelled)
+
+	return {"centres": centres, "laterals": laterals, "along": along}
+
+
+func _lateral(points: PackedVector3Array, index: int) -> Vector3:
+	var previous := points[maxi(index - 1, 0)]
+	var following := points[mini(index + 1, points.size() - 1)]
+	var direction := following - previous
+	direction.y = 0.0
+	if direction.length_squared() < 0.0001:
+		direction = Vector3.FORWARD
+	direction = direction.normalized()
+
+	return Vector3(-direction.z, 0.0, direction.x)
+
+
+## `corners` and `uvs` are `[a, b, c, d]`: `a`/`b` the left/right edge at one
+## end of the segment, `c`/`d` at the other.
+func _add_quad(surface: SurfaceTool, corners: Array, uvs: Array) -> void:
+	var a: Vector3 = corners[0]
+	var b: Vector3 = corners[1]
+	var c: Vector3 = corners[2]
+	var d: Vector3 = corners[3]
 	var normal := (c - a).cross(b - a)
 	if normal.length_squared() < 0.000001:
 		normal = Vector3.UP
@@ -151,14 +331,22 @@ func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vect
 	if normal.y < 0.0:
 		normal = -normal
 
-	_add_vertex(surface, a, normal)
-	_add_vertex(surface, b, normal)
-	_add_vertex(surface, c, normal)
-	_add_vertex(surface, b, normal)
-	_add_vertex(surface, d, normal)
-	_add_vertex(surface, c, normal)
+	_add_vertex(surface, a, normal, uvs[0])
+	_add_vertex(surface, b, normal, uvs[1])
+	_add_vertex(surface, c, normal, uvs[2])
+	_add_vertex(surface, b, normal, uvs[1])
+	_add_vertex(surface, d, normal, uvs[3])
+	_add_vertex(surface, c, normal, uvs[2])
 
 
-func _add_vertex(surface: SurfaceTool, vertex: Vector3, normal: Vector3) -> void:
+func _add_vertex(surface: SurfaceTool, vertex: Vector3, normal: Vector3, uv: Vector2) -> void:
 	surface.set_normal(normal)
+	surface.set_uv(uv)
+	surface.set_color(_ground_color(vertex))
 	surface.add_vertex(vertex)
+
+
+## The terrain colour under a point, which the road edge fades into.
+func _ground_color(vertex: Vector3) -> Color:
+	var normal := heightfield.get_normal(vertex.x, vertex.z)
+	return heightfield.get_vertex_color(vertex.x, vertex.z, vertex.y, normal)
