@@ -175,6 +175,7 @@ func _build_chunk(
 
 	var body := StaticBody3D.new()
 	body.name = "ChunkBody_%d_%d" % [chunk_x, chunk_z]
+	body.set_meta(TireSurface.SURFACE_KEY, TireSurface.Kind.DIRT)
 	body.position = origin
 	var shape := CollisionShape3D.new()
 	var concave := ConcavePolygonShape3D.new()

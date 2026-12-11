@@ -205,6 +205,9 @@ func _scatter(
 	instance.material_override = _vegetation_material
 	add_child(instance)
 
+	if node_name == "DryGrass":
+		_add_grass_surface(transforms)
+
 	if solid:
 		# A MultiMesh carries no physics, so the boulders were scenery the car
 		# drove straight through. Their triangles become one concave shape: the
@@ -212,3 +215,26 @@ func _scatter(
 		# The smaller rocks stay decorative on purpose.
 		var triangles := IslandCollision.instance_triangles(mesh, transforms)
 		IslandCollision.add_trimesh(self, node_name + "Collision", triangles)
+
+
+## One query mesh for the visible grass clumps. The terrain remains the solid
+## collider under the wheels.
+func _add_grass_surface(transforms: Array[Transform3D]) -> void:
+	var faces := PackedVector3Array()
+	for pose: Transform3D in transforms:
+		var radius: float = pose.basis.x.length() * 0.38
+		var x: float = pose.origin.x
+		var z: float = pose.origin.z
+		var a := _grass_corner(x - radius, z - radius)
+		var b := _grass_corner(x + radius, z - radius)
+		var c := _grass_corner(x - radius, z + radius)
+		var d := _grass_corner(x + radius, z + radius)
+		faces.append_array(PackedVector3Array([a, b, c, b, d, c]))
+
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	TireSurface.add_proxy(self, shape, TireSurface.Kind.GRASS)
+
+
+func _grass_corner(x: float, z: float) -> Vector3:
+	return Vector3(x, heightfield.get_surface_height(x, z) + 0.06, z)

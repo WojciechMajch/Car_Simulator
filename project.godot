@@ -117,6 +117,10 @@ quit_game={
 sensors/enable_accelerometer=true
 sensors/enable_gravity=true
 
+[layer_names]
+
+3d_physics/layer_20="Tire Surface Queries"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

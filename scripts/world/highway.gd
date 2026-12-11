@@ -216,11 +216,13 @@ func _build_terrain() -> void:
 
 
 func _build_deck() -> void:
-	_add_box(
-		Vector3(_half_width * 2.0, road_thickness, road_length),
-		Vector3(0.0, surface_height - road_thickness * 0.5, 0.0),
-		_asphalt_material
+	var size := Vector3(_half_width * 2.0, road_thickness, road_length)
+	var deck := _add_box(
+		size, Vector3(0.0, surface_height - road_thickness * 0.5, 0.0), _asphalt_material
 	)
+	var shape := BoxShape3D.new()
+	shape.size = size
+	TireSurface.add_proxy(deck, shape, TireSurface.Kind.ASPHALT)
 
 
 func _build_markings(exits: Array[Dictionary]) -> void:
@@ -755,6 +757,9 @@ func _add_plan_strip(
 	instance.mesh = surface.commit()
 	instance.material_override = material
 	add_child(instance)
+
+	if material == _strip_asphalt_material:
+		TireSurface.add_proxy(instance, instance.mesh.create_trimesh_shape(), TireSurface.Kind.ASPHALT)
 
 
 func _add_strip_vertex(surface: SurfaceTool, vertex: Vector3) -> void:

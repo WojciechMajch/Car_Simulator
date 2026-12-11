@@ -133,6 +133,14 @@ func _add_ribbon(
 	instance.material_override = material
 	add_child(instance)
 
+	# Ribbons are rendered just above the physical terrain. A dedicated query
+	# shape identifies the topmost visible surface for smoke color and marks.
+	if material != _rut:
+		var kind: TireSurface.Kind = (
+			TireSurface.Kind.ASPHALT if material == _asphalt else TireSurface.Kind.DIRT
+		)
+		TireSurface.add_proxy(instance, mesh.create_trimesh_shape(), kind)
+
 
 func _add_quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
 	var normal := (c - a).cross(b - a)

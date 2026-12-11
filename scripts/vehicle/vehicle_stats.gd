@@ -26,10 +26,19 @@ extends Resource
 ## Fraction of lateral grip lost at very large tire slip angles.
 @export_range(0.0, 0.95) var lateral_traction_loss: float = 0.65
 @export_range(0.0, 1.0) var handbrake_grip_reduction: float = 0.96
+## Grip loss kept by throttle and actual rear slip after handing off Space.
+@export_range(0.0, 1.0) var power_slide_strength: float = 0.88
 ## Maximum recovery rate after releasing the handbrake, in 1/s.
-@export_range(0.1, 20.0) var grip_recovery_speed: float = 2.8
-## Speeds up rear grip recovery when the front wheels point into the slide.
-@export_range(0.0, 1.0) var drift_assist_strength: float = 0.12
+@export_range(0.1, 20.0) var grip_recovery_speed: float = 2.2
+## Additional steering travel and response while the rear is sliding.
+@export_range(0.0, 35.0, 0.5, "degrees") var drift_steering_angle: float = 30.0
+@export_range(1.0, 3.0) var drift_countersteer_rate: float = 1.9
+## Helps match steering to the slide and restore grip when lifting and countersteering.
+@export_range(0.0, 0.5) var drift_assist_strength: float = 0.14
+## Rear longitudinal grip retained while the contact patch is sliding.
+@export_range(0.0, 1.0) var drift_drive_grip: float = 0.85
+## Fraction of parking handbrake force retained at high speed once sliding.
+@export_range(0.0, 1.0) var drifting_handbrake_drag: float = 0.08
 
 @export_group("Braking")
 ## Total service brake force and total rear handbrake force, in N.
