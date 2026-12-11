@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="VehicleStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_stats.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+vehicle_name = "Volkswerk Billiard"
+mass = 1350.0
+steering_force = 21000.0
+max_steering_yaw_rate = 1.25
+steering_full_yaw_speed = 6.5
+lateral_grip = 3.1
+brake_force = 11000.0
+rolling_resistance_coefficient = 0.016
+drag_coefficient = 0.31
+frontal_area = 2.1
+rolling_epsilon = 0.1
+suspension_spring_stiffness = 32000.0
+suspension_damping = 3200.0
+suspension_rest_length = 0.36
+suspension_max_travel = 0.26

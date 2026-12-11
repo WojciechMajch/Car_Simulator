@@ -8,6 +8,7 @@
 [ext_resource type="Script" uid="uid://cstgfvee6h03n" path="res://scripts/player/vehicle_interaction.gd" id="1_vint"]
 [ext_resource type="PackedScene" path="res://vehicles/sedan.tscn" id="18_sedan"]
 [ext_resource type="PackedScene" path="res://vehicles/rancher.tscn" id="19_rancher"]
+[ext_resource type="PackedScene" path="res://vehicles/billiard.tscn" id="20_billiard"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
@@ -153,3 +154,6 @@ horizontal_alignment = 1
 
 [node name="Rancher" parent="." instance=ExtResource("19_rancher") unique_id=1552428991]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3167.4343, 38.272568, 55.382507)
+
+[node name="Billiard" parent="." instance=ExtResource("20_billiard") unique_id=1552428992]
+transform = Transform3D(0.001978, 0, -0.999998, 0, 1, 0, 0.999998, 0, 0.001978, -3157.287, 35.62, 58.28033)
