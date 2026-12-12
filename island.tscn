@@ -154,4 +154,4 @@ transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -316
 transform = Transform3D(0.001978, 0, -0.999998, 0, 1, 0, 0.999998, 0, 0.001978, -3157.287, 35.62, 58.28033)
 
 [node name="KingsleyEldoro" parent="." instance=ExtResource("22_eldoro")]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3147, 35, 66)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3147, 35, 66)
