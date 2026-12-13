@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="VehicleStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_stats.gd" id="1_stats"]
+
+[resource]
+script = ExtResource("1_stats")
+vehicle_name = "Duke Contender"
+mass = 1850.0
+front_weight_distribution = 0.54
+center_of_mass_height = 0.82
+maximum_steering_angle = 44.0
+steering_input_speed = 148.0
+steering_centering_speed = 168.0
+front_tire_grip = 1.2
+rear_tire_grip = 1.18
+lateral_grip = 3.1
+wheel_radius = 0.479
+wheel_inertia = 1.8
+brake_torque = 6100.0
+handbrake_torque = 7500.0
+rolling_resistance_coefficient = 0.018
+drag_coefficient = 0.38
+frontal_area = 2.25
+rolling_epsilon = 0.1
+suspension_spring_stiffness = 19000.0
+suspension_damping = 1950.0
+suspension_rebound = 1250.0
+anti_roll_stiffness = 2600.0
+suspension_rest_length = 0.47
+suspension_max_travel = 0.46
