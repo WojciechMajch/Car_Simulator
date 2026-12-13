@@ -86,21 +86,6 @@ var _spawn_transform: Transform3D
 var _reset_requested: bool = false
 var _wheel_visuals: Array[WheelVisual] = []
 
-## The level's dashboard, looked up softly because a vehicle scene also loads on
-## its own; a car without a dashboard simply writes no readout.
-@onready var rpm_label: Label = get_node_or_null(
-	^"../Dashboard/panel/VBoxContainer/RPMlabel"
-) as Label
-@onready var gear_label: Label = get_node_or_null(
-	^"../Dashboard/panel/VBoxContainer/Gearlabel"
-) as Label
-@onready var speed_label: Label = get_node_or_null(
-	^"../Dashboard/panel/VBoxContainer/Speedlabel"
-) as Label
-@onready var mode_label: Label = get_node_or_null(
-	^"../Dashboard/panel/VBoxContainer/Modelabel"
-) as Label
-
 ## Engine state at the end of the last frame, so the shut-down sound can be
 ## played once per shutdown instead of every frame the engine stays off.
 var _engine_was_running: bool = false
@@ -125,10 +110,6 @@ func _ready() -> void:
 		max_contacts_reported = 8
 		contact_monitor = true
 
-	# A parked car writes the labels once, so the panel reads 0 / N / 0 instead of
-	# being blank while the player is on foot. Both cars write the same values at
-	# rest, so the order they load in does not matter.
-	update_dashboard()
 
 
 ## Uses the assigned handling resource directly so Inspector changes to tire,
@@ -297,11 +278,6 @@ func _physics_process(delta: float) -> void:
 	# Wheel rotation, where the model has wheels to turn.
 	_roll_wheels(delta)
 
-	# Dashboard. Every vehicle in the level shares the same labels, so only the
-	# car the player is sitting in writes them; a parked car would otherwise
-	# overwrite the readout of the one being driven.
-	if controls_enabled:
-		update_dashboard()
 
 
 func _axle_angular_speed(first: int) -> float:
@@ -665,19 +641,6 @@ func _apply_wheel(
 		contact.collider, delta
 	)
 	return slip
-
-
-func update_dashboard() -> void:
-	# A vehicle assembled without the level's dashboard has no labels to write.
-	if rpm_label == null:
-		return
-
-	var speed := linear_velocity.length() * KMH_PER_MS
-	
-	rpm_label.text = "RPM: %d" % int(drivetrain.get_engine_rpm())
-	gear_label.text = "GEAR: " + drivetrain.get_gear_name()
-	speed_label.text = "SPEED: %d km/h" % int(speed)
-	mode_label.text = "MODE: " + ("LIGHT" if drivetrain.is_light_acceleration() else "HARD")
 
 
 ## Called by the driver's seat when the player enters or leaves. Nothing in the

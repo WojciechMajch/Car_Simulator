@@ -47,6 +47,7 @@ signal vehicle_exited(seat: DriverSeat)
 @export var walking_camera: PlayerCamera
 @export var prompt_label: Label
 @export var message_label: Label
+@export var instruments: InstrumentCluster
 
 ## The seat the player is sitting in, or null while on foot.
 var _occupied_seat: DriverSeat = null
@@ -130,6 +131,10 @@ func _enter(seat: DriverSeat) -> void:
 	_occupied_seat = seat
 	_nearest_seat = null
 	seat.set_occupied(true)
+	if instruments != null:
+		instruments.show_vehicle(seat.get_vehicle())
+	if message_label != null and instruments != null:
+		message_label.position.y -= 118.0
 
 	player.teleport_to(seat.global_position)
 	player.set_active(false)
@@ -170,6 +175,8 @@ func _try_exit() -> void:
 		seat_camera.set_active(false)
 
 	seat.set_occupied(false)
+	if message_label != null and instruments != null:
+		message_label.position.y += 118.0
 	_occupied_seat = null
 
 	player.teleport_to(exit_position)
@@ -183,6 +190,8 @@ func _try_exit() -> void:
 ## the orbit. The car's own controls are released by set_occupied(false), and its
 ## camera was switched off by the caller.
 func _set_on_foot() -> void:
+	if instruments != null:
+		instruments.show_vehicle(null)
 	player.set_active(true)
 	walking_camera.set_active(true)
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
