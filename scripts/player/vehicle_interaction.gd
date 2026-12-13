@@ -235,6 +235,9 @@ func _try_exit() -> void:
 	_occupied_seat = null
 
 	player.teleport_to(exit_position)
+	var vehicle: Node3D = seat.get_vehicle()
+	if vehicle != null:
+		walking_camera.prepare_exit(-vehicle.global_basis.z)
 	_set_on_foot()
 	_show_message("")
 

@@ -112,6 +112,67 @@ quit_game={
 ]
 }
 
+foot_run={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":4194325)
+]
+}
+foot_jump={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":32)
+]
+}
+weapon_reload={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":82)
+]
+}
+weapon_aim={
+"deadzone": 0.2,
+"events": [Object(InputEventMouseButton,"button_index":1)
+]
+}
+weapon_fire={
+"deadzone": 0.2,
+"events": [Object(InputEventMouseButton,"button_index":2)
+]
+}
+inventory_previous={
+"deadzone": 0.2,
+"events": [Object(InputEventMouseButton,"button_index":4)
+]
+}
+inventory_next={
+"deadzone": 0.2,
+"events": [Object(InputEventMouseButton,"button_index":5)
+]
+}
+inventory_1={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":49)
+]
+}
+inventory_2={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":50)
+]
+}
+inventory_3={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":51)
+]
+}
+inventory_4={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":52)
+]
+}
+inventory_5={
+"deadzone": 0.2,
+"events": [Object(InputEventKey,"physical_keycode":53)
+]
+}
+
 [input_devices]
 
 sensors/enable_accelerometer=true

@@ -1,6 +1,6 @@
 class_name PlayerController
 extends CharacterBody3D
-## Third-person walking for the player.
+## On-foot movement for the player.
 ##
 ## Movement is relative to the walking camera's heading. The car reads its own
 ## action names, and this controller is switched off while the player sits in a
@@ -11,6 +11,8 @@ extends CharacterBody3D
 @export_group("Movement")
 ## Walking speed in m/s.
 @export var walk_speed: float = 4.5
+@export var run_speed: float = 7.2
+@export var jump_speed: float = 4.5
 ## How quickly the horizontal velocity reaches `walk_speed`, in 1/s.
 @export var acceleration: float = 14.0
 ## How quickly the body turns to face its heading, in 1/s.
@@ -44,10 +46,14 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * (gravity_scale * delta)
 
+	if is_on_floor() and Input.is_action_just_pressed("foot_jump"):
+		velocity.y = jump_speed
+
+	var speed_limit: float = run_speed if Input.is_action_pressed("foot_run") else walk_speed
 	var direction: Vector3 = _get_camera_relative_direction()
 	var horizontal: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
 	var blend: float = clampf(acceleration * delta, 0.0, 1.0)
-	horizontal = horizontal.lerp(direction * walk_speed, blend)
+	horizontal = horizontal.lerp(direction * speed_limit, blend)
 
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z

@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://bnyl8efb3p0ag"]
 
+[ext_resource type="PackedScene" path="res://scenes/weapons/foot_equipment.tscn" id="22_equipment"]
 [ext_resource type="Script" path="res://scripts/ui/instrument_cluster.gd" id="21_cluster"]
 [ext_resource type="Script" uid="uid://bn1m8dk0l4o7m" path="res://scripts/world/desert_atmosphere.gd" id="1_atm"]
 [ext_resource type="Script" uid="uid://benm1fgasvog1" path="res://scripts/world/highway.gd" id="1_hwy"]
@@ -80,6 +81,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_player")
 
 [node name="Body" type="MeshInstance3D" parent="Player" unique_id=941012]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 material_override = SubResource("StandardMaterial3D_player")
 mesh = SubResource("CapsuleMesh_player")
@@ -88,6 +90,8 @@ mesh = SubResource("CapsuleMesh_player")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 3.6, -7.5)
 script = ExtResource("1_pcam")
 target = NodePath("../Player")
+
+[node name="Equipment" parent="PlayerCamera" instance=ExtResource("22_equipment")]
 
 [node name="VehicleInteraction" type="Node" parent="." unique_id=941030 node_paths=PackedStringArray("player", "walking_camera", "prompt_label", "message_label", "instruments")]
 script = ExtResource("1_vint")

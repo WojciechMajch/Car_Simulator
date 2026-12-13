@@ -1,0 +1,14 @@
+class_name RevolverDefinition
+extends ItemDefinition
+
+@export_range(1, 6, 1) var capacity: int = 6
+@export var damage: float = 34.0
+@export var firing_delay: float = 0.32
+@export var range_m: float = 110.0
+@export_flags_3d_physics var hit_mask: int = 1
+@export var hip_spread_degrees: float = 2.0
+@export var aimed_spread_degrees: float = 0.22
+
+
+func create_state() -> Dictionary:
+	return {"rounds": capacity, "chamber": 0}

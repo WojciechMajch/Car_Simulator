@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="RevolverDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/weapons/revolver_definition.gd" id="1"]
+[ext_resource type="Texture2D" path="res://resources/items/revolver_icon.svg" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/weapons/revolver.tscn" id="3"]
+
+[resource]
+script = ExtResource("1")
+item_name = "Revolver"
+icon = ExtResource("2")
+view_scene = ExtResource("3")
