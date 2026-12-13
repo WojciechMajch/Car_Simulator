@@ -96,6 +96,13 @@ func advance(car: RigidBody3D, delta: float) -> void:
 		active = false
 
 
+func cancel(car: RigidBody3D) -> void:
+	if active:
+		car.freeze = false
+		car.freeze_mode = _previous_freeze_mode
+		active = false
+
+
 func _pose(progress: float, com: Vector3) -> Transform3D:
 	var start_center: Vector3 = _start * com
 	var end_center: Vector3 = _target * com

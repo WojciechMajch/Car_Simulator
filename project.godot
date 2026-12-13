@@ -129,12 +129,12 @@ weapon_reload={
 }
 weapon_aim={
 "deadzone": 0.2,
-"events": [Object(InputEventMouseButton,"button_index":1)
+"events": [Object(InputEventMouseButton,"button_index":2)
 ]
 }
 weapon_fire={
 "deadzone": 0.2,
-"events": [Object(InputEventMouseButton,"button_index":2)
+"events": [Object(InputEventMouseButton,"button_index":1)
 ]
 }
 inventory_previous={

@@ -168,7 +168,7 @@ func _find_nearest_free_seat() -> DriverSeat:
 
 	for node: Node in get_tree().get_nodes_in_group(DriverSeat.GROUP):
 		var seat: DriverSeat = node as DriverSeat
-		if seat == null or seat.occupied or (seat.needs_recovery() and not seat.can_recover()):
+		if seat == null or seat.occupied or seat.is_destroyed() or (seat.needs_recovery() and not seat.can_recover()):
 			continue
 
 		var distance: float = player.global_position.distance_to(seat.global_position)
@@ -180,7 +180,7 @@ func _find_nearest_free_seat() -> DriverSeat:
 
 
 func _enter(seat: DriverSeat) -> void:
-	if seat.occupied:
+	if seat.occupied or seat.is_destroyed():
 		return
 
 	_occupied_seat = seat

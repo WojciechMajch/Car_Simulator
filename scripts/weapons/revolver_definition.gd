@@ -1,9 +1,14 @@
 class_name RevolverDefinition
 extends ItemDefinition
 
-@export_range(1, 6, 1) var capacity: int = 6
+const CAPACITY: int = 6
+var capacity: int:
+	get:
+		return CAPACITY
+
 @export var damage: float = 34.0
 @export var firing_delay: float = 0.32
+@export_range(0.5, 6.0, 0.05) var reload_duration: float = 1.95
 @export var range_m: float = 110.0
 @export_flags_3d_physics var hit_mask: int = 1
 @export var hip_spread_degrees: float = 2.0

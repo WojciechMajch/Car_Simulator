@@ -84,6 +84,10 @@ func get_exit_position() -> Vector3:
 	return vehicle.to_global(exit_offset)
 
 
+func is_destroyed() -> bool:
+	return vehicle != null and vehicle.has_method("is_destroyed") and vehicle.is_destroyed()
+
+
 func needs_recovery() -> bool:
 	return vehicle != null and vehicle.has_method("needs_manual_recovery") and vehicle.needs_manual_recovery()
 

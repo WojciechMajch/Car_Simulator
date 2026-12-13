@@ -36,6 +36,12 @@ const GRAVITY: float = 9.8
 @export_group("Tire Effects")
 @export var tire_effect_settings: TireEffectSettings = TireEffectSettings.new()
 
+@export_group("Damage")
+@export var damage_settings: VehicleDamageSettings = VehicleDamageSettings.new()
+
+var _damage: VehicleDamage
+var _missing_wheels: Dictionary = {}
+
 @export_group("Occupancy")
 ## Set by the driver's seat. While false the car still simulates - engine, idle,
 ## audio and dashboard keep running - but every driving input is ignored and the
@@ -93,6 +99,11 @@ var _engine_was_running: bool = false
 
 
 func _ready() -> void:
+	_damage = VehicleDamage.new()
+	_damage.name = "VehicleDamage"
+	_damage.body = self
+	_damage.settings = damage_settings if damage_settings != null else VehicleDamageSettings.new()
+	add_child(_damage)
 	apply_stats()
 	apply_engine_specs()
 	_contact_ray = PhysicsRayQueryParameters3D.create(
@@ -169,7 +180,7 @@ func needs_manual_recovery() -> bool:
 
 func can_manually_recover() -> bool:
 	return (
-		not controls_enabled and not _manual_recovery.active and needs_manual_recovery()
+		not is_destroyed() and not controls_enabled and not _manual_recovery.active and needs_manual_recovery()
 		and linear_velocity.length() <= 0.55 and angular_velocity.length() <= 0.45
 	)
 
@@ -263,7 +274,7 @@ func _physics_process(delta: float) -> void:
 	if controls_enabled and Input.is_action_just_pressed("shift_down"):
 		drivetrain.request_shift(-1)
 
-	var brake_input: float = 1.0 if not controls_enabled else 0.0
+	var brake_input: float = 1.0 if not controls_enabled and not is_destroyed() else 0.0
 	# At walking speed, holding throttle against the service brake lets the
 	# front brakes hold the chassis while the driveline turns the rear axle.
 	var burnout: bool = (
@@ -279,7 +290,8 @@ func _physics_process(delta: float) -> void:
 	)
 	if burnout:
 		driven_spin = rear_spin
-	drivetrain.update(delta, accelerate_input, reverse_input, clutch_input, speed, driven_spin, burnout)
+	if not is_destroyed():
+		drivetrain.update(delta, accelerate_input, reverse_input, clutch_input, speed, driven_spin, burnout)
 	if controls_enabled:
 		brake_input = reverse_input
 		if drivetrain.is_reverse_selected():
@@ -417,7 +429,7 @@ func _apply_contact_forces(
 
 	_update_steering(delta, steer_input, road_speed, handbrake, sideslip, countersteering)
 
-	var drive: float = drivetrain.get_wheel_force()
+	var drive: float = 0.0 if is_destroyed() else drivetrain.get_wheel_force() * _damage.power_fraction()
 	var engine_drag: float = 0.0
 	if drivetrain.is_propelling():
 		if not burnout:
@@ -523,8 +535,8 @@ func _apply_axle(
 	drive: float, brake: float, brake_grip: float, rolling_force: float, weight_share: float, delta: float
 ) -> float:
 	var corner_weight: float = mass * GRAVITY * weight_share * 0.5
-	var left: WheelContact = _sample_wheel(basis, axle, -1.0, corner_weight)
-	var right: WheelContact = _sample_wheel(basis, axle, 1.0, corner_weight)
+	var left: WheelContact = null if _missing_wheels.has(first_wheel) else _sample_wheel(basis, axle, -1.0, corner_weight)
+	var right: WheelContact = null if _missing_wheels.has(first_wheel + 1) else _sample_wheel(basis, axle, 1.0, corner_weight)
 
 	# The bar transfers load across the axle. Clamp the transfer to the load
 	# available at the inside wheel so it cannot pull the car toward the road.
@@ -711,4 +723,45 @@ func _apply_wheel(
 ## idles on after the player walks away if it was running, and stays off if it
 ## was off. Only the keys stop reaching it.
 func set_controls_enabled(value: bool) -> void:
-	controls_enabled = value
+	controls_enabled = value and not is_destroyed()
+
+
+func apply_damage(amount: float) -> void:
+	_damage.take(amount)
+
+
+func apply_bullet_damage(amount: float, point: Vector3, normal: Vector3) -> void:
+	_damage.bullet(amount, point, normal)
+
+
+func get_damage_stage() -> int:
+	return _damage.stage if _damage != null else VehicleDamage.Stage.MINOR
+
+
+func is_destroyed() -> bool:
+	return get_damage_stage() == VehicleDamage.Stage.DESTROYED
+
+
+func on_vehicle_destroyed() -> void:
+	set_controls_enabled(false)
+	_reset_requested = false
+	_manual_recovery.cancel(self)
+	if drivetrain.is_engine_running():
+		drivetrain.toggle_engine()
+	drivetrain.reset_motion()
+	engine_audio.stop()
+
+
+func take_wreck_wheel(index: int) -> Dictionary:
+	for visual: WheelVisual in _wheel_visuals:
+		if visual.index != index or not is_instance_valid(visual.node):
+			continue
+		var data := {
+			"node": visual.node,
+			"center": visual.node.to_global(visual.pivot),
+			"radius": _handling.wheel_radius
+		}
+		_missing_wheels[index] = true
+		_wheel_visuals.erase(visual)
+		return data
+	return {}

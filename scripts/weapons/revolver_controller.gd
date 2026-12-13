@@ -6,7 +6,6 @@ const DRY = preload("res://Sounds/revolver/dry.wav")
 const OPEN = preload("res://Sounds/revolver/open.wav")
 const LOAD = preload("res://Sounds/revolver/load.wav")
 const CLOSE = preload("res://Sounds/revolver/close.wav")
-const RELOAD_TIME: float = 1.95
 const INSERT_TIME: float = 0.62
 
 var definition: RevolverDefinition
@@ -56,7 +55,7 @@ func tick(delta: float) -> void:
 		return
 
 	var old: float = reload_phase
-	reload_phase += delta / RELOAD_TIME
+	reload_phase += delta / definition.reload_duration
 	if old < 0.16 and reload_phase >= 0.16:
 		_play(OPEN)
 	if old < INSERT_TIME and reload_phase >= INSERT_TIME:
@@ -86,6 +85,7 @@ func fire() -> bool:
 	_smoke.restart()
 	_smoke.emitting = true
 	_play(SHOT)
+	_play_report()
 	_shoot_ray()
 	return true
 
@@ -120,6 +120,15 @@ func _play(stream: AudioStream) -> void:
 	_sound.play()
 
 
+func _play_report() -> void:
+	var world: Node = _camera.get_tree().current_scene
+	if world == null:
+		return
+	var echo := VehicleDestructionFX.play_at(SHOT, _camera.global_position + _camera.global_basis.z * 11.0,
+		-21.0, world, 0.12)
+	echo.pitch_scale = 0.72
+
+
 func _shoot_ray() -> void:
 	var basis: Basis = _camera.global_basis
 	var spread: float = deg_to_rad(lerpf(definition.hip_spread_degrees, definition.aimed_spread_degrees, aim))
@@ -135,10 +144,22 @@ func _shoot_ray() -> void:
 		return
 
 	var collider: Object = hit.collider
-	if collider.has_method("apply_damage"):
-		collider.apply_damage(definition.damage)
 	var point: Vector3 = hit.position
 	var normal: Vector3 = hit.normal
+	if collider.has_method("apply_bullet_damage"):
+		collider.apply_bullet_damage(definition.damage, point, normal)
+	else:
+		if collider.has_method("apply_damage"):
+			collider.apply_damage(definition.damage)
+		var target := collider as Node3D
+		if is_instance_valid(target) and not normal.is_zero_approx():
+			const GROUP: StringName = &"shot_marks"
+			var marks: Array[Node] = target.get_tree().get_nodes_in_group(GROUP)
+			if marks.size() >= 48:
+				marks.front().queue_free()
+			var mark := VehicleDestructionFX.mark(target, point, normal)
+			mark.add_to_group(GROUP)
+			target.get_tree().create_timer(30.0).timeout.connect(mark.queue_free)
 	var impact_color := Color(0.78, 0.72, 0.61)
 	if collider.get_meta(TireSurface.SURFACE_KEY, TireSurface.Kind.ASPHALT) == TireSurface.Kind.DIRT:
 		impact_color = Color(0.67, 0.45, 0.29)

@@ -71,7 +71,20 @@ func _draw() -> void:
 	_center_text("ENGINE ON" if running else "ENGINE OFF", Vector2(255, 47), 12, engine_color)
 	_center_text("GEAR", Vector2(255, 74), 12, MUTED)
 	_center_text(_drivetrain.get_gear_name(), Vector2(255, 121), 45, TEXT)
-	_center_text("LIGHT" if _drivetrain.is_light_acceleration() else "HARD", Vector2(255, 151), 12, MUTED)
+	var stage: int = _vehicle.get_damage_stage() if _vehicle.has_method("get_damage_stage") else 1
+	var status: String = "LIGHT" if _drivetrain.is_light_acceleration() else "HARD"
+	var status_color: Color = MUTED
+	match stage:
+		VehicleDamage.Stage.MODERATE:
+			status = "ENGINE DAMAGE"
+			status_color = Color("#ffc178")
+		VehicleDamage.Stage.CRITICAL:
+			status = "CRITICAL DAMAGE"
+			status_color = Color("#ff754e")
+		VehicleDamage.Stage.DESTROYED:
+			status = "VEHICLE DESTROYED"
+			status_color = Color("#ff754e")
+	_center_text(status, Vector2(255, 151), 12, status_color)
 
 
 func _dial(center: Vector2, value: float, maximum: float, divisions: int, unit: String, redline: float = -1.0) -> void:
