@@ -47,12 +47,15 @@ signal vehicle_exited(seat: DriverSeat)
 @export var walking_camera: PlayerCamera
 @export var prompt_label: Label
 @export var message_label: Label
+@export var death_screen: DeathScreen
 
 ## The seat the player is sitting in, or null while on foot.
 var _occupied_seat: DriverSeat = null
 ## The free seat offered this frame, or null.
 var _nearest_seat: DriverSeat = null
 var _message_time_left: float = 0.0
+var _spawn_position: Vector3
+var _dead: bool = false
 
 
 func _ready() -> void:
@@ -62,10 +65,13 @@ func _ready() -> void:
 		return
 
 	_show_message("")
+	_spawn_position = player.global_position
 	_set_on_foot()
 
 
 func _process(delta: float) -> void:
+	if _dead:
+		return
 	_tick_message(delta)
 	_update_offered_seat()
 
@@ -93,6 +99,8 @@ func _update_offered_seat() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _dead:
+		return
 	if not event.is_action_pressed("interact"):
 		return
 
@@ -128,6 +136,11 @@ func _enter(seat: DriverSeat) -> void:
 		return
 
 	_occupied_seat = seat
+	var vehicle: Node3D = seat.get_vehicle()
+	if vehicle != null and vehicle.has_signal("high_speed_crash"):
+		var crash_callback: Callable = _on_high_speed_crash
+		if not vehicle.is_connected("high_speed_crash", crash_callback):
+			vehicle.connect("high_speed_crash", crash_callback)
 	_nearest_seat = null
 	seat.set_occupied(true)
 
@@ -151,6 +164,30 @@ func _enter(seat: DriverSeat) -> void:
 		prompt_label.visible = false
 
 	vehicle_entered.emit(seat)
+
+
+func _on_high_speed_crash() -> void:
+	if _dead or _occupied_seat == null:
+		return
+
+	_dead = true
+	var seat: DriverSeat = _occupied_seat
+	var seat_camera: DrivingCamera = seat.get_driving_camera()
+	if seat_camera != null:
+		seat_camera.set_active(false)
+	seat.set_occupied(false)
+	_occupied_seat = null
+	_nearest_seat = null
+	player.set_active(false)
+	walking_camera.set_active(false)
+	if prompt_label != null:
+		prompt_label.visible = false
+	_show_message("")
+	await death_screen.play_death_sequence()
+
+	player.teleport_to(_spawn_position)
+	_dead = false
+	_set_on_foot()
 
 
 func _try_exit() -> void:
@@ -261,6 +298,8 @@ func _has_references() -> bool:
 		missing.append("prompt_label")
 	if message_label == null:
 		missing.append("message_label")
+	if death_screen == null:
+		missing.append("death_screen")
 
 	if missing.is_empty():
 		return true

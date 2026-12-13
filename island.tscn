@@ -6,6 +6,7 @@
 [ext_resource type="Script" uid="uid://cagvwwpioowqb" path="res://scripts/player/player_controller.gd" id="1_ply"]
 [ext_resource type="Script" uid="uid://bxq7n4m2vktae" path="res://scripts/system/quit_handler.gd" id="1_quit"]
 [ext_resource type="Script" uid="uid://cstgfvee6h03n" path="res://scripts/player/vehicle_interaction.gd" id="1_vint"]
+[ext_resource type="Script" path="res://scripts/player/death_screen.gd" id="27_death_screen"]
 [ext_resource type="PackedScene" path="res://vehicles/sedan.tscn" id="18_sedan"]
 [ext_resource type="PackedScene" path="res://vehicles/rancher.tscn" id="19_rancher"]
 [ext_resource type="PackedScene" path="res://vehicles/billiard.tscn" id="20_billiard"]
@@ -52,12 +53,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 3.6, -7.5)
 script = ExtResource("1_pcam")
 target = NodePath("../Player")
 
-[node name="VehicleInteraction" type="Node" parent="." unique_id=941030 node_paths=PackedStringArray("player", "walking_camera", "prompt_label", "message_label")]
+[node name="VehicleInteraction" type="Node" parent="." unique_id=941030 node_paths=PackedStringArray("player", "walking_camera", "prompt_label", "message_label", "death_screen")]
 script = ExtResource("1_vint")
 player = NodePath("../Player")
 walking_camera = NodePath("../PlayerCamera")
 prompt_label = NodePath("../Dashboard/Interaction/PromptLabel")
 message_label = NodePath("../Dashboard/Interaction/MessageLabel")
+death_screen = NodePath("../Dashboard/DeathOverlay")
 
 [node name="QuitHandler" type="Node" parent="." unique_id=941050]
 script = ExtResource("1_quit")
@@ -150,6 +152,57 @@ grow_vertical = 0
 theme_override_colors/font_color = Color(1, 0.72, 0.55, 1)
 theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
+
+[node name="DeathOverlay" type="ColorRect" parent="Dashboard" node_paths=PackedStringArray()]
+color = Color(0, 0, 0, 1)
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+modulate = Color(1, 1, 1, 0)
+script = ExtResource("27_death_screen")
+
+[node name="TitleLabel" type="Label" parent="Dashboard/DeathOverlay" unique_name_in_owner=true]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = -76.0
+offset_right = 300.0
+offset_bottom = -8.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 56
+text = "DEAD"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="Dashboard/DeathOverlay" unique_name_in_owner=true]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -300.0
+offset_top = 0.0
+offset_right = 300.0
+offset_bottom = 44.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_font_sizes/font_size = 24
+text = "You crashed."
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="Rancher" parent="." unique_id=1552428991 instance=ExtResource("19_rancher")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3167.4343, 38.272568, 55.382507)

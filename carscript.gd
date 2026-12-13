@@ -5,6 +5,7 @@ const KMH_PER_MS: float = 3.6
 const AIR_DENSITY: float = 1.225
 ## Matches Godot's default 3D gravity, which the project does not override.
 const GRAVITY: float = 9.8
+const DEATH_CRASH_SPEED_KMH: float = 100.0
 
 @export_group("Configuration")
 ## Chassis configuration for this vehicle. Contact settings are read each
@@ -104,6 +105,10 @@ var _wheel_visuals: Array[WheelVisual] = []
 ## Engine state at the end of the last frame, so the shut-down sound can be
 ## played once per shutdown instead of every frame the engine stays off.
 var _engine_was_running: bool = false
+var _crash_reported: bool = false
+var _speed_before_collision_kmh: float = 0.0
+
+signal high_speed_crash
 
 
 func _ready() -> void:
@@ -122,8 +127,9 @@ func _ready() -> void:
 	if _tire_effects.settings.particles_enabled and _tire_effects.settings.impact_dust_enabled:
 		_contact_dust = VehicleContactDust.new()
 		_contact_dust.effects = _tire_effects
-		max_contacts_reported = 8
-		contact_monitor = true
+	max_contacts_reported = 8
+	contact_monitor = true
+	body_entered.connect(_on_body_entered)
 
 	# A parked car writes the labels once, so the panel reads 0 / N / 0 instead of
 	# being blank while the player is on foot. Both cars write the same values at
@@ -164,6 +170,25 @@ func _capture_spawn() -> void:
 	_spawn_transform = global_transform
 
 
+func _on_body_entered(_body: Node) -> void:
+	if not controls_enabled or _crash_reported:
+		return
+
+	var impact_speed_kmh: float = maxf(
+		linear_velocity.length() * KMH_PER_MS, _speed_before_collision_kmh
+	)
+	if impact_speed_kmh < DEATH_CRASH_SPEED_KMH:
+		return
+
+	_crash_reported = true
+	controls_enabled = false
+	call_deferred("_emit_high_speed_crash")
+
+
+func _emit_high_speed_crash() -> void:
+	high_speed_crash.emit()
+
+
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if not _reset_requested:
 		if _contact_dust != null:
@@ -182,6 +207,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_speed_before_collision_kmh = linear_velocity.length() * KMH_PER_MS
+
 	if controls_enabled and Input.is_action_just_pressed("reset_vehicle"):
 		_reset_requested = true
 		sleeping = false
