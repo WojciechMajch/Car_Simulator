@@ -25,6 +25,10 @@ extends Resource
 ## Fraction of the geometric inside/outside steering difference at parking speed.
 @export_range(0.0, 1.0) var ackermann_strength: float = 0.92
 
+## Fraction of ordinary steering lock at highway speeds.
+@export_range(0.25, 1.0, 0.01) var highway_steering_lock: float = 0.49
+@export_range(12.0, 45.0, 0.5, "suffix:m/s") var full_speed_steering_limit: float = 28.0
+
 @export_group("Tires and Drift")
 ## Lateral force response to changes in slip angle.
 @export var lateral_grip: float = 3.0
@@ -46,6 +50,12 @@ extends Resource
 @export_range(0.0, 1.0) var drift_drive_grip: float = 0.85
 ## Fraction of rear longitudinal grip available to locked tires at speed.
 @export_range(0.0, 1.0) var drifting_handbrake_drag: float = 0.08
+
+## Helps the tire hold a side slope while it is still within its grip budget.
+@export_range(0.0, 1.0, 0.01) var cross_slope_support: float = 0.68
+## Torque share directed to the loaded wheel if the other wheel is airborne.
+@export_range(0.5, 1.0, 0.01) var single_contact_drive_share: float = 0.78
+@export_range(0.0, 0.35, 0.01) var tire_load_sensitivity: float = 0.10
 
 @export_group("Wheels and Brakes")
 @export_range(0.15, 0.8, 0.001, "suffix:m") var wheel_radius: float = 0.402
@@ -73,6 +83,8 @@ extends Resource
 @export var suspension_damping: float = 1680.0
 ## Extension damping per corner, in N*s/m.
 @export var suspension_rebound: float = 1050.0
+## Maximum compression-damper force as a multiple of static corner weight.
+@export_range(0.5, 3.0, 0.05) var compression_damping_limit: float = 1.55
 ## Anti-roll bar rate per axle, in N/m of left-right compression difference.
 @export_range(0.0, 30000.0, 100.0, "or_greater") var anti_roll_stiffness: float = 2800.0
 ## Uncompressed spring length, in m.

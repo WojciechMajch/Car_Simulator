@@ -84,6 +84,21 @@ func get_exit_position() -> Vector3:
 	return vehicle.to_global(exit_offset)
 
 
+func needs_recovery() -> bool:
+	return vehicle != null and vehicle.has_method("needs_manual_recovery") and vehicle.needs_manual_recovery()
+
+
+func can_recover() -> bool:
+	return (
+		not occupied and vehicle != null and vehicle.has_method("can_manually_recover")
+		and vehicle.can_manually_recover()
+	)
+
+
+func recover() -> bool:
+	return can_recover() and vehicle.begin_manual_recovery()
+
+
 ## Marks the seat taken or free. The vehicle's own controls follow, so driving
 ## input reaches the car only while someone sits here.
 func set_occupied(value: bool) -> void:

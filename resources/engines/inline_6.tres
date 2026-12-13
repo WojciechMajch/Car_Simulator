@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_specs")
 engine_name = "Inline 6, 6-speed"
-peak_engine_torque = 190.0
+peak_engine_torque = 205.0
 max_engine_power_kw = 195.0
 max_speed = 320.0
 idle_rpm = 900.0

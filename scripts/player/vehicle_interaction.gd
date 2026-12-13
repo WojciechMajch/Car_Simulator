@@ -24,6 +24,9 @@ signal seat_unoffered(seat: DriverSeat)
 signal vehicle_entered(seat: DriverSeat)
 signal vehicle_exited(seat: DriverSeat)
 
+const RECOVERY_HOLD_SECONDS: float = 2.0
+const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
+
 @export_group("Text")
 ## Shown while a free vehicle is in range.
 @export var enter_prompt: String = "Press F to enter vehicle"
@@ -53,22 +56,36 @@ signal vehicle_exited(seat: DriverSeat)
 var _occupied_seat: DriverSeat = null
 ## The free seat offered this frame, or null.
 var _nearest_seat: DriverSeat = null
+var _held_recovery_seat: DriverSeat
+var _recovery_seconds: float = 0.0
+var _recovery_progress: ProgressBar
 var _message_time_left: float = 0.0
 
 
 func _ready() -> void:
 	if not _has_references():
-		set_process(false)
+		set_physics_process(false)
 		set_process_unhandled_input(false)
 		return
 
+	_recovery_progress = ProgressBar.new()
+	_recovery_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_recovery_progress.show_percentage = false
+	_recovery_progress.max_value = RECOVERY_HOLD_SECONDS
+	_recovery_progress.set_anchor_and_offset(SIDE_LEFT, 0.5, -88.0)
+	_recovery_progress.set_anchor_and_offset(SIDE_RIGHT, 0.5, 88.0)
+	_recovery_progress.set_anchor_and_offset(SIDE_TOP, 1.0, 4.0)
+	_recovery_progress.set_anchor_and_offset(SIDE_BOTTOM, 1.0, 11.0)
+	prompt_label.add_child(_recovery_progress)
+	_recovery_progress.hide()
 	_show_message("")
 	_set_on_foot()
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_tick_message(delta)
 	_update_offered_seat()
+	_update_recovery(delta)
 
 
 ## Offers the nearest free vehicle and announces the change. Only the seat is
@@ -81,8 +98,9 @@ func _update_offered_seat() -> void:
 		_nearest_seat = _find_nearest_free_seat()
 
 	if prompt_label != null:
-		prompt_label.text = enter_prompt
-		prompt_label.visible = _nearest_seat != null
+		var recovery: bool = _nearest_seat != null and _nearest_seat.can_recover()
+		prompt_label.text = RECOVERY_PROMPT if recovery else enter_prompt
+		prompt_label.visible = _nearest_seat != null and (recovery or not _nearest_seat.needs_recovery())
 
 	if _nearest_seat == previous:
 		return
@@ -93,7 +111,35 @@ func _update_offered_seat() -> void:
 		seat_offered.emit(_nearest_seat)
 
 
+func _update_recovery(delta: float) -> void:
+	if not is_instance_valid(_held_recovery_seat):
+		_cancel_recovery()
+		return
+	if (
+		_occupied_seat != null or _nearest_seat != _held_recovery_seat
+		or not Input.is_action_pressed("interact") or not _held_recovery_seat.can_recover()
+	):
+		_cancel_recovery()
+		return
+
+	_recovery_seconds += delta
+	_recovery_progress.value = _recovery_seconds
+	if _recovery_seconds + 0.000001 >= RECOVERY_HOLD_SECONDS:
+		if not _held_recovery_seat.recover():
+			_show_message("No clear space to flip the vehicle here")
+		_cancel_recovery()
+
+
+func _cancel_recovery() -> void:
+	_held_recovery_seat = null
+	_recovery_seconds = 0.0
+	_recovery_progress.value = 0.0
+	_recovery_progress.hide()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_released("interact"):
+		_cancel_recovery()
 	if not event.is_action_pressed("interact"):
 		return
 
@@ -101,7 +147,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if _occupied_seat != null:
 		_try_exit()
-	elif _nearest_seat != null:
+		return
+
+	# Resolve range at the input edge as well as on the physics tick.
+	_update_offered_seat()
+	if _nearest_seat == null:
+		return
+	if _nearest_seat.can_recover():
+		_held_recovery_seat = _nearest_seat
+		_recovery_progress.show()
+	elif not _nearest_seat.needs_recovery():
 		_enter(_nearest_seat)
 
 
@@ -113,7 +168,7 @@ func _find_nearest_free_seat() -> DriverSeat:
 
 	for node: Node in get_tree().get_nodes_in_group(DriverSeat.GROUP):
 		var seat: DriverSeat = node as DriverSeat
-		if seat == null or seat.occupied:
+		if seat == null or seat.occupied or (seat.needs_recovery() and not seat.can_recover()):
 			continue
 
 		var distance: float = player.global_position.distance_to(seat.global_position)
