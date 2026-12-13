@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" path="res://vehicles/volkswerk_passant.tscn" id="23_passant"]
 [ext_resource type="PackedScene" path="res://vehicles/crawford_homestead.tscn" id="24_homestead"]
 [ext_resource type="PackedScene" path="res://vehicles/duke_contender.tscn" id="25_duke"]
+[ext_resource type="PackedScene" path="res://vehicles/chevelle_outrider.tscn" id="26_chevelle"]
 [ext_resource type="Environment" path="res://resources/environment/island_environment.tres" id="21_env"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
@@ -79,7 +80,7 @@ shadow_max_distance = 300.0
 script = ExtResource("1_isl")
 vehicle = NodePath("../Car")
 player = NodePath("../Player")
-parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath("../KingsleyEldoro"), NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender")]
+parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath("../KingsleyEldoro"), NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender"), NodePath("../ChevelleOutrider")]
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]
 
@@ -167,3 +168,6 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3127, 35, 66)
 
 [node name="DukeContender" parent="." instance=ExtResource("25_duke")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3117, 35, 44)
+
+[node name="ChevelleOutrider" parent="." instance=ExtResource("26_chevelle")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3107, 35, 66)
