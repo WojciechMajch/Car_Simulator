@@ -12,6 +12,7 @@ const NEEDLE := Color("#ff754e")
 
 var _vehicle: RigidBody3D
 var _drivetrain: Drivetrain
+var _fuel_tank: VehicleFuel
 var _speed: float
 var _rpm: float
 var _shell := StyleBoxFlat.new()
@@ -20,8 +21,10 @@ var _shell := StyleBoxFlat.new()
 func show_vehicle(vehicle: Node3D) -> void:
 	_vehicle = vehicle as RigidBody3D
 	_drivetrain = null
+	_fuel_tank = null
 	if _vehicle != null:
 		_drivetrain = _vehicle.get_node_or_null(^"Drivetrain") as Drivetrain
+		_fuel_tank = _vehicle.get_node_or_null(^"FuelTank") as VehicleFuel
 	visible = _drivetrain != null
 	set_process(visible)
 	if visible:
@@ -84,7 +87,30 @@ func _draw() -> void:
 		VehicleDamage.Stage.DESTROYED:
 			status = "VEHICLE DESTROYED"
 			status_color = Color("#ff754e")
+	if _fuel_tank != null and not _fuel_tank.has_fuel():
+		status = "OUT OF FUEL"
+		status_color = Color("#ff754e")
 	_center_text(status, Vector2(255, 151), 12, status_color)
+	_draw_fuel_level()
+
+
+func _draw_fuel_level() -> void:
+	if _fuel_tank == null or _fuel_tank.capacity_liters <= 0.0:
+		_center_text("FUEL --", Vector2(255, 164), 11, MUTED)
+		return
+	var fuel_fraction: float = clampf(_fuel_tank.fuel_liters / _fuel_tank.capacity_liters, 0.0, 1.0)
+	var fuel_color: Color = Color("#80e0a1")
+	if fuel_fraction <= 0.15:
+		fuel_color = Color("#ff754e")
+	elif fuel_fraction <= 0.35:
+		fuel_color = Color("#ffc178")
+	_center_text(
+		"FUEL %.1f / %.0f L" % [_fuel_tank.fuel_liters, _fuel_tank.capacity_liters],
+		Vector2(255, 164), 11, fuel_color
+	)
+	var bar := Rect2(Vector2(197, 169), Vector2(116, 5))
+	draw_rect(bar, Color("#35434b"))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * fuel_fraction, bar.size.y)), fuel_color)
 
 
 func _dial(center: Vector2, value: float, maximum: float, divisions: int, unit: String, redline: float = -1.0) -> void:

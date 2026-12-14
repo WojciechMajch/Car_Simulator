@@ -6,6 +6,8 @@
 script = ExtResource("1_stats")
 trunk_slots = 12
 vehicle_name = "Crawford Homestead"
+fuel_capacity_liters = 70.0
+initial_fuel_liters = 38.0
 mass = 2300.0
 front_weight_distribution = 0.56
 center_of_mass_height = 1.05

@@ -2,6 +2,7 @@ class_name PlayerEquipment
 extends Node
 
 const STARTER: ItemDefinition = preload("res://resources/items/revolver.tres")
+const STARTER_JERRY_CAN: JerryCanDefinition = preload("res://resources/items/jerry_can.tres")
 const SLOT_ACTIONS: Array[StringName] = [
 	&"inventory_1", &"inventory_2", &"inventory_3", &"inventory_4", &"inventory_5"
 ]
@@ -30,6 +31,7 @@ func _ready() -> void:
 	add_child(_audio)
 	_build_display()
 	inventory.put(0, STARTER)
+	inventory.put(1, STARTER_JERRY_CAN)
 	inventory.selection_changed.connect(_equip_selected)
 	_equip_selected()
 
@@ -128,9 +130,66 @@ func _equip_selected() -> void:
 		push_warning("Equipment view scene requires a Node3D root.")
 		return
 	_view_camera.add_child(_equipped)
+	if item is JerryCanDefinition and _equipped.has_method("set_fuel_liters"):
+		_equipped.call(
+			"set_fuel_liters",
+			float(inventory.states[inventory.selected].get("fuel_liters", 0.0)),
+			(item as JerryCanDefinition).capacity_liters
+		)
 	if item is RevolverDefinition and _equipped is RevolverView:
 		weapon = RevolverController.new()
 		weapon.configure(item, inventory.states[inventory.selected], _equipped, _camera, _audio)
+
+
+func transfer_fuel_to(target: Node, amount_liters: float) -> float:
+	if target == null:
+		return 0.0
+	var item: ItemDefinition = inventory.items[inventory.selected]
+	if not item is JerryCanDefinition:
+		return 0.0
+	var can: JerryCanDefinition = item as JerryCanDefinition
+	var state: Dictionary = inventory.states[inventory.selected]
+	var current: float = clampf(float(state.get("fuel_liters", 0.0)), 0.0, can.capacity_liters)
+	var moved: float = 0.0
+	var next_fuel: float = current
+	if target is FuelCache:
+		if not target.has_method("take_fuel"):
+			return 0.0
+		var room: float = can.capacity_liters - current
+		if room > 0.0:
+			moved = float(target.call("take_fuel", minf(room, amount_liters)))
+		next_fuel += moved
+	else:
+		if not target.has_method("accept_fuel"):
+			return 0.0
+		if current <= 0.0:
+			return 0.0
+		moved = float(target.call("accept_fuel", minf(current, amount_liters)))
+		next_fuel -= moved
+	if moved <= 0.0:
+		return 0.0
+	state["fuel_liters"] = next_fuel
+	inventory.states[inventory.selected] = state
+	if is_instance_valid(_equipped) and _equipped.has_method("set_fuel_liters"):
+		_equipped.call("set_fuel_liters", next_fuel, can.capacity_liters)
+	return moved
+
+
+func has_selected_jerry_can() -> bool:
+	return inventory.items[inventory.selected] is JerryCanDefinition
+
+
+func selected_jerry_can_fuel_liters() -> float:
+	if not has_selected_jerry_can():
+		return 0.0
+	return float(inventory.states[inventory.selected].get("fuel_liters", 0.0))
+
+
+func selected_jerry_can_has_room() -> bool:
+	var item: ItemDefinition = inventory.items[inventory.selected]
+	if not item is JerryCanDefinition:
+		return false
+	return selected_jerry_can_fuel_liters() < (item as JerryCanDefinition).capacity_liters
 
 
 func _build_display() -> void:

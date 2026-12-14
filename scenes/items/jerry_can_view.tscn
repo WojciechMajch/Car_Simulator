@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://Models/Jerry_Can/Jerry_Can.gltf" id="1_model"]
+[ext_resource type="Script" path="res://scripts/ui/jerry_can_view.gd" id="2_view"]
+
+[node name="JerryCanView" type="Node3D"]
+script = ExtResource("2_view")
+
+[node name="Model" parent="." instance=ExtResource("1_model")]
+transform = Transform3D(0.65, 0, 0, 0, 0.65, 0, 0, 0, 0.65, 0.28, -0.24, -0.62)
+
+[node name="FillLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.28, -0.04, -0.62)
+billboard = 1
+font_size = 30
+pixel_size = 0.004
+outline_size = 8
+modulate = Color(1, 0.94, 0.8, 1)
+text = "Jerry Can - 0% - 0.0 L"
