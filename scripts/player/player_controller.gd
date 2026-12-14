@@ -47,13 +47,14 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * (gravity_scale * delta)
 
-	if is_on_floor() and Input.is_action_just_pressed("foot_jump"):
-		velocity.y = jump_speed
 	if controls_locked:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		move_and_slide()
 		return
+
+	if is_on_floor() and Input.is_action_just_pressed("foot_jump"):
+		velocity.y = jump_speed
 
 	var speed_limit: float = run_speed if Input.is_action_pressed("foot_run") else walk_speed
 	var direction: Vector3 = _get_camera_relative_direction()

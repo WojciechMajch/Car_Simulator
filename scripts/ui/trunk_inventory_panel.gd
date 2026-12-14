@@ -3,7 +3,6 @@ extends Control
 
 const SLOT_SIZE: float = 58.0
 const GAP: float = 8.0
-const PLAYER_SLOTS: int = 5
 const TRUNK_COLUMNS: int = 6
 
 var player_inventory: PlayerInventory
@@ -12,11 +11,21 @@ var _drag_source: int = -1
 var _drag_trunk: bool = false
 
 
+func show_trunk(value: VehicleTrunk) -> void:
+	if is_instance_valid(trunk) and trunk.inventory.slots_changed.is_connected(queue_redraw):
+		trunk.inventory.slots_changed.disconnect(queue_redraw)
+	trunk = value
+	if trunk != null:
+		trunk.inventory.slots_changed.connect(queue_redraw)
+	_drag_source = -1
+	queue_redraw()
+
+
 func _draw() -> void:
-	if player_inventory == null or trunk == null or trunk.inventory == null:
+	if player_inventory == null or not is_instance_valid(trunk) or trunk.inventory == null:
 		return
 	var font: Font = get_theme_default_font()
-	var player_width: float = PLAYER_SLOTS * SLOT_SIZE + (PLAYER_SLOTS - 1) * GAP
+	var player_width: float = player_inventory.slot_count * (SLOT_SIZE + GAP) - GAP
 	var trunk_columns: int = mini(trunk.inventory.slot_count, TRUNK_COLUMNS)
 	var trunk_rows: int = ceili(float(trunk.inventory.slot_count) / float(TRUNK_COLUMNS))
 	var trunk_width: float = trunk_columns * SLOT_SIZE + (trunk_columns - 1) * GAP
@@ -40,7 +49,7 @@ func _draw_inventory(inventory: PlayerInventory, is_trunk: bool, left: float, to
 		var selected: bool = index == inventory.selected and not is_trunk
 		draw_rect(rect, Color("#39382f") if selected else Color("#1b201e"))
 		draw_rect(rect, Color("#e0b17c") if selected else Color("#737366"), false, 2.0 if selected else 1.0)
-		var item: ItemDefinition = inventory.items[index]
+		var item: ItemDefinition = inventory.item_at(index)
 		if item != null and item.icon != null:
 			draw_texture_rect(item.icon, rect.grow(-9.0), false)
 		if _drag_source == index and _drag_trunk == is_trunk:
@@ -48,7 +57,7 @@ func _draw_inventory(inventory: PlayerInventory, is_trunk: bool, left: float, to
 
 
 func _gui_input(event: InputEvent) -> void:
-	if not event is InputEventMouseButton:
+	if not is_instance_valid(trunk) or not event is InputEventMouseButton:
 		return
 	var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 	if mouse_event.button_index != MOUSE_BUTTON_LEFT:
@@ -58,8 +67,11 @@ func _gui_input(event: InputEvent) -> void:
 		if hit.is_empty():
 			return
 		var inventory: PlayerInventory = trunk.inventory if hit.trunk else player_inventory
+		if inventory.item_at(int(hit.index)) == null:
+			return
 		if mouse_event.shift_pressed:
-			_transfer_one(inventory, int(hit.index))
+			var target: PlayerInventory = player_inventory if inventory == trunk.inventory else trunk.inventory
+			inventory.move_to_empty(int(hit.index), target)
 			queue_redraw()
 			accept_event()
 			return
@@ -69,15 +81,17 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 	elif _drag_source >= 0:
 		var target: Dictionary = _slot_at(mouse_event.position)
-		if not target.is_empty() and bool(target.trunk) != _drag_trunk:
-			_move_or_swap(_drag_trunk, _drag_source, bool(target.trunk), int(target.index))
+		if not target.is_empty():
+			var source_inventory: PlayerInventory = trunk.inventory if _drag_trunk else player_inventory
+			var target_inventory: PlayerInventory = trunk.inventory if target.trunk else player_inventory
+			source_inventory.move_or_swap(_drag_source, target_inventory, int(target.index))
 		_drag_source = -1
 		queue_redraw()
 		accept_event()
 
 
 func _slot_at(position: Vector2) -> Dictionary:
-	var player_width: float = PLAYER_SLOTS * SLOT_SIZE + (PLAYER_SLOTS - 1) * GAP
+	var player_width: float = player_inventory.slot_count * (SLOT_SIZE + GAP) - GAP
 	var trunk_columns: int = mini(trunk.inventory.slot_count, TRUNK_COLUMNS)
 	var trunk_width: float = trunk_columns * SLOT_SIZE + (trunk_columns - 1) * GAP
 	var total_width: float = player_width + 90.0 + trunk_width
@@ -101,37 +115,3 @@ func _slot_at(position: Vector2) -> Dictionary:
 			if index < trunk.inventory.slot_count:
 				return {"trunk": true, "index": index}
 	return {}
-
-
-func _transfer_one(source: PlayerInventory, source_slot: int) -> void:
-	var target: PlayerInventory = player_inventory if source == trunk.inventory else trunk.inventory
-	var target_slot: int = _first_empty(target)
-	if target_slot >= 0:
-		_copy_slot(source, source_slot, target, target_slot)
-
-
-func _move_or_swap(source_trunk: bool, source_slot: int, target_trunk: bool, target_slot: int) -> void:
-	var source: PlayerInventory = trunk.inventory if source_trunk else player_inventory
-	var target: PlayerInventory = trunk.inventory if target_trunk else player_inventory
-	var source_item: ItemDefinition = source.items[source_slot]
-	var target_item: ItemDefinition = target.items[target_slot]
-	var source_state: Dictionary = source.states[source_slot].duplicate(true)
-	var target_state: Dictionary = target.states[target_slot].duplicate(true)
-	if source == target:
-		source.put_with_state(source_slot, target_item, target_state)
-		source.put_with_state(target_slot, source_item, source_state)
-		return
-	source.put_with_state(source_slot, target_item, target_state)
-	target.put_with_state(target_slot, source_item, source_state)
-
-
-func _copy_slot(source: PlayerInventory, source_slot: int, target: PlayerInventory, target_slot: int) -> void:
-	target.put_with_state(target_slot, source.items[source_slot], source.states[source_slot])
-	source.put(source_slot, null)
-
-
-func _first_empty(inventory: PlayerInventory) -> int:
-	for index in inventory.slot_count:
-		if inventory.items[index] == null:
-			return index
-	return -1

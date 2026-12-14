@@ -2,8 +2,7 @@ class_name EquipmentHud
 extends Control
 
 var inventory: PlayerInventory
-var rounds: int = -1
-var capacity: int
+var item_status: String
 
 
 func _draw() -> void:
@@ -20,10 +19,9 @@ func _draw() -> void:
 		draw_rect(rect, Color("#e0b17c") if selected else Color("#737366"), false, 2.0 if selected else 1.0)
 		draw_line(rect.position + Vector2(6, slot_size - 5), rect.end - Vector2(5, 5), Color("#302f27"))
 		draw_string(font, rect.position + Vector2(5, 13), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#e1d7bc"))
-		var item: ItemDefinition = inventory.items[i]
+		var item: ItemDefinition = inventory.item_at(i)
 		if item != null and item.icon != null:
 			draw_texture_rect(item.icon, rect.grow(-9.0), false)
-	if rounds >= 0:
-		var text: String = "%d / %d" % [rounds, capacity]
-		var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
-		draw_string(font, Vector2(size.x - width - 25.0, size.y - 26.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color("#e6d9bb"))
+	if not item_status.is_empty():
+		var width: float = font.get_string_size(item_status, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
+		draw_string(font, Vector2(size.x - width - 25.0, size.y - 26.0), item_status, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color("#e6d9bb"))

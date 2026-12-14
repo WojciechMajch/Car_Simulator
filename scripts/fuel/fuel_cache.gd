@@ -5,12 +5,14 @@ extends Node3D
 const GROUP: StringName = &"fuel_caches"
 const CAPACITY_LITERS: float = 250.0
 
-var fuel_liters: float = 7.5
+@export var fuel_liters: float = 7.5
 var fill_label: Label3D
 
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	if fill_label == null:
+		fill_label = get_node_or_null(^"FillLabel") as Label3D
 	_update_label()
 
 

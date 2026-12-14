@@ -59,6 +59,7 @@ var rock_color: Color = Color(0.7, 0.46, 0.36)
 
 var _rng := RandomNumberGenerator.new()
 var _road: Dictionary = {}
+var prop_exclusions: Array[Vector3] = []
 
 var _marking: StandardMaterial3D
 var _rail: StandardMaterial3D
@@ -95,7 +96,6 @@ func build(field: IslandHeightfield) -> void:
 	_build_guardrails(points, width)
 	_build_cracks(points, width)
 	_build_debris(points, width)
-	_build_wrecks(points, width)
 	_build_fuel_ruin(points, width, 0.34)
 	_build_shed_ruin(points, width, 0.66)
 	_build_tunnel(points)
@@ -397,6 +397,7 @@ func _build_debris(points: PackedVector3Array, width: float) -> void:
 		var offset := _rng.randf_range(width * 0.32, width * 0.62) * side
 		position += lateral * offset
 		position.y = heightfield.get_surface_height(position.x, position.z) + 0.2
+		prop_exclusions.append(Vector3(position.x, position.z, 1.5))
 		var scale_value := _rng.randf_range(0.5, 1.7)
 		var basis := Basis(Vector3.UP, _rng.randf_range(0.0, TAU)).scaled(
 			Vector3(scale_value, scale_value * _rng.randf_range(0.6, 1.1), scale_value)
@@ -415,61 +416,6 @@ func _build_debris(points: PackedVector3Array, width: float) -> void:
 	IslandCollision.add_trimesh(self, "DebrisCollision", debris_triangles)
 
 
-## Three abandoned cars: one on its wheels, one on its side against the shoulder
-## and one burned out in the middle of the eastbound lane.
-func _build_wrecks(points: PackedVector3Array, width: float) -> void:
-	_build_wreck(points, width, 0.18, -1.0, 0.0)
-	_build_wreck(points, width, 0.51, 1.0, deg_to_rad(16.0))
-	_build_wreck(points, width, 0.82, -1.0, deg_to_rad(-9.0))
-
-
-func _build_wreck(
-	points: PackedVector3Array,
-	width: float,
-	t: float,
-	side: float,
-	roll: float
-) -> void:
-	var position := _point_at(points, t)
-	var direction := _direction_at(points, t)
-	var lateral := Vector3(-direction.z, 0.0, direction.x)
-	position += lateral * side * width * 0.3
-	position.y = heightfield.get_surface_height(position.x, position.z) + 0.35
-
-	var wreck := Node3D.new()
-	wreck.position = position
-	wreck.rotation = Vector3(0.0, atan2(direction.x, direction.z), roll)
-	add_child(wreck)
-
-	var body := BoxMesh.new()
-	body.size = Vector3(1.9, 0.7, 4.4)
-	_add_mesh(wreck, body, _rusty, Vector3(0.0, 0.35, 0.0))
-
-	var cabin := BoxMesh.new()
-	cabin.size = Vector3(1.7, 0.6, 2.0)
-	_add_mesh(wreck, cabin, _rusty, Vector3(0.0, 0.95, -0.2))
-
-	var wheel := CylinderMesh.new()
-	wheel.top_radius = 0.36
-	wheel.bottom_radius = 0.36
-	wheel.height = 0.24
-	wheel.radial_segments = 8
-
-	for x: float in [-0.95, 0.95]:
-		for z: float in [-1.45, 1.55]:
-			var instance := _add_mesh(wreck, wheel, _dark, Vector3(x, 0.02, z))
-			instance.rotation = Vector3(0.0, 0.0, PI * 0.5)
-
-	var collider := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(2.0, 1.5, 4.5)
-	shape.shape = box
-	shape.position = Vector3(0.0, 0.7, 0.0)
-	collider.add_child(shape)
-	wreck.add_child(collider)
-
-
 ## The abandoned gas station beside the highway: a cracked forecourt, a faded
 ## red-and-white canopy on four pillars (one buckled), two pump islands, a shop
 ## with blind windows and a sagging roof edge, and a tall price sign at the road.
@@ -484,7 +430,9 @@ func _build_fuel_ruin(points: PackedVector3Array, width: float, t: float) -> voi
 
 	var ruin := Node3D.new()
 	ruin.name = "GasStation"
+	ruin.add_to_group(&"salvage_landmarks", true)
 	ruin.position = position + lateral * (width * 0.5 + 15.0)
+	prop_exclusions.append(Vector3(ruin.position.x, ruin.position.z, 24.0))
 	# The forecourt is built at the height of its own ground, not of the road
 	# centreline it was measured from, so it sits in the shoulder instead of
 	# floating over it.
@@ -605,7 +553,9 @@ func _build_shed_ruin(points: PackedVector3Array, width: float, t: float) -> voi
 	var yaw := atan2(direction.x, direction.z)
 
 	var ruin := Node3D.new()
+	ruin.add_to_group(&"salvage_landmarks", true)
 	ruin.position = position + lateral * (width * 0.5 + 10.0)
+	prop_exclusions.append(Vector3(ruin.position.x, ruin.position.z, 12.0))
 	ruin.position.y = heightfield.get_surface_height(ruin.position.x, ruin.position.z)
 	ruin.rotation.y = yaw + 0.18
 	add_child(ruin)
@@ -638,6 +588,7 @@ func _build_tunnel(points: PackedVector3Array) -> void:
 	var portal := Node3D.new()
 	portal.name = "TunnelPortal"
 	portal.position = last + direction * 2.0
+	prop_exclusions.append(Vector3(portal.position.x, portal.position.z, 33.0))
 	portal.basis = Basis.looking_at(direction, Vector3.UP)
 	add_child(portal)
 
@@ -762,6 +713,7 @@ func _build_cliff_end(points: PackedVector3Array, width: float) -> void:
 	var node := Node3D.new()
 	node.name = "CliffEnd"
 	node.position = first
+	prop_exclusions.append(Vector3(first.x, first.z, 25.0))
 	node.rotation = Vector3(0.0, atan2(direction.x, direction.z), 0.0)
 	add_child(node)
 

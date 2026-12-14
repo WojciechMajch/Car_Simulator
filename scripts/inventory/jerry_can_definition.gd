@@ -6,3 +6,11 @@ extends ItemDefinition
 
 func create_state() -> Dictionary:
 	return {"fuel_liters": 0.0}
+
+
+func equip(
+	state: Dictionary, model: Node3D, _camera: PlayerCamera, _audio: AudioStreamPlayer
+) -> EquippedItem:
+	var behavior := EquippedJerryCan.new()
+	behavior.configure(capacity_liters, state, model)
+	return behavior

@@ -1,5 +1,5 @@
 class_name RevolverController
-extends RefCounted
+extends EquippedItem
 
 const SHOT = preload("res://Sounds/revolver/shot.wav")
 const DRY = preload("res://Sounds/revolver/dry.wav")
@@ -37,6 +37,22 @@ func configure(
 	_smoke.direction = Vector3.FORWARD
 	_smoke.gravity = Vector3(0, 0.7, 0)
 	view.position = Vector3(0.225, -0.37, -0.41)
+
+
+func primary_action() -> void:
+	fire()
+
+
+func secondary_action() -> void:
+	reload()
+
+
+func aim_weight() -> float:
+	return aim
+
+
+func status_text() -> String:
+	return "%d / %d" % [rounds(), definition.capacity]
 
 
 func rounds() -> int:
