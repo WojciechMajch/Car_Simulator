@@ -17,3 +17,15 @@ var capacity: int:
 
 func create_state() -> Dictionary:
 	return {"rounds": capacity, "chamber": 0}
+
+
+func equip(
+	state: Dictionary, model: Node3D, camera: PlayerCamera, audio: AudioStreamPlayer
+) -> EquippedItem:
+	var revolver_view := model as RevolverView
+	if revolver_view == null:
+		push_warning("Revolver view scene requires a RevolverView root.")
+		return super.equip(state, model, camera, audio)
+	var behavior := RevolverController.new()
+	behavior.configure(self, state, revolver_view, camera, audio)
+	return behavior

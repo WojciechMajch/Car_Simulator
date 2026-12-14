@@ -4,7 +4,10 @@
 
 [resource]
 script = ExtResource("1_stats")
+trunk_slots = 12
 vehicle_name = "Crawford Rancher"
+fuel_capacity_liters = 70.0
+initial_fuel_liters = 40.0
 mass = 2600.0
 front_weight_distribution = 0.57
 center_of_mass_height = 1.1

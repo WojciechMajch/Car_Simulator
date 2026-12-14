@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_car"]
 [ext_resource type="PackedScene" uid="uid://bjswadjq3bphf" path="res://Models/Crawford_Homestead/Crawford_Homestead.gltf" id="2_model"]
@@ -10,6 +10,8 @@
 [ext_resource type="PackedScene" uid="uid://bdq4hm2xk8rta" path="res://scripts/audio/hard_acceleration_audio.tscn" id="8_hard"]
 [ext_resource type="Script" uid="uid://rw0irfl17gdc" path="res://CameraFollowCar.gd" id="9_cam"]
 [ext_resource type="Script" uid="uid://dorwkkjv0mjpk" path="res://scripts/vehicle/driver_seat.gd" id="10_seat"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_trunk.gd" id="11_trunk"]
+[ext_resource type="Script" path="res://scripts/fuel/vehicle_fuel.gd" id="12_fuel"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_body"]
 friction = 0.35
@@ -36,6 +38,12 @@ wheels = [NodePath("car_model/Wheel_1"), NodePath("car_model/Wheel_2"), NodePath
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 1.25, 0)
 
 [node name="MountPoints" type="Node3D" parent="."]
+[node name="FuelTank" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.1, -0.5)
+script = ExtResource("12_fuel")
+[node name="Trunk" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 2.45)
+script = ExtResource("11_trunk")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)

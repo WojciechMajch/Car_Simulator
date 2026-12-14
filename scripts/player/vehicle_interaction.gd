@@ -27,6 +27,7 @@ signal vehicle_exited(seat: DriverSeat)
 const GROUP: StringName = &"player_interactions"
 const RECOVERY_HOLD_SECONDS: float = 2.0
 const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
+const FUEL_TRANSFER_RATE_LITERS_PER_SECOND: float = 2.5
 
 @export_group("Text")
 ## Shown while a free vehicle is in range.
@@ -38,6 +39,10 @@ const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
 ## How close the player must stand to a seat to be offered it, in m.
 @export var interaction_range: float = 3.5
 @export_range(0.5, 6.0, 0.1) var scrap_pickup_distance: float = 2.8
+## Maximum distance from a car's rear marker for trunk interaction, in m.
+@export var trunk_range: float = 3.5
+## Maximum distance from a fuel cache or vehicle fuel point, in m.
+@export var fuel_range: float = 3.25
 ## The highest road speed an exit is allowed at, in km/h.
 @export var max_exit_speed_kmh: float = 2.0
 ## How long a refusal message stays up, in s.
@@ -58,13 +63,14 @@ const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
 var _occupied_seat: DriverSeat = null
 ## The free seat offered this frame, or null.
 var _nearest_seat: DriverSeat = null
-var _offered_scrap: MetalScrapPickup
+var _offered_pickup: ItemPickup
 var _equipment: PlayerEquipment
 var _interact_requested: bool
 var _held_recovery_seat: DriverSeat
 var _recovery_seconds: float = 0.0
 var _recovery_progress: ProgressBar
 var _message_time_left: float = 0.0
+var _fuel_target: Node3D
 
 
 func _ready() -> void:
@@ -91,29 +97,28 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_message(delta)
+	_tick_fueling(delta)
 	_update_offered_seat()
 	if _interact_requested:
 		_interact_requested = false
-		if _occupied_seat == null:
+		if _occupied_seat == null and not _trunk_open():
 			_interact_on_foot()
 		_update_offered_seat()
 	_update_recovery(delta)
 
 
-## Offers the nearest free vehicle and announces the change. Only the seat is
-## kept, so nothing here remembers a particular car between offers.
-func _find_aimed_scrap() -> MetalScrapPickup:
+func _find_aimed_pickup() -> ItemPickup:
 	if _equipment == null or not player.active:
 		return null
 	var origin: Vector3 = walking_camera.global_position
 	var ray := PhysicsRayQueryParameters3D.create(origin,
 		origin - walking_camera.global_basis.z * scrap_pickup_distance,
-		player.collision_mask | MetalScrapPickup.QUERY_LAYER, [player.get_rid()])
+		player.collision_mask | ItemPickup.QUERY_LAYER, [player.get_rid()])
 	ray.collide_with_areas = true
 	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
-	var scrap := hit.get("collider") as MetalScrapPickup
-	if scrap != null and not scrap.collected:
-		return scrap
+	var pickup := hit.get("collider") as ItemPickup
+	if pickup != null and pickup.item != null and not pickup.collected:
+		return pickup
 	return null
 
 
@@ -121,21 +126,14 @@ func _update_offered_seat() -> void:
 	var previous: DriverSeat = _nearest_seat
 
 	_nearest_seat = null
-	_offered_scrap = null
-	if _occupied_seat == null:
+	_offered_pickup = null
+	if _occupied_seat == null and not _trunk_open():
 		if not is_instance_valid(_held_recovery_seat):
-			_offered_scrap = _find_aimed_scrap()
-		if _offered_scrap == null:
+			_offered_pickup = _find_aimed_pickup()
+		if _offered_pickup == null:
 			_nearest_seat = _find_nearest_free_seat()
 
-	if prompt_label != null:
-		var recovery: bool = _nearest_seat != null and _nearest_seat.can_recover()
-		if _offered_scrap != null:
-			prompt_label.text = "Press F to pick up Metal Scrap"
-			prompt_label.show()
-		else:
-			prompt_label.text = RECOVERY_PROMPT if recovery else enter_prompt
-			prompt_label.visible = _nearest_seat != null and (recovery or not _nearest_seat.needs_recovery())
+	_update_interaction_prompt()
 
 	if _nearest_seat == previous:
 		return
@@ -144,6 +142,29 @@ func _update_offered_seat() -> void:
 		seat_unoffered.emit(previous)
 	if _nearest_seat != null:
 		seat_offered.emit(_nearest_seat)
+
+
+func _update_interaction_prompt() -> void:
+	var prompts: PackedStringArray = []
+	if _occupied_seat == null and not _trunk_open():
+		if _offered_pickup != null:
+			prompts.append("Press F to pick up %s" % _offered_pickup.item.item_name)
+		elif _nearest_seat != null:
+			if _nearest_seat.can_recover():
+				prompts.append(RECOVERY_PROMPT)
+			elif not _nearest_seat.needs_recovery():
+				prompts.append(enter_prompt)
+		var fuel_target: Node3D = _fuel_target if is_instance_valid(_fuel_target) else _find_nearest_fuel_target()
+		if fuel_target != null:
+			prompts.append("Hold E to fill Jerry Can" if fuel_target is FuelCache else "Hold E to refuel car")
+		if _find_nearest_trunk() != null:
+			prompts.append("Shift + E for trunk" if fuel_target != null else "Press E to open trunk")
+	prompt_label.text = "    ·    ".join(prompts)
+	prompt_label.visible = not prompts.is_empty()
+
+
+func _trunk_open() -> bool:
+	return _equipment != null and _equipment.is_trunk_open()
 
 
 func _update_recovery(delta: float) -> void:
@@ -173,6 +194,21 @@ func _cancel_recovery() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_released("trunk_interact"):
+		_fuel_target = null
+		return
+	if event.is_action_pressed("trunk_interact") and _occupied_seat == null:
+		get_viewport().set_input_as_handled()
+		if _equipment == null:
+			return
+		if _trunk_open():
+			_equipment.close_trunk()
+			return
+		var prefer_trunk: bool = event is InputEventWithModifiers and event.shift_pressed
+		_fuel_target = null if prefer_trunk else _find_nearest_fuel_target()
+		if _fuel_target == null:
+			_equipment.open_trunk(_find_nearest_trunk())
+		return
 	if event.is_action_released("interact"):
 		_cancel_recovery()
 	if not event.is_action_pressed("interact"):
@@ -188,8 +224,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _interact_on_foot() -> void:
-	if _offered_scrap != null:
-		if not _offered_scrap.collect(_equipment.inventory):
+	if _offered_pickup != null:
+		if not _offered_pickup.collect(_equipment.inventory):
 			_show_message("Inventory full")
 		return
 	if _nearest_seat == null:
@@ -218,6 +254,68 @@ func _find_nearest_free_seat() -> DriverSeat:
 			nearest_distance = distance
 
 	return nearest
+
+
+func _find_nearest_trunk() -> VehicleTrunk:
+	if _occupied_seat != null:
+		return null
+	var nearest: VehicleTrunk = null
+	var nearest_distance: float = trunk_range
+	for node: Node in get_tree().get_nodes_in_group(VehicleTrunk.GROUP):
+		var trunk: VehicleTrunk = node as VehicleTrunk
+		if trunk == null or trunk.is_open:
+			continue
+		var distance: float = player.global_position.distance_to(trunk.global_position)
+		if distance <= nearest_distance:
+			nearest = trunk
+			nearest_distance = distance
+	return nearest
+
+
+func _find_nearest_fuel_target() -> Node3D:
+	if _occupied_seat != null or _equipment == null:
+		return null
+	var can := _equipment.equipped_item as EquippedJerryCan
+	if can == null:
+		return null
+	var nearest: Node3D = null
+	var nearest_distance: float = fuel_range
+	for node: Node in get_tree().get_nodes_in_group(FuelCache.GROUP):
+		var cache: FuelCache = node as FuelCache
+		if cache == null or cache.fuel_liters <= 0.0 or not can.has_room():
+			continue
+		var distance: float = player.global_position.distance_to(cache.global_position)
+		if distance <= nearest_distance:
+			nearest = cache
+			nearest_distance = distance
+	for node: Node in get_tree().get_nodes_in_group(VehicleFuel.GROUP):
+		var tank: VehicleFuel = node as VehicleFuel
+		if (
+			tank == null or tank.fuel_liters >= tank.capacity_liters
+			or can.fuel_liters() <= 0.0
+		):
+			continue
+		var distance: float = player.global_position.distance_to(tank.global_position)
+		if distance <= nearest_distance:
+			nearest = tank
+			nearest_distance = distance
+	return nearest
+
+
+func _tick_fueling(delta: float) -> void:
+	if not is_instance_valid(_fuel_target):
+		_fuel_target = null
+		return
+	var can: EquippedJerryCan = _equipment.equipped_item as EquippedJerryCan if _equipment != null else null
+	if (
+		_occupied_seat != null or can == null or _trunk_open()
+		or not Input.is_action_pressed("trunk_interact")
+		or player.global_position.distance_to(_fuel_target.global_position) > fuel_range
+	):
+		_fuel_target = null
+		return
+	if can.transfer_fuel(_fuel_target, FUEL_TRANSFER_RATE_LITERS_PER_SECOND * delta) <= 0.0:
+		_fuel_target = null
 
 
 func _enter(seat: DriverSeat) -> void:

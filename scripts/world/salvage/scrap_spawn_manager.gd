@@ -149,7 +149,7 @@ func _probe(space: PhysicsDirectSpaceState3D, at: Vector2) -> Dictionary:
 		return {}
 	var clearance := PhysicsShapeQueryParameters3D.new()
 	clearance.shape = _obstruction
-	clearance.collision_mask = WORLD_MASK | MetalScrapPickup.QUERY_LAYER
+	clearance.collision_mask = WORLD_MASK | ItemPickup.QUERY_LAYER
 	clearance.collide_with_areas = true
 	clearance.exclude = [hit.rid]
 	var point: Vector3 = hit.position

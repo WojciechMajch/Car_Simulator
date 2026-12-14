@@ -4,7 +4,10 @@
 
 [resource]
 script = ExtResource("1_stats")
+trunk_slots = 6
 vehicle_name = "Sedan"
+fuel_capacity_liters = 52.0
+initial_fuel_liters = 30.0
 mass = 1200.0
 front_weight_distribution = 0.53
 center_of_mass_height = 0.68

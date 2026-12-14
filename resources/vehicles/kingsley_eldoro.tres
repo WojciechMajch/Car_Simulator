@@ -4,7 +4,10 @@
 
 [resource]
 script = ExtResource("1_stats")
+trunk_slots = 10
 vehicle_name = "Kingsley Eldoro"
+fuel_capacity_liters = 65.0
+initial_fuel_liters = 36.0
 mass = 1950.0
 front_weight_distribution = 0.55
 center_of_mass_height = 0.82

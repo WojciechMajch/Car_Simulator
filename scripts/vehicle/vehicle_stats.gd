@@ -4,6 +4,12 @@ extends Resource
 ## ratios live in its EngineSpecs resource.
 
 @export var vehicle_name: String = "Sedan"
+## Number of item slots in this vehicle's trunk.
+@export_range(4, 12, 1) var trunk_slots: int = 6
+## Maximum fuel carried by the vehicle, in litres.
+@export_range(45.0, 70.0, 1.0, "suffix:L") var fuel_capacity_liters: float = 55.0
+## Fuel in the tank when the vehicle is created, in litres.
+@export_range(0.0, 70.0, 0.5, "suffix:L") var initial_fuel_liters: float = 30.0
 
 @export_group("Mass")
 ## Body mass in kg.

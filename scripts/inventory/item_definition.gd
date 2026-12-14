@@ -8,3 +8,9 @@ extends Resource
 
 func create_state() -> Dictionary:
 	return {}
+
+
+func equip(
+	_state: Dictionary, _model: Node3D, _camera: PlayerCamera, _audio: AudioStreamPlayer
+) -> EquippedItem:
+	return EquippedItem.new()

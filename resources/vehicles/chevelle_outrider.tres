@@ -4,7 +4,10 @@
 
 [resource]
 script = ExtResource("1_stats")
+trunk_slots = 8
 vehicle_name = "Chevelle Outrider"
+fuel_capacity_liters = 60.0
+initial_fuel_liters = 34.0
 mass = 1700.0
 front_weight_distribution = 0.55
 center_of_mass_height = 0.84
