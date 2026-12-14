@@ -28,6 +28,8 @@ const GROUP: StringName = &"player_interactions"
 const RECOVERY_HOLD_SECONDS: float = 2.0
 const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
 const FUEL_TRANSFER_RATE_LITERS_PER_SECOND: float = 2.5
+const TOW_BAR_RADIUS: float = 0.055
+const TOW_CONNECTION_DISTANCE: float = 3.5
 
 @export_group("Text")
 ## Shown while a free vehicle is in range.
@@ -71,6 +73,10 @@ var _recovery_seconds: float = 0.0
 var _recovery_progress: ProgressBar
 var _message_time_left: float = 0.0
 var _fuel_target: Node3D
+var _towed_vehicle: RigidBody3D
+var _tow_bar: RigidBody3D
+var _tow_rear_joint: PinJoint3D
+var _tow_front_joint: PinJoint3D
 
 
 func _ready() -> void:
@@ -98,6 +104,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_tick_message(delta)
 	_tick_fueling(delta)
+	_update_tow_bar()
 	_update_offered_seat()
 	if _interact_requested:
 		_interact_requested = false
@@ -146,7 +153,12 @@ func _update_offered_seat() -> void:
 
 func _update_interaction_prompt() -> void:
 	var prompts: PackedStringArray = []
-	if _occupied_seat == null and not _trunk_open():
+	if _occupied_seat != null:
+		if is_instance_valid(_towed_vehicle):
+			prompts.append("Press T to detach tow bar")
+		elif _find_nearby_tow_target() != null:
+			prompts.append("Press T to tow vehicle")
+	elif not _trunk_open():
 		if _offered_pickup != null:
 			prompts.append("Press F to pick up %s" % _offered_pickup.item.item_name)
 		elif _nearest_seat != null:
@@ -194,6 +206,10 @@ func _cancel_recovery() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("tow_vehicle") and _occupied_seat != null:
+		get_viewport().set_input_as_handled()
+		_toggle_tow()
+		return
 	if event.is_action_released("trunk_interact"):
 		_fuel_target = null
 		return
@@ -362,6 +378,7 @@ func _try_exit() -> void:
 	if seat.get_speed_kmh() > max_exit_speed_kmh:
 		_show_message(moving_message)
 		return
+	_detach_tow()
 
 	var exit_position: Vector3 = _find_ground(seat.get_exit_position(), seat)
 	var seat_camera: DrivingCamera = seat.get_driving_camera()
@@ -406,6 +423,158 @@ func get_occupied_vehicle() -> Node3D:
 		return null
 
 	return _occupied_seat.get_vehicle()
+
+
+func _toggle_tow() -> void:
+	if is_instance_valid(_towed_vehicle):
+		_detach_tow()
+		return
+	var target: RigidBody3D = _find_nearby_tow_target()
+	if target == null:
+		return
+	_towed_vehicle = target
+	var towing_vehicle: Node3D = get_occupied_vehicle()
+	var rear_anchor: Vector3 = _get_vehicle_tow_anchor(towing_vehicle, false)
+	var front_anchor: Vector3 = _get_vehicle_tow_anchor(target, true)
+	_create_tow_bar(rear_anchor, front_anchor, towing_vehicle as RigidBody3D, target)
+	if target.has_method("set_being_towed"):
+		target.set_being_towed(true)
+
+
+func _detach_tow() -> void:
+	if is_instance_valid(_towed_vehicle) and _towed_vehicle.has_method("set_being_towed"):
+		_towed_vehicle.set_being_towed(false)
+	_towed_vehicle = null
+	if is_instance_valid(_tow_bar):
+		_tow_bar.queue_free()
+	if is_instance_valid(_tow_rear_joint):
+		_tow_rear_joint.queue_free()
+	if is_instance_valid(_tow_front_joint):
+		_tow_front_joint.queue_free()
+	_tow_bar = null
+	_tow_rear_joint = null
+	_tow_front_joint = null
+
+
+func _find_nearby_tow_target() -> RigidBody3D:
+	if _occupied_seat == null:
+		return null
+	var towing_vehicle: Node3D = _occupied_seat.get_vehicle()
+	if towing_vehicle == null:
+		return null
+	var rear_anchor: Vector3 = _get_vehicle_tow_anchor(towing_vehicle, false)
+	var nearest_target: RigidBody3D
+	var nearest_distance: float = TOW_CONNECTION_DISTANCE
+	for node: Node in get_tree().get_nodes_in_group(&"towable_vehicles"):
+		var target: RigidBody3D = node as RigidBody3D
+		if target == null or target == towing_vehicle or target.has_method("is_destroyed") and target.is_destroyed():
+			continue
+		var front_anchor: Vector3 = _get_vehicle_tow_anchor(target, true)
+		var distance: float = rear_anchor.distance_to(front_anchor)
+		if distance <= nearest_distance:
+			nearest_target = target
+			nearest_distance = distance
+	return nearest_target
+
+
+## Returns the middle of the chassis' front or rear edge in world space.
+## Collision bounds vary with the vehicle model, so the bar ends at each car's
+## actual body edge instead of using one guessed offset for every vehicle.
+func _get_vehicle_tow_anchor(vehicle: Node3D, at_front: bool) -> Vector3:
+	var chassis: CollisionShape3D = vehicle.get_node_or_null(^"CollisionShape3D") as CollisionShape3D
+	if chassis == null or chassis.shape == null:
+		return vehicle.to_global(Vector3(0.0, 1.1, -2.7 if at_front else 2.7))
+	var debug_mesh: Mesh = chassis.shape.get_debug_mesh()
+	if debug_mesh == null:
+		return vehicle.to_global(Vector3(0.0, 1.1, -2.7 if at_front else 2.7))
+	var shape_bounds: AABB = debug_mesh.get_aabb()
+	var vehicle_bounds: AABB
+	var has_bounds: bool = false
+	for corner_index: int in range(8):
+		var corner := Vector3(
+			shape_bounds.end.x if corner_index % 2 == 1 else shape_bounds.position.x,
+			shape_bounds.end.y if (corner_index / 2) % 2 == 1 else shape_bounds.position.y,
+			shape_bounds.end.z if corner_index >= 4 else shape_bounds.position.z
+		)
+		var vehicle_point: Vector3 = vehicle.to_local(chassis.to_global(corner))
+		if has_bounds:
+			vehicle_bounds = vehicle_bounds.expand(vehicle_point)
+		else:
+			vehicle_bounds = AABB(vehicle_point, Vector3.ZERO)
+			has_bounds = true
+	var z: float = vehicle_bounds.position.z if at_front else vehicle_bounds.end.z
+	var y: float = vehicle_bounds.position.y + vehicle_bounds.size.y * 0.5
+	var local_anchor := Vector3(
+		vehicle_bounds.position.x + vehicle_bounds.size.x * 0.5,
+		y,
+		z
+	)
+	return vehicle.to_global(local_anchor)
+
+
+func _create_tow_bar(
+	rear_anchor: Vector3, front_anchor: Vector3, towing_vehicle: RigidBody3D, target: RigidBody3D
+) -> void:
+	if towing_vehicle == null or target == null:
+		return
+	var separation: Vector3 = front_anchor - rear_anchor
+	var bar_length: float = maxf(separation.length(), TOW_BAR_RADIUS * 2.0)
+	var mesh: CylinderMesh = CylinderMesh.new()
+	mesh.top_radius = TOW_BAR_RADIUS
+	mesh.bottom_radius = TOW_BAR_RADIUS
+	mesh.height = bar_length
+	var material: StandardMaterial3D = StandardMaterial3D.new()
+	material.albedo_color = Color(0.48, 0.51, 0.54)
+	material.metallic = 0.82
+	material.roughness = 0.28
+	var bar_body := RigidBody3D.new()
+	bar_body.name = "TowBarBody"
+	bar_body.mass = 8.0
+	bar_body.gravity_scale = 0.0
+	bar_body.collision_layer = 0
+	bar_body.collision_mask = 0
+	bar_body.continuous_cd = true
+	bar_body.global_transform = Transform3D(
+		Basis(Quaternion(Vector3.UP, separation.normalized())),
+		(rear_anchor + front_anchor) * 0.5
+	)
+	_tow_bar = bar_body
+	var bar_mesh := MeshInstance3D.new()
+	bar_mesh.name = "MetalRod"
+	bar_mesh.mesh = mesh
+	bar_mesh.material_override = material
+	bar_body.add_child(bar_mesh)
+	var bar_collision := CollisionShape3D.new()
+	var collision_capsule := CapsuleShape3D.new()
+	collision_capsule.radius = TOW_BAR_RADIUS
+	collision_capsule.height = bar_length
+	bar_collision.shape = collision_capsule
+	bar_body.add_child(bar_collision)
+	add_child(bar_body)
+	_tow_rear_joint = _create_tow_joint("TowRearJoint", towing_vehicle, bar_body, rear_anchor)
+	_tow_front_joint = _create_tow_joint("TowFrontJoint", bar_body, target, front_anchor)
+
+
+func _create_tow_joint(
+	joint_name: String, body_a: RigidBody3D, body_b: RigidBody3D, anchor: Vector3
+) -> PinJoint3D:
+	var joint := PinJoint3D.new()
+	joint.name = joint_name
+	add_child(joint)
+	joint.global_position = anchor
+	joint.node_a = joint.get_path_to(body_a)
+	joint.node_b = joint.get_path_to(body_b)
+	return joint
+
+
+func _update_tow_bar() -> void:
+	if not is_instance_valid(_towed_vehicle):
+		if _towed_vehicle != null:
+			_detach_tow()
+		return
+	var towing_vehicle: Node3D = get_occupied_vehicle()
+	if towing_vehicle == null:
+		_detach_tow()
 
 
 ## A downward probe from the door, so the player lands on the terrain, the
