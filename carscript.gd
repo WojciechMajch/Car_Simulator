@@ -36,6 +36,12 @@ const GRAVITY: float = 9.8
 @export_group("Tire Effects")
 @export var tire_effect_settings: TireEffectSettings = TireEffectSettings.new()
 
+@export_group("Damage")
+@export var damage_settings: VehicleDamageSettings = VehicleDamageSettings.new()
+
+var _damage: VehicleDamage
+var _missing_wheels: Dictionary = {}
+
 @export_group("Occupancy")
 ## Set by the driver's seat. While false the car still simulates - engine, idle,
 ## audio and dashboard keep running - but every driving input is ignored and the
@@ -83,23 +89,9 @@ var _tire_effects: TireEffects
 var _contact_dust: VehicleContactDust
 var _contact_ray: PhysicsRayQueryParameters3D
 var _spawn_transform: Transform3D
+var _manual_recovery := VehicleRecovery.new()
 var _reset_requested: bool = false
 var _wheel_visuals: Array[WheelVisual] = []
-
-## The level's dashboard, looked up softly because a vehicle scene also loads on
-## its own; a car without a dashboard simply writes no readout.
-@onready var rpm_label: Label = get_node_or_null(
-	^"../Dashboard/panel/VBoxContainer/RPMlabel"
-) as Label
-@onready var gear_label: Label = get_node_or_null(
-	^"../Dashboard/panel/VBoxContainer/Gearlabel"
-) as Label
-@onready var speed_label: Label = get_node_or_null(
-	^"../Dashboard/panel/VBoxContainer/Speedlabel"
-) as Label
-@onready var mode_label: Label = get_node_or_null(
-	^"../Dashboard/panel/VBoxContainer/Modelabel"
-) as Label
 
 ## Engine state at the end of the last frame, so the shut-down sound can be
 ## played once per shutdown instead of every frame the engine stays off.
@@ -107,6 +99,11 @@ var _engine_was_running: bool = false
 
 
 func _ready() -> void:
+	_damage = VehicleDamage.new()
+	_damage.name = "VehicleDamage"
+	_damage.body = self
+	_damage.settings = damage_settings if damage_settings != null else VehicleDamageSettings.new()
+	add_child(_damage)
 	apply_stats()
 	apply_engine_specs()
 	_contact_ray = PhysicsRayQueryParameters3D.create(
@@ -125,10 +122,6 @@ func _ready() -> void:
 		max_contacts_reported = 8
 		contact_monitor = true
 
-	# A parked car writes the labels once, so the panel reads 0 / N / 0 instead of
-	# being blank while the player is on foot. Both cars write the same values at
-	# rest, so the order they load in does not matter.
-	update_dashboard()
 
 
 ## Uses the assigned handling resource directly so Inspector changes to tire,
@@ -181,7 +174,47 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		seat.get_driving_camera().set_active(true)
 
 
+func needs_manual_recovery() -> bool:
+	return _manual_recovery.active or global_basis.y.dot(Vector3.UP) < 0.50
+
+
+func can_manually_recover() -> bool:
+	return (
+		not is_destroyed() and not controls_enabled and not _manual_recovery.active and needs_manual_recovery()
+		and linear_velocity.length() <= 0.55 and angular_velocity.length() <= 0.45
+	)
+
+
+func begin_manual_recovery() -> bool:
+	if not can_manually_recover():
+		return false
+
+	var wheel_points := PackedVector3Array([
+		Vector3(-front_axle.x, front_axle.y, front_axle.z),
+		front_axle,
+		Vector3(-rear_axle.x, rear_axle.y, rear_axle.z),
+		rear_axle,
+	])
+	if not _manual_recovery.begin(self, wheel_points):
+		return false
+	_steering_angle = 0.0
+	_front_steering_angles = Vector2.ZERO
+	_rear_slip = 0.0
+	_rear_slip_angle = 0.0
+	for wheel: RollingWheel in _rolling_wheels:
+		wheel.angular_speed = 0.0
+	_tire_effects.break_trails()
+	if _contact_dust != null:
+		_contact_dust.reset()
+	drivetrain.reset_motion()
+	return true
+
+
 func _physics_process(delta: float) -> void:
+	if _manual_recovery.active:
+		_manual_recovery.advance(self, delta)
+		return
+
 	if controls_enabled and Input.is_action_just_pressed("reset_vehicle"):
 		_reset_requested = true
 		sleeping = false
@@ -241,7 +274,7 @@ func _physics_process(delta: float) -> void:
 	if controls_enabled and Input.is_action_just_pressed("shift_down"):
 		drivetrain.request_shift(-1)
 
-	var brake_input: float = 1.0 if not controls_enabled else 0.0
+	var brake_input: float = 1.0 if not controls_enabled and not is_destroyed() else 0.0
 	# At walking speed, holding throttle against the service brake lets the
 	# front brakes hold the chassis while the driveline turns the rear axle.
 	var burnout: bool = (
@@ -257,7 +290,8 @@ func _physics_process(delta: float) -> void:
 	)
 	if burnout:
 		driven_spin = rear_spin
-	drivetrain.update(delta, accelerate_input, reverse_input, clutch_input, speed, driven_spin, burnout)
+	if not is_destroyed():
+		drivetrain.update(delta, accelerate_input, reverse_input, clutch_input, speed, driven_spin, burnout)
 	if controls_enabled:
 		brake_input = reverse_input
 		if drivetrain.is_reverse_selected():
@@ -297,11 +331,6 @@ func _physics_process(delta: float) -> void:
 	# Wheel rotation, where the model has wheels to turn.
 	_roll_wheels(delta)
 
-	# Dashboard. Every vehicle in the level shares the same labels, so only the
-	# car the player is sitting in writes them; a parked car would otherwise
-	# overwrite the readout of the one being driven.
-	if controls_enabled:
-		update_dashboard()
 
 
 func _axle_angular_speed(first: int) -> float:
@@ -400,7 +429,7 @@ func _apply_contact_forces(
 
 	_update_steering(delta, steer_input, road_speed, handbrake, sideslip, countersteering)
 
-	var drive: float = drivetrain.get_wheel_force()
+	var drive: float = 0.0 if is_destroyed() else drivetrain.get_wheel_force() * _damage.power_fraction()
 	var engine_drag: float = 0.0
 	if drivetrain.is_propelling():
 		if not burnout:
@@ -449,8 +478,12 @@ func _update_steering(
 	var parking: float = 1.0 - smoothstep(2.5, 8.0, speed)
 	var drift_response: float = _rear_slip * smoothstep(3.0, 11.0, speed)
 	var drift_travel: float = drift_response * smoothstep(0.15, 0.75, absf(sideslip))
+	var highway: float = smoothstep(8.0, _handling.full_speed_steering_limit, speed)
+	var ordinary_lock: float = _handling.maximum_steering_angle * lerpf(
+		1.0, _handling.highway_steering_lock, highway * (1.0 - drift_travel)
+	)
 	var lock: float = deg_to_rad(minf(
-		_handling.maximum_steering_angle + _handling.parking_steering_extra * parking
+		ordinary_lock + _handling.parking_steering_extra * parking
 		+ _handling.handbrake_steering_extra * handbrake * (1.0 - smoothstep(3.0, 7.0, speed))
 		+ _handling.drift_steering_angle * drift_travel, 85.0
 	))
@@ -502,8 +535,8 @@ func _apply_axle(
 	drive: float, brake: float, brake_grip: float, rolling_force: float, weight_share: float, delta: float
 ) -> float:
 	var corner_weight: float = mass * GRAVITY * weight_share * 0.5
-	var left: WheelContact = _sample_wheel(basis, axle, -1.0, corner_weight)
-	var right: WheelContact = _sample_wheel(basis, axle, 1.0, corner_weight)
+	var left: WheelContact = null if _missing_wheels.has(first_wheel) else _sample_wheel(basis, axle, -1.0, corner_weight)
+	var right: WheelContact = null if _missing_wheels.has(first_wheel + 1) else _sample_wheel(basis, axle, 1.0, corner_weight)
 
 	# The bar transfers load across the axle. Clamp the transfer to the load
 	# available at the inside wheel so it cannot pull the car toward the road.
@@ -515,12 +548,20 @@ func _apply_axle(
 
 	var rear: bool = first_wheel == 2
 	var contacts: Array[WheelContact] = [left, right]
+	var left_loaded: bool = left != null and left.load_n > 0.0
+	var right_loaded: bool = right != null and right.load_n > 0.0
 	var slip_sum: float = 0.0
 	var load_sum: float = 0.0
 	for side in contacts.size():
 		var index: int = first_wheel + side
 		var wheel: RollingWheel = _rolling_wheels[index]
 		var contact: WheelContact = contacts[side]
+		var drive_share: float = 0.5
+		if left_loaded != right_loaded:
+			var loaded: bool = left_loaded if side == 0 else right_loaded
+			drive_share = _handling.single_contact_drive_share if loaded else (
+				1.0 - _handling.single_contact_drive_share
+			)
 		var travel: float = _handling.suspension_max_travel
 		var droop: float = -travel * DROOP_TRAVEL_SHARE
 		var compression: float = droop
@@ -533,7 +574,7 @@ func _apply_axle(
 		else:
 			wheel.compression = move_toward(wheel.compression, compression, 5.0 * delta)
 		if contact == null or contact.load_n <= 0.0:
-			wheel.step(delta, _handling.wheel_radius, _handling.wheel_inertia, drive * 0.5, brake * 0.5)
+			wheel.step(delta, _handling.wheel_radius, _handling.wheel_inertia, drive * drive_share, brake * 0.5)
 			_tire_effects.leave_ground(index)
 			continue
 
@@ -545,7 +586,7 @@ func _apply_axle(
 		var steer: float = 0.0 if rear else _front_steering_angles[side]
 		var heading: Vector3 = -basis.z.rotated(basis.y, steer)
 		var slip: float = _apply_wheel(
-			index, rear, contact, heading, grip, drive, brake, brake_grip, rolling_force, weight_share, delta
+			index, rear, contact, heading, grip, drive * drive_share, brake, brake_grip, rolling_force, weight_share, delta
 		)
 		slip_sum += absf(slip) * contact.load_n
 		load_sum += contact.load_n
@@ -593,8 +634,11 @@ func _sample_wheel(
 	var damping: float = _handling.suspension_rebound if suspension_speed > 0.0 else (
 		_handling.suspension_damping
 	)
+	# Square bumps can produce a large one-tick velocity spike. Cap the damper
+	# contribution and leave the progressive spring to support hard landings.
+	var damper_force: float = minf(-suspension_speed * damping, corner_weight * _handling.compression_damping_limit)
 	contact.load_n = clampf(
-		stiffness * contact.compression + bump_stop - suspension_speed * damping,
+		stiffness * contact.compression + bump_stop + damper_force,
 		0.0, corner_weight * SUSPENSION_LOAD_LIMIT
 	)
 	return contact
@@ -619,17 +663,24 @@ func _apply_wheel(
 	breakaway *= lerpf(
 		smoothstep(0.65, 7.0, absf(lateral_speed)), 1.0, smoothstep(9.0, 18.0, local_speed)
 	)
+	var corner_mass: float = mass * weight_share * 0.5
+	var corner_weight: float = corner_mass * GRAVITY
+	var load_factor: float = clampf(pow(
+		maxf(contact.load_n / corner_weight, 0.25), -_handling.tire_load_sensitivity
+	), 0.82, 1.15)
 	var lateral_capacity: float = maxf(
-		contact.load_n * grip * (1.0 - _handling.lateral_traction_loss * breakaway), 0.01
+		contact.load_n * load_factor * grip * (1.0 - _handling.lateral_traction_loss * breakaway), 0.01
 	)
 	var side_force: float = lateral_capacity * tanh(-2.0 * _handling.lateral_grip * slip)
 	var radius: float = _handling.wheel_radius
 	var wheel: RollingWheel = _rolling_wheels[wheel_index]
-	var corner_mass: float = mass * weight_share * 0.5
-	var corner_weight: float = corner_mass * GRAVITY
 	var hold: float = 1.0 - smoothstep(0.1, 0.6, contact.velocity.length())
+	var slope_support: float = _handling.cross_slope_support * (1.0 - smoothstep(0.05, 0.30, absf(slip)))
+	slope_support *= 1.0 - _rear_slip
 	if brake > 0.0:
-		side_force -= Vector3.DOWN.dot(lateral) * corner_weight * hold
+		slope_support = maxf(slope_support, hold)
+	side_force -= Vector3.DOWN.dot(lateral) * minf(corner_weight, contact.load_n) * slope_support
+	side_force = clampf(side_force, -lateral_capacity, lateral_capacity)
 
 	# The rear can transmit engine torque with less lateral bite during a
 	# powerslide. All three regimes still share a finite contact patch.
@@ -641,13 +692,13 @@ func _apply_wheel(
 		)
 	var side_use: float = clampf(side_force / lateral_budget, -0.95, 0.95)
 	var longitudinal_capacity: float = (
-		contact.load_n * _handling.longitudinal_grip * brake_grip * sqrt(1.0 - side_use * side_use)
+		contact.load_n * load_factor * _handling.longitudinal_grip * brake_grip * sqrt(1.0 - side_use * side_use)
 	)
 	var stiffness: float = LONGITUDINAL_STIFFNESS * contact.load_n / maxf(absf(speed), SLIP_SPEED_FLOOR)
 	var rolling_fade: float = clampf(absf(speed) / maxf(_handling.rolling_epsilon, 0.001), 0.0, 1.0)
 	var rolling_torque: float = rolling_force * weight_share * 0.5 * rolling_fade * radius
 	var transmitted: float = wheel.step(
-		delta, radius, _handling.wheel_inertia, drive * 0.5, brake * 0.5 + rolling_torque,
+		delta, radius, _handling.wheel_inertia, drive, brake * 0.5 + rolling_torque,
 		speed, stiffness, longitudinal_capacity
 	)
 	if brake > 0.0 and is_zero_approx(wheel.angular_speed):
@@ -667,22 +718,50 @@ func _apply_wheel(
 	return slip
 
 
-func update_dashboard() -> void:
-	# A vehicle assembled without the level's dashboard has no labels to write.
-	if rpm_label == null:
-		return
-
-	var speed := linear_velocity.length() * KMH_PER_MS
-	
-	rpm_label.text = "RPM: %d" % int(drivetrain.get_engine_rpm())
-	gear_label.text = "GEAR: " + drivetrain.get_gear_name()
-	speed_label.text = "SPEED: %d km/h" % int(speed)
-	mode_label.text = "MODE: " + ("LIGHT" if drivetrain.is_light_acceleration() else "HARD")
-
-
 ## Called by the driver's seat when the player enters or leaves. Nothing in the
 ## drivetrain is touched here, so the engine keeps whatever state it had: it
 ## idles on after the player walks away if it was running, and stays off if it
 ## was off. Only the keys stop reaching it.
 func set_controls_enabled(value: bool) -> void:
-	controls_enabled = value
+	controls_enabled = value and not is_destroyed()
+
+
+func apply_damage(amount: float) -> void:
+	_damage.take(amount)
+
+
+func apply_bullet_damage(amount: float, point: Vector3, normal: Vector3) -> void:
+	_damage.bullet(amount, point, normal)
+
+
+func get_damage_stage() -> int:
+	return _damage.stage if _damage != null else VehicleDamage.Stage.MINOR
+
+
+func is_destroyed() -> bool:
+	return get_damage_stage() == VehicleDamage.Stage.DESTROYED
+
+
+func on_vehicle_destroyed() -> void:
+	set_controls_enabled(false)
+	_reset_requested = false
+	_manual_recovery.cancel(self)
+	if drivetrain.is_engine_running():
+		drivetrain.toggle_engine()
+	drivetrain.reset_motion()
+	engine_audio.stop()
+
+
+func take_wreck_wheel(index: int) -> Dictionary:
+	for visual: WheelVisual in _wheel_visuals:
+		if visual.index != index or not is_instance_valid(visual.node):
+			continue
+		var data := {
+			"node": visual.node,
+			"center": visual.node.to_global(visual.pivot),
+			"radius": _handling.wheel_radius
+		}
+		_missing_wheels[index] = true
+		_wheel_visuals.erase(visual)
+		return data
+	return {}

@@ -1,0 +1,114 @@
+class_name InstrumentCluster
+extends Control
+
+const PANEL_SIZE := Vector2(510, 182)
+const START_ANGLE: float = 2.44
+const SWEEP: float = 4.54
+const FACE := Color("#111921")
+const TRIM := Color("#566673")
+const TEXT := Color("#e8f0f5")
+const MUTED := Color("#a7bac8")
+const NEEDLE := Color("#ff754e")
+
+var _vehicle: RigidBody3D
+var _drivetrain: Drivetrain
+var _speed: float
+var _rpm: float
+var _shell := StyleBoxFlat.new()
+
+
+func show_vehicle(vehicle: Node3D) -> void:
+	_vehicle = vehicle as RigidBody3D
+	_drivetrain = null
+	if _vehicle != null:
+		_drivetrain = _vehicle.get_node_or_null(^"Drivetrain") as Drivetrain
+	visible = _drivetrain != null
+	set_process(visible)
+	if visible:
+		_process(0.0)
+
+
+func _ready() -> void:
+	_shell.bg_color = Color("#19242e")
+	_shell.border_color = TRIM
+	_shell.set_border_width_all(2)
+	_shell.set_corner_radius_all(24)
+	show_vehicle(null)
+
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_vehicle) or not is_instance_valid(_drivetrain):
+		show_vehicle(null)
+		return
+
+	_speed = _vehicle.linear_velocity.length() * 3.6
+	_rpm = _drivetrain.get_engine_rpm()
+	queue_redraw()
+
+
+func _draw() -> void:
+	if not is_instance_valid(_drivetrain):
+		return
+
+	var fit: float = minf(1.0, minf((size.x - 20.0) / PANEL_SIZE.x, size.y / PANEL_SIZE.y))
+	if fit <= 0.0:
+		return
+
+	draw_set_transform(Vector2((size.x - PANEL_SIZE.x * fit) * 0.5, size.y - PANEL_SIZE.y * fit), 0.0, Vector2.ONE * fit)
+	draw_style_box(_shell, Rect2(Vector2.ZERO, PANEL_SIZE))
+
+	var speed_max: float = maxf(120.0, ceilf(_drivetrain.max_speed / 40.0) * 40.0)
+	var rpm_max: float = maxf(4.0, ceilf(_drivetrain.engine.redline_rpm / 1000.0))
+	_dial(Vector2(102, 91), _speed, speed_max, roundi(speed_max / 40.0), "km/h")
+	_dial(Vector2(408, 91), _rpm / 1000.0, rpm_max, roundi(rpm_max), "RPM ×1000",
+		_drivetrain.get_rev_limit_rpm() / 1000.0)
+	_center_text(str(roundi(_speed)), Vector2(102, 129), 22, TEXT)
+	_center_text(str(roundi(_rpm)), Vector2(408, 129), 22, TEXT)
+
+	var running: bool = _drivetrain.is_engine_running()
+	var engine_color := Color("#80e0a1") if running else Color("#ffb978")
+	draw_circle(Vector2(255, 24), 4, engine_color, true, -1.0, true)
+	_center_text("ENGINE ON" if running else "ENGINE OFF", Vector2(255, 47), 12, engine_color)
+	_center_text("GEAR", Vector2(255, 74), 12, MUTED)
+	_center_text(_drivetrain.get_gear_name(), Vector2(255, 121), 45, TEXT)
+	var stage: int = _vehicle.get_damage_stage() if _vehicle.has_method("get_damage_stage") else 1
+	var status: String = "LIGHT" if _drivetrain.is_light_acceleration() else "HARD"
+	var status_color: Color = MUTED
+	match stage:
+		VehicleDamage.Stage.MODERATE:
+			status = "ENGINE DAMAGE"
+			status_color = Color("#ffc178")
+		VehicleDamage.Stage.CRITICAL:
+			status = "CRITICAL DAMAGE"
+			status_color = Color("#ff754e")
+		VehicleDamage.Stage.DESTROYED:
+			status = "VEHICLE DESTROYED"
+			status_color = Color("#ff754e")
+	_center_text(status, Vector2(255, 151), 12, status_color)
+
+
+func _dial(center: Vector2, value: float, maximum: float, divisions: int, unit: String, redline: float = -1.0) -> void:
+	draw_circle(center, 82, TRIM, true, -1.0, true)
+	draw_circle(center, 79, FACE, true, -1.0, true)
+	draw_arc(center, 69, START_ANGLE, START_ANGLE + SWEEP, 48, TRIM, 2.0, true)
+	if redline >= 0.0:
+		var limit_angle: float = START_ANGLE + clampf(redline / maximum, 0.0, 1.0) * SWEEP
+		draw_arc(center, 69, limit_angle, START_ANGLE + SWEEP, 20, NEEDLE, 3.0, true)
+	for tick in range(divisions * 4 + 1):
+		var fraction: float = float(tick) / float(divisions * 4)
+		var direction := Vector2.from_angle(START_ANGLE + fraction * SWEEP)
+		var major: bool = tick % 4 == 0
+		draw_line(center + direction * 67, center + direction * (59 if major else 63), MUTED, 1.5, true)
+		if major:
+			_center_text(str(roundi(maximum * fraction)), center + direction * 49 + Vector2(0, 4), 11, TEXT)
+
+	var pointer := Vector2.from_angle(START_ANGLE + clampf(value / maximum, 0.0, 1.0) * SWEEP)
+	draw_line(center - pointer * 8, center + pointer * 57, NEEDLE, 3.0, true)
+	draw_circle(center, 5, TEXT, true, -1.0, true)
+	_center_text(unit, center + Vector2(0, 56), 11, MUTED)
+
+
+func _center_text(value: String, baseline: Vector2, font_size: int, color: Color) -> void:
+	var font: Font = get_theme_default_font()
+	var width: float = font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, baseline - Vector2(width * 0.5, 0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

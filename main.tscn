@@ -1,5 +1,7 @@
 [gd_scene format=3 uid="uid://bnyl8efb3p0ag"]
 
+[ext_resource type="PackedScene" path="res://scenes/weapons/foot_equipment.tscn" id="22_equipment"]
+[ext_resource type="Script" path="res://scripts/ui/instrument_cluster.gd" id="21_cluster"]
 [ext_resource type="Script" uid="uid://bn1m8dk0l4o7m" path="res://scripts/world/desert_atmosphere.gd" id="1_atm"]
 [ext_resource type="Script" uid="uid://benm1fgasvog1" path="res://scripts/world/highway.gd" id="1_hwy"]
 [ext_resource type="Script" uid="uid://bacjx31lsgrsp" path="res://scripts/player/player_camera.gd" id="1_pcam"]
@@ -79,6 +81,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_player")
 
 [node name="Body" type="MeshInstance3D" parent="Player" unique_id=941012]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 material_override = SubResource("StandardMaterial3D_player")
 mesh = SubResource("CapsuleMesh_player")
@@ -88,12 +91,15 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 3.6, -7.5)
 script = ExtResource("1_pcam")
 target = NodePath("../Player")
 
-[node name="VehicleInteraction" type="Node" parent="." unique_id=941030 node_paths=PackedStringArray("player", "walking_camera", "prompt_label", "message_label")]
+[node name="Equipment" parent="PlayerCamera" instance=ExtResource("22_equipment")]
+
+[node name="VehicleInteraction" type="Node" parent="." unique_id=941030 node_paths=PackedStringArray("player", "walking_camera", "prompt_label", "message_label", "instruments")]
 script = ExtResource("1_vint")
 player = NodePath("../Player")
 walking_camera = NodePath("../PlayerCamera")
 prompt_label = NodePath("../Dashboard/Interaction/PromptLabel")
 message_label = NodePath("../Dashboard/Interaction/MessageLabel")
+instruments = NodePath("../Dashboard/Instruments")
 
 [node name="QuitHandler" type="Node" parent="." unique_id=941050]
 script = ExtResource("1_quit")
@@ -151,30 +157,16 @@ mesh = SubResource("BoxMesh_xbmls")
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]
 
-[node name="panel" type="Control" parent="Dashboard" unique_id=68840509]
+[node name="Instruments" type="Control" parent="Dashboard"]
+visible = false
 layout_mode = 3
-anchors_preset = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="VBoxContainer" type="VBoxContainer" parent="Dashboard/panel" unique_id=485489566]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-offset_transform_enabled = true
-theme_override_constants/separation = 12
-
-[node name="RPMlabel" type="Label" parent="Dashboard/panel/VBoxContainer" unique_id=784334894]
-layout_mode = 2
-
-[node name="Speedlabel" type="Label" parent="Dashboard/panel/VBoxContainer" unique_id=1598103806]
-layout_mode = 2
-
-[node name="Gearlabel" type="Label" parent="Dashboard/panel/VBoxContainer" unique_id=237456649]
-layout_mode = 2
-
-[node name="Modelabel" type="Label" parent="Dashboard/panel/VBoxContainer" unique_id=1202884291]
-layout_mode = 2
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -176.0
+offset_bottom = -18.0
+mouse_filter = 2
+script = ExtResource("21_cluster")
 
 [node name="Interaction" type="Control" parent="Dashboard" unique_id=941040]
 layout_mode = 3
