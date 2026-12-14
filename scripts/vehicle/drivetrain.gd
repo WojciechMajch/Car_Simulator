@@ -380,6 +380,10 @@ func is_stalled() -> bool:
 
 
 func toggle_engine() -> void:
+	if not engine.is_running():
+		var vehicle_fuel: VehicleFuel = get_parent().get_node_or_null(^"FuelTank") as VehicleFuel
+		if vehicle_fuel != null and not vehicle_fuel.has_fuel():
+			return
 	engine.toggle_running()
 
 

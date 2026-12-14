@@ -27,6 +27,7 @@ var footprints: Array[Vector3] = []
 @export var pole_offset: float = 11.0
 @export var wire_sag: float = 1.3
 @export var wreck_count: int = 34
+@export var fuel_cache_count: int = 48
 @export var skull_count: int = 220
 @export var bone_count: int = 300
 @export var fence_chance: float = 0.012
@@ -50,6 +51,7 @@ func build(field: IslandHeightfield, roads: IslandRoadIndex) -> void:
 	_build_power_line()
 	_build_wrecks()
 	_build_pumpjacks()
+	_build_fuel_caches()
 	_dress_water_tower()
 	_build_bones()
 	_build_fences()
@@ -275,6 +277,7 @@ func _build_pumpjacks() -> void:
 	for road: Dictionary in heightfield.roads:
 		if built >= 2:
 			break
+
 		if int(road["surface"]) != IslandHeightfield.Surface.GRAVEL:
 			continue
 		var points: PackedVector3Array = road["points"]
@@ -292,6 +295,89 @@ func _build_pumpjacks() -> void:
 			_place_pumpjack(site, atan2(flat.x, flat.y) + PI * 0.5, built)
 			built += 1
 			break
+
+
+## Scatters small, partly filled rusted tanks where the player can reach them.
+func _build_fuel_caches() -> void:
+	var models: Array[PackedScene] = [
+		preload("res://Models/Gas_Tank_Rust1/Gas_tank_rust1.gltf"),
+		preload("res://Models/Gas_Tank_Rust2/Gas_tank_rust2.gltf"),
+		preload("res://Models/Gas_Tank_Rust3/Gas_tank_rust3.gltf"),
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = props_seed + 8801
+	var placed: int = 0
+	var attempts: int = 0
+	while placed < fuel_cache_count and attempts < fuel_cache_count * 40:
+		attempts += 1
+		var site: Vector2 = _fuel_cache_spot(rng)
+		if not _site_ok(site, 2.0) or 1.0 - heightfield.get_normal(site.x, site.y).y > 0.18:
+			continue
+
+		var cache := FuelCache.new()
+		cache.name = "FuelCache%d" % placed
+		cache.position = Vector3(site.x, heightfield.get_surface_height(site.x, site.y), site.y)
+		cache.rotation.y = rng.randf_range(0.0, TAU)
+		cache.fuel_liters = rng.randf_range(5.0, 10.0)
+		var model: Node3D = models[rng.randi_range(0, models.size() - 1)].instantiate() as Node3D
+		if model == null:
+			cache.free()
+			continue
+		model.name = "RustyTankModel"
+		var model_scale: float = rng.randf_range(1.35, 1.5)
+		model.position.y = model_scale
+		model.scale = Vector3.ONE * model_scale
+		cache.add_child(model)
+
+		var blocker := StaticBody3D.new()
+		blocker.name = "Collision"
+		var collision := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(2.2, 2.2, 5.0) * model_scale
+		collision.shape = box
+		collision.position.y = model_scale * 1.1
+		blocker.add_child(collision)
+		cache.add_child(blocker)
+
+		var label := Label3D.new()
+		label.name = "FillLabel"
+		label.position = Vector3(0.0, model_scale * 2.0 + 0.35, 0.0)
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.font_size = 32
+		label.pixel_size = 0.008
+		label.outline_size = 8
+		label.modulate = Color("#f0dfbd")
+		label.shaded = false
+		cache.add_child(label)
+		cache.set_fill_label(label)
+		add_child(cache)
+		footprints.append(Vector3(site.x, site.y, 4.5))
+		placed += 1
+	print("[IslandProps] %d scattered fuel tanks" % placed)
+
+
+## Chooses a point just beyond a random road shoulder, where the player can find it.
+func _fuel_cache_spot(rng: RandomNumberGenerator) -> Vector2:
+	if heightfield.roads.is_empty():
+		return Vector2(
+			rng.randf_range(-heightfield.width * 0.46, heightfield.width * 0.46),
+			rng.randf_range(-heightfield.depth * 0.46, heightfield.depth * 0.46)
+		)
+	var road: Dictionary = heightfield.roads[rng.randi_range(0, heightfield.roads.size() - 1)]
+	var points: PackedVector3Array = road["points"]
+	if points.size() < 2:
+		return Vector2.INF
+	var segment: int = rng.randi_range(0, points.size() - 2)
+	var direction_3d: Vector3 = points[segment + 1] - points[segment]
+	var direction := Vector2(direction_3d.x, direction_3d.z).normalized()
+	if direction.is_zero_approx():
+		return Vector2.INF
+	var center_3d: Vector3 = points[segment].lerp(points[segment + 1], rng.randf())
+	var side := Vector2(-direction.y, direction.x)
+	if rng.randf() < 0.5:
+		side = -side
+	var offset: float = float(road["width"]) * 0.5 + rng.randf_range(7.0, 22.0)
+	return Vector2(center_3d.x, center_3d.z) + side * offset
 
 
 func _site_ok(site: Vector2, radius: float) -> bool:

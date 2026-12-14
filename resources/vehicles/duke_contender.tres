@@ -6,6 +6,8 @@
 script = ExtResource("1_stats")
 trunk_slots = 7
 vehicle_name = "Duke Contender"
+fuel_capacity_liters = 58.0
+initial_fuel_liters = 31.0
 mass = 1850.0
 front_weight_distribution = 0.54
 center_of_mass_height = 0.82
