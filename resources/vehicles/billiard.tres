@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_stats")
+trunk_slots = 5
 vehicle_name = "Volkswerk Billiard"
 mass = 1350.0
 front_weight_distribution = 0.56

@@ -36,6 +36,8 @@ const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
 @export_group("Interaction")
 ## How close the player must stand to a seat to be offered it, in m.
 @export var interaction_range: float = 3.5
+## Maximum distance from a car's rear marker for trunk interaction, in m.
+@export var trunk_range: float = 3.5
 ## The highest road speed an exit is allowed at, in km/h.
 @export var max_exit_speed_kmh: float = 2.0
 ## How long a refusal message stays up, in s.
@@ -60,6 +62,8 @@ var _held_recovery_seat: DriverSeat
 var _recovery_seconds: float = 0.0
 var _recovery_progress: ProgressBar
 var _message_time_left: float = 0.0
+var _nearest_trunk: VehicleTrunk
+var _equipment: PlayerEquipment
 
 
 func _ready() -> void:
@@ -78,6 +82,7 @@ func _ready() -> void:
 	_recovery_progress.set_anchor_and_offset(SIDE_BOTTOM, 1.0, 11.0)
 	prompt_label.add_child(_recovery_progress)
 	_recovery_progress.hide()
+	_equipment = walking_camera.get_node_or_null("Equipment") as PlayerEquipment
 	_show_message("")
 	_set_on_foot()
 
@@ -85,6 +90,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_tick_message(delta)
 	_update_offered_seat()
+	_nearest_trunk = _find_nearest_trunk()
 	_update_recovery(delta)
 
 
@@ -99,8 +105,14 @@ func _update_offered_seat() -> void:
 
 	if prompt_label != null:
 		var recovery: bool = _nearest_seat != null and _nearest_seat.can_recover()
-		prompt_label.text = RECOVERY_PROMPT if recovery else enter_prompt
-		prompt_label.visible = _nearest_seat != null and (recovery or not _nearest_seat.needs_recovery())
+		if _equipment != null and _equipment.is_trunk_open():
+			prompt_label.visible = false
+		elif _nearest_trunk != null and _occupied_seat == null:
+			prompt_label.text = "Press E to open trunk"
+			prompt_label.visible = true
+		else:
+			prompt_label.text = RECOVERY_PROMPT if recovery else enter_prompt
+			prompt_label.visible = _nearest_seat != null and (recovery or not _nearest_seat.needs_recovery())
 
 	if _nearest_seat == previous:
 		return
@@ -138,6 +150,15 @@ func _cancel_recovery() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("trunk_interact"):
+		get_viewport().set_input_as_handled()
+		if _equipment != null and _equipment.is_trunk_open():
+			_equipment.close_trunk()
+			return
+		_nearest_trunk = _find_nearest_trunk()
+		if _occupied_seat == null and _nearest_trunk != null and _equipment != null:
+			_equipment.open_trunk(_nearest_trunk)
+		return
 	if event.is_action_released("interact"):
 		_cancel_recovery()
 	if not event.is_action_pressed("interact"):
@@ -176,6 +197,22 @@ func _find_nearest_free_seat() -> DriverSeat:
 			nearest = seat
 			nearest_distance = distance
 
+	return nearest
+
+
+func _find_nearest_trunk() -> VehicleTrunk:
+	if _occupied_seat != null:
+		return null
+	var nearest: VehicleTrunk = null
+	var nearest_distance: float = trunk_range
+	for node: Node in get_tree().get_nodes_in_group(VehicleTrunk.GROUP):
+		var trunk: VehicleTrunk = node as VehicleTrunk
+		if trunk == null or trunk.is_open:
+			continue
+		var distance: float = player.global_position.distance_to(trunk.global_position)
+		if distance <= nearest_distance:
+			nearest = trunk
+			nearest_distance = distance
 	return nearest
 
 

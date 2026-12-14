@@ -4,6 +4,8 @@ extends Resource
 ## ratios live in its EngineSpecs resource.
 
 @export var vehicle_name: String = "Sedan"
+## Number of item slots in this vehicle's trunk.
+@export_range(4, 12, 1) var trunk_slots: int = 6
 
 @export_group("Mass")
 ## Body mass in kg.
