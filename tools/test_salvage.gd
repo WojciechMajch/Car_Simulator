@@ -1,0 +1,103 @@
+extends SceneTree
+## Run with godot --headless --path . --fixed-fps 60 -s tools/test_salvage.gd
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+func run() -> void:
+	var scene := (load("res://island.tscn") as PackedScene).instantiate()
+	root.add_child(scene)
+	current_scene = scene
+	var island: IslandWorld = scene.get_node("IslandWorld")
+	var manager := island.scrap_spawns
+	var interaction: VehicleInteraction = scene.get_node("VehicleInteraction")
+	var player: PlayerController = scene.get_node("Player")
+	var camera: PlayerCamera = scene.get_node("PlayerCamera")
+	var kit: PlayerEquipment = camera.get_node("Equipment")
+	var flags: Vector3i
+	var on_road: int
+	var wrecks: Array[Node] = get_nodes_in_group(AbandonedWreck.GROUP)
+	assert(wrecks.size() == 34)
+	for node: Node in wrecks:
+		var wreck := node as AbandonedWreck
+		var region: int = wreck.get_meta("wreck_region")
+		flags[region] += 1
+		var point: Vector3 = wreck.position
+		var clearance: float = island._road_index.clearance(point.x, point.z)
+		if clearance < 0:
+			on_road += 1
+		assert(clearance >= 55.0 if region == 2 else clearance < 14.0)
+		assert(wreck.get_node("Shell").mesh != null and wreck.get_child_count() == 3)
+	assert(flags == Vector3i(25, 8, 1))
+	assert(on_road > 0 and on_road < 20)
+	await frames(485)
+	assert(manager._active.size() == manager.target_count)
+	assert(manager._pending.is_empty())
+	var initial: Dictionary = manager._active.duplicate()
+	var all: Array = manager._active.values()
+	var quadrants: Array[int] = [0, 0, 0, 0]
+	for i: int in all.size():
+		var a: Vector3 = all[i].global_position
+		var cell: int = (1 if a.x > 0 else 0) + (2 if a.z > 0 else 0)
+		quadrants[cell] += 1
+		assert(absf(a.y - island.heightfield.get_surface_height(a.x, a.z)) < 0.06)
+		for j: int in range(i):
+			assert(a.distance_to(all[j].global_position) > manager.minimum_scrap_spacing - 0.06)
+	print("POPULATION ", all[0].global_position, " quadrants ", quadrants)
+	assert(quadrants.min() > 5)
+	manager.minimum_respawn_delay = 0.1
+	manager.maximum_respawn_delay = 0.1
+	manager.minimum_player_respawn_distance = 100000.0
+	player.set_physics_process(false)
+	camera.set_process(false)
+	var interact := InputEventAction.new()
+	interact.action = &"interact"
+	interact.pressed = true
+	for slot: int in range(1, 6):
+		var scrap: MetalScrapPickup = all[slot - 1]
+		player.global_position = scrap.global_position + Vector3(0, 0.85, 0.9)
+		camera.global_position = scrap.global_position + Vector3(0, 1.15, 1.4)
+		camera.look_at(scrap.global_position + Vector3.UP * 0.13)
+		await frames(2)
+		assert(interaction.prompt_label.text == "Press F to pick up Metal Scrap")
+		interaction._unhandled_input(interact)
+		await frames(3)
+		if slot < 5:
+			assert(kit.inventory.items[slot] == MetalScrapPickup.ITEM and not is_instance_valid(scrap))
+		else:
+			assert(is_instance_valid(scrap) and interaction.message_label.text == "Inventory full")
+	assert(kit.inventory.items[0] is RevolverDefinition)
+	kit.inventory.select(3)
+	assert(kit.weapon == null)
+	kit.inventory.select(0)
+	assert(kit.weapon.rounds() == 6)
+	assert(manager._active.size() == manager.target_count - 4 and manager._pending.size() == 4)
+	await frames(140)
+	assert(manager._active.size() == manager.target_count - 4)
+	assert(manager._pending.size() == 4)
+	manager.minimum_player_respawn_distance = 200
+	var car: Node3D = scene.get_node("Car")
+	var seat := car.get_node("DriverSeat") as DriverSeat
+	interaction._enter(seat)
+	assert(interaction.get_occupied_seat() == seat and kit.weapon == null)
+	assert(not manager._far_from_players(seat.global_position + Vector3(199.9, 0, 0), [interaction]))
+	assert(manager._far_from_players(seat.global_position + Vector3(201.0, 0, 0), [interaction]))
+	await frames(370)
+	assert(manager._active.size() == manager.target_count and manager._pending.is_empty())
+	var replaced: int
+	for id: int in manager._active:
+		if initial.has(id):
+			continue
+		replaced += 1
+		var scrap: MetalScrapPickup = manager._active[id]
+		assert(scrap.global_position.distance_to(seat.global_position) >= 200)
+	assert(replaced == 4)
+	interaction._try_exit()
+	await frames(2)
+	assert(kit.weapon.rounds() == 6 and kit.inventory.items[4] == MetalScrapPickup.ITEM)
+	print("PASS: distribution, terrain and spacing, F pickup and full inventory, blocked retries, seated exclusion, and replacement count")
+	quit()

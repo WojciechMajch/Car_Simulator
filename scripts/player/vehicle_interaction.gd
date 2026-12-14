@@ -24,6 +24,7 @@ signal seat_unoffered(seat: DriverSeat)
 signal vehicle_entered(seat: DriverSeat)
 signal vehicle_exited(seat: DriverSeat)
 
+const GROUP: StringName = &"player_interactions"
 const RECOVERY_HOLD_SECONDS: float = 2.0
 const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
 
@@ -36,6 +37,7 @@ const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
 @export_group("Interaction")
 ## How close the player must stand to a seat to be offered it, in m.
 @export var interaction_range: float = 3.5
+@export_range(0.5, 6.0, 0.1) var scrap_pickup_distance: float = 2.8
 ## The highest road speed an exit is allowed at, in km/h.
 @export var max_exit_speed_kmh: float = 2.0
 ## How long a refusal message stays up, in s.
@@ -56,6 +58,9 @@ const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
 var _occupied_seat: DriverSeat = null
 ## The free seat offered this frame, or null.
 var _nearest_seat: DriverSeat = null
+var _offered_scrap: MetalScrapPickup
+var _equipment: PlayerEquipment
+var _interact_requested: bool
 var _held_recovery_seat: DriverSeat
 var _recovery_seconds: float = 0.0
 var _recovery_progress: ProgressBar
@@ -68,6 +73,8 @@ func _ready() -> void:
 		set_process_unhandled_input(false)
 		return
 
+	add_to_group(GROUP)
+	_equipment = walking_camera.get_node_or_null(^"Equipment") as PlayerEquipment
 	_recovery_progress = ProgressBar.new()
 	_recovery_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_recovery_progress.show_percentage = false
@@ -85,22 +92,50 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_tick_message(delta)
 	_update_offered_seat()
+	if _interact_requested:
+		_interact_requested = false
+		if _occupied_seat == null:
+			_interact_on_foot()
+		_update_offered_seat()
 	_update_recovery(delta)
 
 
 ## Offers the nearest free vehicle and announces the change. Only the seat is
 ## kept, so nothing here remembers a particular car between offers.
+func _find_aimed_scrap() -> MetalScrapPickup:
+	if _equipment == null or not player.active:
+		return null
+	var origin: Vector3 = walking_camera.global_position
+	var ray := PhysicsRayQueryParameters3D.create(origin,
+		origin - walking_camera.global_basis.z * scrap_pickup_distance,
+		player.collision_mask | MetalScrapPickup.QUERY_LAYER, [player.get_rid()])
+	ray.collide_with_areas = true
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
+	var scrap := hit.get("collider") as MetalScrapPickup
+	if scrap != null and not scrap.collected:
+		return scrap
+	return null
+
+
 func _update_offered_seat() -> void:
 	var previous: DriverSeat = _nearest_seat
 
 	_nearest_seat = null
+	_offered_scrap = null
 	if _occupied_seat == null:
-		_nearest_seat = _find_nearest_free_seat()
+		if not is_instance_valid(_held_recovery_seat):
+			_offered_scrap = _find_aimed_scrap()
+		if _offered_scrap == null:
+			_nearest_seat = _find_nearest_free_seat()
 
 	if prompt_label != null:
 		var recovery: bool = _nearest_seat != null and _nearest_seat.can_recover()
-		prompt_label.text = RECOVERY_PROMPT if recovery else enter_prompt
-		prompt_label.visible = _nearest_seat != null and (recovery or not _nearest_seat.needs_recovery())
+		if _offered_scrap != null:
+			prompt_label.text = "Press F to pick up Metal Scrap"
+			prompt_label.show()
+		else:
+			prompt_label.text = RECOVERY_PROMPT if recovery else enter_prompt
+			prompt_label.visible = _nearest_seat != null and (recovery or not _nearest_seat.needs_recovery())
 
 	if _nearest_seat == previous:
 		return
@@ -149,8 +184,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_exit()
 		return
 
-	# Resolve range at the input edge as well as on the physics tick.
-	_update_offered_seat()
+	_interact_requested = true
+
+
+func _interact_on_foot() -> void:
+	if _offered_scrap != null:
+		if not _offered_scrap.collect(_equipment.inventory):
+			_show_message("Inventory full")
+		return
 	if _nearest_seat == null:
 		return
 	if _nearest_seat.can_recover():

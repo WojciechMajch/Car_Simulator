@@ -8,7 +8,7 @@ extends Node3D
 ## - oil drums around the wrecks and the points of interest,
 ## - two oil pumpjacks that keep nodding, each with a rusty storage tank.
 ##
-## Nothing stands on a road or in a camp. Wrecks, drums, poles, pumpjacks and
+## Wrecks can intrude into one side of a road. Camps stay clear. Wrecks, drums, poles, pumpjacks and
 ## tanks have collision; skulls, bones, fences and wires are drawn only, so a
 ## car can drive through a rotten fence. Small things are drawn as MultiMesh in
 ## square cells with a visibility range, like the scatter.
@@ -27,6 +27,9 @@ var footprints: Array[Vector3] = []
 @export var pole_offset: float = 11.0
 @export var wire_sag: float = 1.3
 @export var wreck_count: int = 34
+var wreck_variations: Array[PackedScene] = []
+var wreck_weights := Vector3(75, 23, 2)
+var wreck_exclusions: Array[Vector3] = []
 @export var skull_count: int = 220
 @export var bone_count: int = 300
 @export var fence_chance: float = 0.012
@@ -48,9 +51,9 @@ func build(field: IslandHeightfield, roads: IslandRoadIndex) -> void:
 	_wire_material = IslandMaterials.prop(Color(0.16, 0.15, 0.15), 0.9)
 
 	_build_power_line()
-	_build_wrecks()
 	_build_pumpjacks()
 	_dress_water_tower()
+	_build_wrecks()
 	_build_bones()
 	_build_fences()
 	_build_barrels()
@@ -105,6 +108,7 @@ func _build_power_line() -> void:
 		basis = basis * Basis(Vector3.RIGHT, lean)
 		var pole := Transform3D(basis, spot)
 		poles.append(pole)
+		footprints.append(Vector3(spot.x, spot.z, 1.2))
 
 		if has_previous and previous.origin.distance_to(pole.origin) < pole_spacing * 2.2:
 			if span_count == 0:
@@ -167,102 +171,120 @@ func _commit_wires(st: SurfaceTool, origin: Vector3, group: int) -> void:
 
 
 func _build_wrecks() -> void:
-	var paints := [Color(0.42, 0.6, 0.62), Color(0.86, 0.8, 0.66), Color(0.72, 0.32, 0.25)]
-	var meshes: Array[Mesh] = [
-		IslandMeshes.wreck_car(61, paints[0]),
-		IslandMeshes.wreck_car(62, paints[1], true),
-		IslandMeshes.wreck_car(63, paints[2]),
-	]
-	var transforms: Array[Array] = [[], [], []]
-	var body := StaticBody3D.new()
-	body.name = "WreckCollision"
-	add_child(body)
-	var placed := 0
-	var attempts := 0
-
-	while placed < wreck_count and attempts < wreck_count * 30:
-		attempts += 1
-		var at := _wreck_spot()
-		if at == Vector2.INF:
-			continue
-		var yaw := _rng.randf_range(0.0, TAU)
-		if not _footprint_free(at, yaw):
-			continue
-
-		var ground := heightfield.get_surface_height(at.x, at.y)
-		var basis := Basis(Vector3.UP, yaw)
-		var lift := -_rng.randf_range(0.05, 0.15)
-		var pose := _rng.randf()
-		if pose < 0.2:
-			basis = basis * Basis(Vector3.FORWARD, PI * 0.5)
-			lift = 0.95
-		elif pose < 0.33:
-			basis = basis * Basis(Vector3.FORWARD, PI)
-			lift = 1.5
-		else:
-			basis = basis * Basis(Vector3.RIGHT, _rng.randf_range(-0.04, 0.04)) * Basis(Vector3.FORWARD, _rng.randf_range(-0.05, 0.05))
-		var xform := Transform3D(basis, Vector3(at.x, ground + lift, at.y))
-		var variant := _rng.randi_range(0, 2)
-		transforms[variant].append(xform)
-
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(1.9, 1.5, 4.45)
-		shape.shape = box
-		shape.transform = xform * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.75, 0.0))
-		body.add_child(shape)
-		footprints.append(Vector3(at.x, at.y, 3.5))
-
-		if _rng.randf() < 0.45:
-			_barrel_cluster(at + Vector2(cos(yaw), -sin(yaw)) * 3.4, _rng.randi_range(1, 3))
-		placed += 1
-
-	for variant in meshes.size():
-		var list: Array[Transform3D] = []
-		var colors: Array[Color] = []
-		for xform: Transform3D in transforms[variant]:
-			list.append(xform)
-			colors.append(Color(1, 1, 1) * _rng.randf_range(0.85, 1.05))
-		_emit_cells("Wrecks%d" % variant, meshes[variant], list, colors, 900.0, true)
-	print("[IslandProps] %d wrecks" % placed)
-
-
-## A spot for a wreck: beside a road, near a camp or loose in the desert.
-func _wreck_spot() -> Vector2:
-	var kind := _rng.randf()
-	if kind < 0.6:
-		var road: Dictionary = heightfield.roads[_rng.randi_range(0, heightfield.roads.size() - 1)]
-		var points: PackedVector3Array = road["points"]
-		if points.size() < 3:
-			return Vector2.INF
-		var index := _rng.randi_range(0, points.size() - 2)
-		var a := points[index]
-		var b := points[index + 1]
-		var flat := Vector2(b.x - a.x, b.z - a.z)
-		if flat.length() < 0.05:
-			return Vector2.INF
-		var lateral := Vector2(-flat.y, flat.x).normalized() * (-1.0 if _rng.randf() < 0.5 else 1.0)
-		return Vector2(a.x, a.z) + lateral * (float(road["width"]) * 0.5 + _rng.randf_range(5.0, 16.0))
-	if kind < 0.8:
-		var camp: Dictionary = heightfield.camps[_rng.randi_range(0, heightfield.camps.size() - 1)]
-		var angle := _rng.randf_range(0.0, TAU)
-		var reach := float(camp["radius"]) + heightfield.camp_blend * 0.6 + _rng.randf_range(8.0, 25.0)
-		return Vector2(float(camp["x"]), float(camp["z"])) + Vector2(cos(angle), sin(angle)) * reach
-	return Vector2(
-		_rng.randf_range(-heightfield.width * 0.45, heightfield.width * 0.45),
-		_rng.randf_range(-heightfield.depth * 0.45, heightfield.depth * 0.45)
-	)
+	if wreck_variations.is_empty() or wreck_weights.is_zero_approx():
+		return
+	var placed := Vector3i.ZERO
+	var counts := Vector3i.ZERO
+	var goal: Vector3 = wreck_weights * (float(wreck_count) / (wreck_weights.x + wreck_weights.y + wreck_weights.z))
+	for index in wreck_count:
+		var outstanding: Vector3 = goal - Vector3(counts)
+		counts[outstanding.max_axis_index()] += 1
+	var spots: Array[Vector2] = []
+	var drum_sites: Array[Vector2] = []
+	for kind: int in 3:
+		var roads: Array[int] = []
+		for index in heightfield.roads.size():
+			var surface: int = heightfield.roads[index]["surface"]
+			if (kind == 0 and surface == IslandHeightfield.Surface.PAVED) or (
+				kind == 1 and surface in [IslandHeightfield.Surface.GRAVEL, IslandHeightfield.Surface.DIRT]
+			):
+				roads.append(index)
+		for attempt in counts[kind] * 80:
+			if placed[kind] >= counts[kind]:
+				break
+			var sample: Vector4 = _wreck_spot(kind, roads)
+			var at := Vector2(sample.x, sample.y)
+			if not at.is_finite() or not _wreck_clear(at, spots):
+				continue
+			var normal: Vector3 = heightfield.get_normal(at.x, at.y)
+			if normal.y < 0.93:
+				continue
+			var scene: PackedScene = wreck_variations[_rng.randi_range(0, wreck_variations.size() - 1)]
+			if scene == null:
+				continue
+			var node: Node = scene.instantiate()
+			var wreck := node as AbandonedWreck
+			if wreck == null:
+				node.free()
+				continue
+			var heading := Vector3(sin(sample.z), 0.0, cos(sample.z)).slide(normal).normalized()
+			var basis := Basis(normal.cross(heading), normal, heading)
+			var roll: float = _rng.randf_range(-0.15, 0.15)
+			if not bool(sample.w) and _rng.randf() < 0.18:
+				roll += _rng.randf_range(0.55, 1.7) * (-1.0 if _rng.randf() < 0.5 else 1.0)
+			basis *= Basis(Vector3.BACK, roll)
+			wreck.configure(_rng.randi_range(0, 2), _rng.randi_range(0, 5), _rng.randf_range(0, 30))
+			var burial: float = _rng.randf_range(0.20, 0.53) if not bool(sample.w) and _rng.randf() < 0.29 else 0.04
+			wreck.transform = Transform3D(basis, Vector3(at.x, wreck.ground_offset(heightfield, at, basis) - burial, at.y))
+			wreck.set_meta(&"wreck_region", kind)
+			add_child(wreck)
+			wreck.add_to_group(AbandonedWreck.GROUP, true)
+			spots.append(at)
+			footprints.append(Vector3(at.x, at.y, 3.0))
+			placed[kind] += 1
+			if not bool(sample.w):
+				drum_sites.append(at + Vector2(cos(sample.z), -sin(sample.z)) * 5.3)
+	for site: Vector2 in drum_sites:
+		if _rng.randf() < 0.7:
+			_barrel_cluster(site, _rng.randi_range(1, 3))
+	print("[IslandProps] %s wrecks (paved / dirt and gravel / sand)" % placed)
 
 
-func _footprint_free(at: Vector2, yaw: float) -> bool:
-	var forward := Vector2(sin(yaw), cos(yaw))
-	var side := Vector2(forward.y, -forward.x)
-	for corner: Vector2 in [Vector2.ZERO, side * 1.2 + forward * 2.4, side * 1.2 - forward * 2.4, -side * 1.2 + forward * 2.4, -side * 1.2 - forward * 2.4]:
-		var p := at + corner
-		if not _free(p.x, p.y, 2.0):
-			return false
-	if 1.0 - heightfield.get_normal(at.x, at.y).y > 0.12:
+## X/Z position, yaw and whether the shell occupies part of the driving surface.
+func _wreck_spot(kind: int, roads: Array[int]) -> Vector4:
+	if kind == 2:
+		var x: float = _rng.randf_range(-heightfield.width * 0.46, heightfield.width * 0.46)
+		var z: float = _rng.randf_range(-heightfield.depth * 0.46, heightfield.depth * 0.46)
+		if road_index.clearance(x, z) < 55.0:
+			return Vector4(INF, INF, 0, 0)
+		return Vector4(x, z, _rng.randf_range(0, TAU), 0)
+	if roads.is_empty():
+		return Vector4(INF, INF, 0, 0)
+	var index: int = roads[_rng.randi_range(0, roads.size() - 1)]
+	var road: Dictionary = heightfield.roads[index]
+	var points: PackedVector3Array = road["points"]
+	if points.size() < 4:
+		return Vector4(INF, INF, 0, 0)
+	var segment: int = _rng.randi_range(1, points.size() - 3)
+	var a: Vector3 = points[segment]
+	var b: Vector3 = points[segment + 1]
+	var direction := Vector2(b.x - a.x, b.z - a.z).normalized()
+	if direction.is_zero_approx():
+		return Vector4(INF, INF, 0, 0)
+	var half_width: float = float(road["width"]) * 0.5
+	var yaw_delta: float = _rng.randf_range(-0.35, 0.35)
+	var on_road: bool = _rng.randf() < 0.27
+	var lateral_reach: float = 1.08 * absf(cos(yaw_delta)) + 2.5 * absf(sin(yaw_delta))
+	# Keep a clear passing corridor even on a single-track dirt road.
+	var on_offset: float = maxf(half_width - 0.23, 3.25 + lateral_reach - half_width)
+	var lateral: float = on_offset if on_road else half_width + _rng.randf_range(4.5, 13.0)
+	if on_road and lateral + lateral_reach > half_width + 0.26 and kind == 0:
+		# The paved route has a guardrail close to the edge.
+		lateral = half_width - lateral_reach - 0.22
+	on_road = on_road and lateral > 0 and lateral - lateral_reach < half_width
+	if not on_road:
+		lateral = half_width + _rng.randf_range(4.5, 13.0)
+		if _rng.randf() < 0.25:
+			yaw_delta += _rng.randf_range(-1.3, 1.3)
+	var center := Vector2(a.x, a.z).lerp(Vector2(b.x, b.z), _rng.randf())
+	var side: float = -1.0 if _rng.randf() < 0.5 else 1.0
+	var at: Vector2 = center + Vector2(-direction.y, direction.x) * side * lateral
+	if road_index.clearance(at.x, at.y, index) < 5.0:
+		return Vector4(INF, INF, 0, 0)
+	return Vector4(at.x, at.y, atan2(direction.x, direction.y) + yaw_delta
+		+ (PI if _rng.randf() < 0.5 else 0.0), 1.0 if on_road else 0.0)
+
+
+func _wreck_clear(at: Vector2, spots: Array[Vector2]) -> bool:
+	if heightfield.basin_distance(at.x, at.y) < 30.0 or heightfield.is_in_camp(at.x, at.y):
 		return false
+	for spot: Vector2 in spots:
+		if at.distance_squared_to(spot) < 78.0 * 78.0:
+			return false
+	for zones: Array[Vector3] in [exclusions, footprints, wreck_exclusions]:
+		for zone: Vector3 in zones:
+			if at.distance_squared_to(Vector2(zone.x, zone.y)) < (zone.z + 3.0) ** 2:
+				return false
 	return true
 
 
@@ -471,6 +493,13 @@ func _barrel_cluster(at: Vector2, count: int) -> void:
 		# Drums stand beside wrecks and landmarks on purpose: only the road,
 		# the camps and the range are off limits.
 		if not _free(p.x, p.y, 1.0, false):
+			continue
+		var blocked: bool = false
+		for zone: Vector3 in footprints:
+			if p.distance_squared_to(Vector2(zone.x, zone.y)) < zone.z * zone.z:
+				blocked = true
+				break
+		if blocked:
 			continue
 		var ground := heightfield.get_surface_height(p.x, p.y)
 		var basis := Basis(Vector3.UP, _rng.randf_range(0.0, TAU))

@@ -70,6 +70,20 @@ extends Node3D
 ## Where along the highway the car starts, as `0..1` from the western cliff.
 @export_range(0.0, 1.0) var spawn_along_highway: float = 0.14
 
+@export_group("Abandoned Wrecks")
+@export_range(0, 100, 1) var wreck_count: int = 34
+@export_range(0, 100, 0.5) var paved_wreck_weight: float = 75
+@export_range(0, 100, 0.5) var dirt_wreck_weight: float = 23
+@export_range(0, 100, 0.5) var sand_wreck_weight: float = 2
+@export var wreck_model_variations: Array[PackedScene] = [
+	preload("res://scenes/salvage/wreck_saloon.tscn"),
+	preload("res://scenes/salvage/wreck_utility.tscn"),
+	preload("res://scenes/salvage/wreck_coupe.tscn"),
+]
+
+@export_group("Salvage")
+@export var scrap_spawns: ScrapSpawnManager
+
 ## The height field every other system reads.
 var heightfield: IslandHeightfield
 var layout: IslandLayout
@@ -83,6 +97,7 @@ var _road_index: IslandRoadIndex
 var _props: IslandProps
 var _atmosphere: IslandAtmosphere
 var _landmarks: IslandLandmarks
+var _highway: IslandHighway
 
 
 func _ready() -> void:
@@ -106,8 +121,12 @@ func build() -> void:
 	else:
 		_generate()
 
-	if not Engine.is_editor_hint():
+	if not Engine.is_editor_hint() and not baking:
+		if heightfield == null and scrap_spawns != null:
+			_prepare_heightfield()
 		_place_spawns()
+		if scrap_spawns != null and heightfield != null:
+			scrap_spawns.start(heightfield)
 
 
 ## Instantiates the baked map when there is one.
@@ -158,10 +177,41 @@ func _show_unculled(map: Node) -> void:
 func _generate() -> void:
 	var started := Time.get_ticks_msec()
 
+	if not _prepare_heightfield():
+		return
+
+	_build_terrain()
+	_build_backdrop()
+	_build_roads()
+	_build_highway()
+	_build_camps()
+	_road_index = IslandRoadIndex.new()
+	_road_index.build(heightfield)
+	_build_landmarks()
+	_build_spawn_anchor()
+	_build_props()
+	if scatter_enabled:
+		_build_scatter()
+	_build_details()
+	_build_atmosphere()
+
+	_build_bounds()
+
+	var elapsed := Time.get_ticks_msec() - started
+	print("[IslandWorld] %s built in %d ms (%d x %d samples, %d roads)" % [
+		layout_path.get_file(),
+		elapsed,
+		heightfield.cols + 1,
+		heightfield.rows + 1,
+		heightfield.roads.size(),
+	])
+
+
+func _prepare_heightfield() -> bool:
 	layout = IslandLayout.load_from_file(layout_path)
 	if layout == null:
 		push_error("IslandWorld: could not load %s" % layout_path)
-		return
+		return false
 
 	heightfield = IslandHeightfield.new()
 	heightfield.configure(
@@ -173,31 +223,7 @@ func _generate() -> void:
 	)
 	heightfield.build()
 
-	_build_terrain()
-	_build_backdrop()
-	_build_roads()
-	_build_highway()
-	_build_camps()
-	_road_index = IslandRoadIndex.new()
-	_road_index.build(heightfield)
-	_build_landmarks()
-	_build_props()
-	if scatter_enabled:
-		_build_scatter()
-	_build_details()
-	_build_atmosphere()
-
-	_build_bounds()
-	_build_spawn_anchor()
-
-	var elapsed := Time.get_ticks_msec() - started
-	print("[IslandWorld] %s built in %d ms (%d x %d samples, %d roads)" % [
-		layout_path.get_file(),
-		elapsed,
-		heightfield.cols + 1,
-		heightfield.rows + 1,
-		heightfield.roads.size(),
-	])
+	return true
 
 
 func _build_terrain() -> void:
@@ -229,10 +255,10 @@ func _build_roads() -> void:
 
 
 func _build_highway() -> void:
-	var highway := IslandHighway.new()
-	highway.name = "Highway"
-	add_child(highway)
-	highway.build(heightfield)
+	_highway = IslandHighway.new()
+	_highway.name = "Highway"
+	add_child(_highway)
+	_highway.build(heightfield)
 
 
 func _build_camps() -> void:
@@ -268,6 +294,18 @@ func _build_atmosphere() -> void:
 func _build_props() -> void:
 	_props = IslandProps.new()
 	_props.name = "Props"
+	_props.wreck_count = wreck_count
+	_props.wreck_weights = Vector3(paved_wreck_weight, dirt_wreck_weight, sand_wreck_weight)
+	_props.wreck_variations = wreck_model_variations
+	if _highway != null:
+		_props.wreck_exclusions.assign(_highway.prop_exclusions)
+	var anchor := get_node_or_null(^"SpawnAnchor") as Marker3D
+	if anchor != null:
+		_props.wreck_exclusions.append(Vector3(anchor.position.x, anchor.position.z, 25.0))
+	for parked: Node3D in parked_vehicles:
+		if parked != null:
+			var spot: Vector3 = to_local(parked.global_position)
+			_props.wreck_exclusions.append(Vector3(spot.x, spot.z, 6.0))
 	if _landmarks != null:
 		_props.exclusions = _landmarks.exclusions
 	add_child(_props)

@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" path="res://vehicles/duke_contender.tscn" id="25_duke"]
 [ext_resource type="PackedScene" path="res://vehicles/chevelle_outrider.tscn" id="26_chevelle"]
 [ext_resource type="Environment" path="res://resources/environment/island_environment.tres" id="21_env"]
+[ext_resource type="PackedScene" path="res://scenes/salvage/scrap_spawn_manager.tscn" id="scrap_spawns"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
@@ -82,11 +83,14 @@ sun_color = Color(1, 0.86, 0.68, 1)
 sun_energy = 2.1
 shadow_max_distance = 300.0
 
-[node name="IslandWorld" type="Node3D" parent="." unique_id=637275405 node_paths=PackedStringArray("vehicle", "player", "parked_vehicles")]
+[node name="IslandWorld" type="Node3D" parent="." unique_id=637275405 node_paths=PackedStringArray("vehicle", "player", "parked_vehicles", "scrap_spawns")]
 script = ExtResource("1_isl")
 vehicle = NodePath("../Car")
 player = NodePath("../Player")
 parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath("../KingsleyEldoro"), NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender"), NodePath("../ChevelleOutrider")]
+scrap_spawns = NodePath("ScrapSpawns")
+
+[node name="ScrapSpawns" parent="IslandWorld" instance=ExtResource("scrap_spawns")]
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]
 

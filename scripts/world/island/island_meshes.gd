@@ -289,52 +289,6 @@ static func rock(
 # --- props -------------------------------------------------------------------
 
 
-## A rusted-out car, front towards +Z, standing on its wheels at y = 0.
-## `paint` is the faded original colour; rust eats the edges, the hood and a few
-## patches, and the windows are dark holes. With `missing_wheel` one corner
-## sags onto the ground.
-static func wreck_car(seed_value: int, paint: Color, missing_wheel: bool = false) -> ArrayMesh:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var st := _begin()
-	var rust := Color(0.56, 0.3, 0.17)
-	var rust_dark := Color(0.38, 0.2, 0.12)
-	var glass := Color(0.12, 0.11, 0.12)
-	var tyre := Color(0.13, 0.12, 0.12)
-	var sag := 0.12 if missing_wheel else 0.0
-
-	add_box(st, Vector3(0.0, 0.62 - sag * 0.5, 0.0), Vector3(1.82, 0.6, 4.3), paint)
-	add_box(st, Vector3(0.0, 0.95, 1.45), Vector3(1.72, 0.08, 1.35), rust)
-	add_box(st, Vector3(0.0, 1.2, -0.25), Vector3(1.6, 0.56, 2.0), paint.lightened(0.06))
-	add_box(st, Vector3(0.0, 1.49, -0.25), Vector3(1.5, 0.04, 1.8), rust_dark)
-	# Window holes on every side of the cabin.
-	add_box(st, Vector3(0.81, 1.22, -0.25), Vector3(0.02, 0.38, 1.7), glass)
-	add_box(st, Vector3(-0.81, 1.22, -0.25), Vector3(0.02, 0.38, 1.7), glass)
-	add_box(st, Vector3(0.0, 1.22, 0.76), Vector3(1.4, 0.38, 0.02), glass)
-	add_box(st, Vector3(0.0, 1.22, -1.26), Vector3(1.4, 0.36, 0.02), glass)
-	# Bumpers, lights and rust patches.
-	add_box(st, Vector3(0.0, 0.4, 2.19), Vector3(1.86, 0.18, 0.1), rust_dark)
-	add_box(st, Vector3(0.0, 0.4, -2.19), Vector3(1.86, 0.18, 0.1), rust_dark)
-	for side: float in [-1.0, 1.0]:
-		add_box(st, Vector3(side * 0.62, 0.7, 2.16), Vector3(0.3, 0.16, 0.04), Color(0.82, 0.78, 0.6))
-		add_box(st, Vector3(side * 0.66, 0.7, -2.16), Vector3(0.26, 0.14, 0.04), Color(0.5, 0.16, 0.12))
-	for index in 6:
-		var side := -1.0 if rng.randf() < 0.5 else 1.0
-		var z := rng.randf_range(-1.9, 1.9)
-		var size := Vector3(0.02, rng.randf_range(0.15, 0.4), rng.randf_range(0.3, 0.9))
-		add_box(st, Vector3(side * 0.915, rng.randf_range(0.45, 0.8), z), size, rust)
-	# Wheels as squat octagonal prisms along X.
-	var corners := [Vector3(0.84, 0.36, 1.35), Vector3(-0.84, 0.36, 1.35), Vector3(0.84, 0.36, -1.35), Vector3(-0.84, 0.36, -1.35)]
-	var missing := rng.randi_range(0, 3) if missing_wheel else -1
-	for index in corners.size():
-		if index == missing:
-			continue
-		var c: Vector3 = corners[index]
-		_prism(st, c - Vector3(0.13, 0.0, 0.0), c + Vector3(0.13, 0.0, 0.0), 0.36, 0.36, 8, tyre, tyre)
-
-	return st.commit()
-
-
 ## A 200 litre drum, 0.9 m tall, standing at y = 0, with two raised rings.
 static func barrel(color: Color) -> ArrayMesh:
 	var st := _begin()

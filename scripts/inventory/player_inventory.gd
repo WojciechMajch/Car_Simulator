@@ -22,6 +22,16 @@ func put(slot: int, item: ItemDefinition) -> void:
 		selection_changed.emit()
 
 
+func try_add(item: ItemDefinition) -> bool:
+	if item == null:
+		return false
+	var empty: int = items.find(null)
+	if empty < 0:
+		return false
+	put(empty, item)
+	return true
+
+
 func select(slot: int) -> void:
 	var next: int = posmod(slot, SLOT_COUNT)
 	if next == selected:
