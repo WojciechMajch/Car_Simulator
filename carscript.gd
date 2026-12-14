@@ -96,9 +96,11 @@ var _wheel_visuals: Array[WheelVisual] = []
 ## Engine state at the end of the last frame, so the shut-down sound can be
 ## played once per shutdown instead of every frame the engine stays off.
 var _engine_was_running: bool = false
+var _is_being_towed: bool = false
 
 
 func _ready() -> void:
+	add_to_group(&"towable_vehicles")
 	_damage = VehicleDamage.new()
 	_damage.name = "VehicleDamage"
 	_damage.body = self
@@ -274,7 +276,7 @@ func _physics_process(delta: float) -> void:
 	if controls_enabled and Input.is_action_just_pressed("shift_down"):
 		drivetrain.request_shift(-1)
 
-	var brake_input: float = 1.0 if not controls_enabled and not is_destroyed() else 0.0
+	var brake_input: float = 1.0 if not controls_enabled and not is_destroyed() and not _is_being_towed else 0.0
 	# At walking speed, holding throttle against the service brake lets the
 	# front brakes hold the chassis while the driveline turns the rear axle.
 	var burnout: bool = (
@@ -724,6 +726,11 @@ func _apply_wheel(
 ## was off. Only the keys stop reaching it.
 func set_controls_enabled(value: bool) -> void:
 	controls_enabled = value and not is_destroyed()
+
+
+## Releases the parked brake while the vehicle is connected to a tow bar.
+func set_being_towed(value: bool) -> void:
+	_is_being_towed = value
 
 
 func apply_damage(amount: float) -> void:
