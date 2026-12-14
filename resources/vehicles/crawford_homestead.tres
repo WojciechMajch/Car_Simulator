@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_stats")
+trunk_slots = 12
 vehicle_name = "Crawford Homestead"
 mass = 2300.0
 front_weight_distribution = 0.56

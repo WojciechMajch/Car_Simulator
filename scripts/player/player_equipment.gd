@@ -19,10 +19,14 @@ var _fade: ColorRect
 var _transition: Tween
 var _equipped: Node3D
 var _audio := AudioStreamPlayer.new()
+var _trunk_panel: TrunkInventoryPanel
+var _open_trunk: VehicleTrunk
+var _player_controller: PlayerController
 
 
 func _ready() -> void:
 	_camera = get_parent() as PlayerCamera
+	_player_controller = _camera.target as PlayerController
 	add_child(_audio)
 	_build_display()
 	inventory.put(0, STARTER)
@@ -52,6 +56,11 @@ func set_on_foot(value: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _open_trunk != null:
+		if event.is_action_pressed("trunk_interact"):
+			close_trunk()
+		get_viewport().set_input_as_handled()
+		return
 	if not _active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	for i in SLOT_ACTIONS.size():
@@ -160,8 +169,57 @@ func _build_display() -> void:
 	_hud.inventory = inventory
 	_layer.add_child(_hud)
 	_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_trunk_panel = TrunkInventoryPanel.new()
+	_trunk_panel.player_inventory = inventory
+	_trunk_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_trunk_panel.hide()
+	_layer.add_child(_trunk_panel)
+	_trunk_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_fade = ColorRect.new()
 	_fade.color = Color(0.04, 0.034, 0.027, 0.0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_layer.add_child(_fade)
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func open_trunk(trunk: VehicleTrunk) -> void:
+	if trunk == null or trunk.inventory == null or not _active:
+		return
+	if _open_trunk != null:
+		close_trunk()
+	_open_trunk = trunk
+	_open_trunk.is_open = true
+	if _player_controller != null:
+		_player_controller.controls_locked = true
+	_trunk_panel.trunk = trunk
+	_trunk_panel.show()
+	_trunk_panel.queue_redraw()
+	_hud.hide()
+	_container.hide()
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
+func close_trunk() -> void:
+	if _open_trunk == null:
+		return
+	_open_trunk.is_open = false
+	_open_trunk = null
+	if _player_controller != null:
+		_player_controller.controls_locked = false
+	_trunk_panel.trunk = null
+	_trunk_panel.hide()
+	if _active:
+		_hud.show()
+		_container.show()
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func toggle_trunk(trunk: VehicleTrunk) -> void:
+	if _open_trunk != null:
+		close_trunk()
+	else:
+		open_trunk(trunk)
+
+
+func is_trunk_open() -> bool:
+	return _open_trunk != null

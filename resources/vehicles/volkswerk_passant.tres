@@ -4,6 +4,7 @@
 
 [resource]
 script = ExtResource("1_stats")
+trunk_slots = 4
 vehicle_name = "Volkswerk Passant"
 mass = 1280.0
 front_weight_distribution = 0.55
