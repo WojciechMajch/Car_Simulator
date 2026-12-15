@@ -43,6 +43,8 @@ const TOW_CONNECTION_DISTANCE: float = 3.5
 @export_range(0.5, 6.0, 0.1) var scrap_pickup_distance: float = 2.8
 ## Maximum distance from a car's rear marker for trunk interaction, in m.
 @export var trunk_range: float = 3.5
+## Maximum distance from a vehicle's hood marker for hood interaction, in m.
+@export var hood_range: float = 3.5
 ## Maximum distance from a fuel cache or vehicle fuel point, in m.
 @export var fuel_range: float = 3.25
 ## The highest road speed an exit is allowed at, in km/h.
@@ -166,11 +168,14 @@ func _update_interaction_prompt() -> void:
 				prompts.append(RECOVERY_PROMPT)
 			elif not _nearest_seat.needs_recovery():
 				prompts.append(enter_prompt)
+		var hood: VehicleHood = _find_nearest_hood()
 		var fuel_target: Node3D = _fuel_target if is_instance_valid(_fuel_target) else _find_nearest_fuel_target()
-		if fuel_target != null:
+		if fuel_target != null and hood == null:
 			prompts.append("Hold E to fill Jerry Can" if fuel_target is FuelCache else "Hold E to refuel car")
 		if _find_nearest_trunk() != null:
-			prompts.append("Shift + E for trunk" if fuel_target != null else "Press E to open trunk")
+			prompts.append("Shift + E for trunk" if fuel_target != null or hood != null else "Press E to open trunk")
+		if hood != null:
+			prompts.append("Press E to close hood" if hood.is_open else "Press E to open hood")
 	prompt_label.text = "    ·    ".join(prompts)
 	prompt_label.visible = not prompts.is_empty()
 
@@ -221,6 +226,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_equipment.close_trunk()
 			return
 		var prefer_trunk: bool = event is InputEventWithModifiers and event.shift_pressed
+		var hood: VehicleHood = _find_nearest_hood()
+		if not prefer_trunk and hood != null:
+			hood.toggle()
+			return
 		_fuel_target = null if prefer_trunk else _find_nearest_fuel_target()
 		if _fuel_target == null:
 			_equipment.open_trunk(_find_nearest_trunk())
@@ -284,6 +293,22 @@ func _find_nearest_trunk() -> VehicleTrunk:
 		var distance: float = player.global_position.distance_to(trunk.global_position)
 		if distance <= nearest_distance:
 			nearest = trunk
+			nearest_distance = distance
+	return nearest
+
+
+func _find_nearest_hood() -> VehicleHood:
+	if _occupied_seat != null:
+		return null
+	var nearest: VehicleHood = null
+	var nearest_distance: float = hood_range
+	for node: Node in get_tree().get_nodes_in_group(VehicleHood.GROUP):
+		var hood: VehicleHood = node as VehicleHood
+		if hood == null:
+			continue
+		var distance: float = player.global_position.distance_to(hood.global_position)
+		if distance <= nearest_distance:
+			nearest = hood
 			nearest_distance = distance
 	return nearest
 
