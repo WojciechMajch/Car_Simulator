@@ -1,8 +1,11 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_car"]
 [ext_resource type="PackedScene" uid="uid://1ibgntnb0nyf" path="res://Models/Kingsley_Eldoro/Kingsley_Eldoro.gltf" id="2_model"]
 [ext_resource type="Resource" path="res://resources/vehicles/kingsley_eldoro.tres" id="3_stats"]
+[ext_resource type="Script" uid="uid://cyr2rkcemvuhm" path="res://scripts/vehicle/vehicle_hood.gd" id="13_hood"]
+[ext_resource type="PackedScene" uid="uid://dobprt88k4ncj" path="res://Models/Inline_6_Engine/Inline_6_Engine.gltf" id="14_engine_model"]
+[ext_resource type="Script" uid="uid://d12wwv0sxpryg" path="res://scripts/vehicle/vehicle_engine_mount.gd" id="15_engine_mount"]
 [ext_resource type="Resource" path="res://resources/engines/inline_6.tres" id="4_specs"]
 [ext_resource type="PackedScene" path="res://scripts/vehicle/drivetrain.tscn" id="5_dtrn"]
 [ext_resource type="PackedScene" uid="uid://b4lyrdtm22753" path="res://scripts/audio/engine_audio.tscn" id="6_eng"]
@@ -37,6 +40,13 @@ wheels = [NodePath("car_model/Wheel_1"), NodePath("car_model/Wheel_2"), NodePath
 [node name="car_model" parent="." instance=ExtResource("2_model")]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 1.054, 0)
 
+[node name="EngineMount" type="Marker3D" parent="car_model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.85, -0.4, -0.08)
+script = ExtResource("15_engine_mount")
+engine_model = ExtResource("14_engine_model")
+engine_model_transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, -1.16, 0.1, 1.438)
+cast_engine_shadows = false
+
 [node name="MountPoints" type="Node3D" parent="."]
 [node name="FuelTank" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.1, -0.5)
@@ -44,6 +54,11 @@ script = ExtResource("12_fuel")
 [node name="Trunk" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 2.45)
 script = ExtResource("11_trunk")
+
+[node name="Hood" type="Marker3D" parent="." node_paths=PackedStringArray("hood_mesh")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, -2.8)
+script = ExtResource("13_hood")
+hood_mesh = NodePath("../car_model/Hood")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
