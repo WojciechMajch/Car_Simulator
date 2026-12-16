@@ -152,11 +152,29 @@
   ],
   "sites": [
     {
-      "name": "Junkyard",
-      "notes": "Flat pad for the junkyard (Models/Junkyard). Centre and radius in world metres; rotation in degrees about Y, 90 turns the gate (model +X) north to face Route 9.",
-      "x": -2909.0,
-      "z": 136.0,
-      "rotation": 90.0,
+      "name": "Dry Wash Salvage",
+      "notes": "Flat pad for a junkyard (scenes/junkyard). Centre and radius in world metres; rotation in degrees about Y turns the gate (model +X) towards the road. Southwest, on the Southwest Spur.",
+      "x": -2330.0,
+      "z": 879.4,
+      "rotation": -177.0,
+      "radius": 58.0,
+      "blend": 35.0
+    },
+    {
+      "name": "Route 9 Auto Wreckers",
+      "notes": "Centre, south side of Route 9.",
+      "x": -584.0,
+      "z": 119.0,
+      "rotation": 91.0,
+      "radius": 58.0,
+      "blend": 35.0
+    },
+    {
+      "name": "Ridge Pass Junk",
+      "notes": "Northeast, on the Northeast Pass.",
+      "x": 1521.3,
+      "z": -1891.1,
+      "rotation": 96.0,
       "radius": 58.0,
       "blend": 35.0
     }

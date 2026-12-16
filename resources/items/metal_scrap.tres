@@ -8,3 +8,4 @@ script = ExtResource("1")
 item_name = "Metal Scrap"
 icon = ExtResource("2")
 sell_price = 25
+is_scrap = true

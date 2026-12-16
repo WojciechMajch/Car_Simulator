@@ -14,6 +14,10 @@ extends Node3D
 ## only when it succeeds, and returns "" or the reason it was refused. No
 ## networking exists yet: with one, these would run on the authority and the
 ## wallet, inventory slots and vehicle owner/transform would be replicated.
+##
+## Any number of junkyards can stand on the map. Each instance owns its bays,
+## red zone, counter and restock timers; the wallet, vehicle ownership and the
+## catalog are shared, and `pricing` scales the catalog for this yard only.
 
 signal vehicle_bought(vehicle: Node3D, buyer_id: int)
 signal vehicle_sold(vehicle: Node3D, seller_id: int)
@@ -29,6 +33,12 @@ const DEFAULT_CATALOG: String = "res://resources/economy/junkyard_catalog.tres"
 ## Loaded at run time when empty: a preload here would form a load cycle with
 ## the item resources (ItemDefinition -> PlayerCamera -> ... -> Junkyard).
 @export var catalog: JunkyardCatalog
+## Price multipliers for this yard. Empty: catalog prices.
+@export var pricing: JunkyardPricing
+## The layout site (`data/island_layout.json`) IslandWorld places this yard on.
+@export var site_name: String = ""
+## Shown on the yard's landmark sign and at its counter.
+@export var display_name: String = "Junkyard"
 ## Fill the bays on the first frame. IslandWorld places the junkyard before that.
 @export var auto_start: bool = true
 ## Seconds before an emptied bay gets a new car.
@@ -70,6 +80,9 @@ func _ready() -> void:
 		_rng.seed = display_seed
 	else:
 		_rng.randomize()
+	var sign_label := get_node_or_null(^"Landmark/Board/Name") as Label3D
+	if sign_label != null:
+		sign_label.text = display_name.to_upper()
 	if auto_start:
 		start.call_deferred()
 
@@ -150,14 +163,15 @@ func sellable_vehicle_for(peer_id: int) -> Node3D:
 func buy_item(wallet: PlayerWallet, inventory: PlayerInventory, item: ItemDefinition) -> String:
 	if wallet == null or inventory == null or item == null:
 		return "Nothing to buy"
-	if item.buy_price <= 0 or not catalog.items_for_sale.has(item):
+	var price: int = item_buy_price(item)
+	if price <= 0 or not catalog.items_for_sale.has(item):
 		return "%s is not for sale" % item.item_name
 	if not _has_free_slot(inventory):
 		return ERR_INVENTORY_FULL
-	if not wallet.try_spend(item.buy_price):
+	if not wallet.try_spend(price):
 		return ERR_FUNDS
 	if not inventory.try_add(item):
-		wallet.add(item.buy_price)
+		wallet.add(price)
 		return ERR_INVENTORY_FULL
 	return ""
 
@@ -169,21 +183,47 @@ func sell_item(wallet: PlayerWallet, inventory: PlayerInventory, slot: int) -> S
 	var item: ItemDefinition = inventory.item_at(slot)
 	if item == null:
 		return "Nothing to sell"
-	if item.sell_price <= 0:
+	var price: int = item_sell_price(item)
+	if price <= 0:
 		return "The junkyard does not buy %s" % item.item_name
 	inventory.put(slot, null)
-	wallet.add(item.sell_price)
+	wallet.add(price)
 	return ""
 
 
 # --- Vehicle trades ---------------------------------------------------------
 
+## What this yard charges for `item`; 0 when it does not sell it.
+func item_buy_price(item: ItemDefinition) -> int:
+	if item == null:
+		return 0
+	return JunkyardPricing.apply(item.buy_price, pricing.item_buy_multiplier if pricing else 1.0)
+
+
+## What this yard pays for `item`; 0 when it does not buy it.
+func item_sell_price(item: ItemDefinition) -> int:
+	if item == null:
+		return 0
+	var multiplier: float = 1.0
+	if pricing != null:
+		multiplier = pricing.scrap_sell_multiplier if item.is_scrap else pricing.item_sell_multiplier
+	return JunkyardPricing.apply(item.sell_price, multiplier)
+
+
 func vehicle_price(vehicle: Node3D) -> int:
-	return catalog.vehicle_buy_price(vehicle)
+	return JunkyardPricing.apply(catalog.vehicle_buy_price(vehicle),
+		pricing.vehicle_buy_multiplier if pricing else 1.0)
 
 
 func vehicle_sell_price(vehicle: Node3D) -> int:
-	return catalog.vehicle_sell_price(vehicle)
+	return JunkyardPricing.apply(catalog.vehicle_sell_price(vehicle),
+		pricing.vehicle_sell_multiplier if pricing else 1.0)
+
+
+## A stable number per yard for anything that should differ between yards
+## but stay the same every session (props, layout variation).
+func get_variation_seed() -> int:
+	return hash(site_name if not site_name.is_empty() else String(name))
 
 
 ## Sells a displayed car to `buyer_id`, who pays from `wallet`. The car leaves

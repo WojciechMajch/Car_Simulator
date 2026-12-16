@@ -18,6 +18,8 @@ var junkyard: Junkyard
 var trader: VehicleInteraction
 
 var _balance_label: Label
+var _title_label: Label
+var _tagline_label: Label
 var _status_label: Label
 var _buy_list: VBoxContainer
 var _sell_list: VBoxContainer
@@ -54,7 +56,10 @@ func _ready() -> void:
 	panel.add_child(root)
 	var header := HBoxContainer.new()
 	root.add_child(header)
-	header.add_child(_label("JUNKYARD", 22))
+	_title_label = _label("JUNKYARD", 22)
+	header.add_child(_title_label)
+	_tagline_label = _label("", 14, Color("#c5b99d"))
+	header.add_child(_tagline_label)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
@@ -138,7 +143,7 @@ func buy(item: ItemDefinition) -> String:
 
 func sell(slot: int) -> String:
 	var item: ItemDefinition = inventory.item_at(slot)
-	var done: String = "Sold %s for %s" % [item.item_name, PlayerWallet.format(item.sell_price)] if item != null else ""
+	var done: String = "Sold %s for %s" % [item.item_name, PlayerWallet.format(junkyard.item_sell_price(item))] if item != null else ""
 	return _report(junkyard.sell_item(wallet, inventory, slot), done)
 
 
@@ -176,12 +181,15 @@ func _rebuild() -> void:
 	if not is_instance_valid(junkyard):
 		return
 	_balance_label.text = PlayerWallet.format(wallet.balance)
+	_title_label.text = junkyard.display_name.to_upper()
+	_tagline_label.text = ("   " + junkyard.pricing.tagline) if junkyard.pricing != null else ""
 	_clear(_buy_list)
 	for item: ItemDefinition in junkyard.catalog.items_for_sale:
-		if item == null or item.buy_price <= 0:
+		var cost: int = junkyard.item_buy_price(item)
+		if item == null or cost <= 0:
 			continue
-		var button := _row(_buy_list, item, PlayerWallet.format(item.buy_price), "Buy")
-		button.disabled = not wallet.can_afford(item.buy_price)
+		var button := _row(_buy_list, item, PlayerWallet.format(cost), "Buy")
+		button.disabled = not wallet.can_afford(cost)
 		button.pressed.connect(buy.bind(item))
 	_clear(_sell_list)
 	var any: bool = false
@@ -190,9 +198,10 @@ func _rebuild() -> void:
 		if item == null:
 			continue
 		any = true
-		var price: String = PlayerWallet.format(item.sell_price) if item.sell_price > 0 else "not bought"
+		var pays: int = junkyard.item_sell_price(item)
+		var price: String = PlayerWallet.format(pays) if pays > 0 else "not bought"
 		var button := _row(_sell_list, item, price, "Sell")
-		button.disabled = item.sell_price <= 0
+		button.disabled = pays <= 0
 		button.pressed.connect(sell.bind(slot))
 	if not any:
 		_sell_list.add_child(_label("Your inventory is empty.", 14, Color("#c5b99d")))

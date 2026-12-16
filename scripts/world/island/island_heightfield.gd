@@ -692,7 +692,9 @@ func _flatten_sites() -> void:
 		site["height"] = target
 		sites.append(site)
 		_apply_pad(x, z, radius, radius + float(entry["blend"]), target)
-		_mark(camp_mask, x, z, radius)
+		# Half a cell more, so the mask (read at the nearest grid point) covers
+		# the whole pad.
+		_mark(camp_mask, x, z, radius + cell_x * 0.5)
 
 
 func find_site(site_name: String) -> Dictionary:

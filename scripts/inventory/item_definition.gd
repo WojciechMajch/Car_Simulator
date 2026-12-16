@@ -10,6 +10,8 @@ extends Resource
 @export_range(0, 100000, 1, "or_greater", "suffix:$") var buy_price: int = 0
 ## What the junkyard pays for this item. 0 means it cannot be sold.
 @export_range(0, 100000, 1, "or_greater", "suffix:$") var sell_price: int = 0
+## Scrap is priced by each junkyard's scrap multiplier.
+@export var is_scrap: bool = false
 
 
 func create_state() -> Dictionary:

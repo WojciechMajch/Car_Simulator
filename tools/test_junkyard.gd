@@ -3,7 +3,9 @@ extends SceneTree
 ##
 ## Buying and selling parts, scrap and cars at the junkyard, insufficient
 ## funds, a full inventory, vehicle hand-over both ways, the display/spawn
-## system and item icons. Single player only.
+## system and item icons; then the three yards on the map: placement, clean
+## footprints, independent bays and timers, per-yard prices, scrap sales at
+## each. Single player only.
 
 var failures: int = 0
 var checks: int = 0
@@ -30,7 +32,9 @@ func run() -> void:
 	var scene := (load("res://island.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
 	current_scene = scene
-	var yard := scene.get_node(^"Junkyard") as Junkyard
+	var island := scene.get_node(^"IslandWorld") as IslandWorld
+	var yards: Array[Junkyard] = island.junkyards
+	var yard: Junkyard = yards[0]
 	var interaction := scene.get_node(^"VehicleInteraction") as VehicleInteraction
 	var player := scene.get_node(^"Player") as PlayerController
 	var kit := scene.get_node(^"PlayerCamera/Equipment") as PlayerEquipment
@@ -44,7 +48,7 @@ func run() -> void:
 	# --- Placement and display --------------------------------------------
 	var floor_y: float = (yard.global_transform * Vector3(0, yard.floor_height, 0)).y
 	var field: IslandHeightfield = (scene.get_node(^"IslandWorld") as IslandWorld).heightfield
-	var site: Dictionary = field.find_site("Junkyard")
+	var site: Dictionary = field.find_site(yard.site_name)
 	check(not site.is_empty(), "junkyard site in layout")
 	check(Vector2(yard.global_position.x, yard.global_position.z).distance_to(
 		Vector2(site["x"], site["z"])) < 0.01, "junkyard placed on its site")
@@ -110,7 +114,7 @@ func run() -> void:
 	check(yard.buy_item(wallet, inventory, radiator) == Junkyard.ERR_FUNDS, "radiator too expensive")
 	check(wallet.balance == 100 and not _holds(inventory, radiator), "nothing moved on refused part purchase")
 	check(yard.buy_item(wallet, inventory, plug) == "", "spark plug bought")
-	check(wallet.balance == 100 - plug.buy_price and _holds(inventory, plug), "spark plug paid and in inventory")
+	check(wallet.balance == 100 - yard.item_buy_price(plug) and _holds(inventory, plug), "spark plug paid and in inventory")
 	var scrap: ItemDefinition = MetalScrapPickup.ITEM
 	while inventory.try_add(scrap):
 		pass
@@ -121,11 +125,11 @@ func run() -> void:
 	# --- Selling scrap and parts ---------------------------------------------
 	var scrap_slot: int = _slot_of(inventory, scrap)
 	check(yard.sell_item(wallet, inventory, scrap_slot) == "", "scrap sold")
-	check(inventory.item_at(scrap_slot) == null and wallet.balance == before + scrap.sell_price,
+	check(inventory.item_at(scrap_slot) == null and wallet.balance == before + yard.item_sell_price(scrap),
 		"scrap removed and paid")
 	var plug_slot: int = _slot_of(inventory, plug)
 	before = wallet.balance
-	check(yard.sell_item(wallet, inventory, plug_slot) == "" and wallet.balance == before + plug.sell_price,
+	check(yard.sell_item(wallet, inventory, plug_slot) == "" and wallet.balance == before + yard.item_sell_price(plug),
 		"part sold back")
 	check(yard.sell_item(wallet, inventory, plug_slot) != "", "selling an empty slot refused")
 
@@ -215,6 +219,8 @@ func run() -> void:
 	var refill: Node3D = yard.get_bay_vehicle(3)
 	check(refill != null and refill != bay_car and VehicleOwnership.is_for_sale(refill), "empty bay refilled")
 
+	await check_network(scene, island, yards, wallet, inventory, me)
+
 	# --- Icons -----------------------------------------------------------------
 	var items: Array[ItemDefinition] = []
 	items.assign(yard.catalog.items_for_sale)
@@ -229,6 +235,156 @@ func run() -> void:
 
 	print("junkyard test: %d checks, %d failed" % [checks, failures])
 	quit(1 if failures > 0 else 0)
+
+
+## The yards on the map: where they stand, that nothing grows or lies inside
+## them, that each trades on its own and at its own prices.
+func check_network(scene: Node, island: IslandWorld, yards: Array[Junkyard],
+		wallet: PlayerWallet, inventory: PlayerInventory, me: int) -> void:
+	var field: IslandHeightfield = island.heightfield
+	var roads := IslandRoadIndex.new()
+	roads.build(field)
+	var spawn: Vector3 = (scene.find_child("SpawnAnchor", true, false) as Node3D).global_position
+	check(yards.size() == 3, "three junkyards on the map")
+	var names: Array[String] = []
+	for a in yards.size():
+		var yard: Junkyard = yards[a]
+		check(not names.has(yard.site_name) and not field.find_site(yard.site_name).is_empty(),
+			"%s has its own layout site" % yard.display_name)
+		names.append(yard.site_name)
+		check(Vector2(yard.global_position.x - spawn.x, yard.global_position.z - spawn.z).length() > 900.0,
+			"%s far from the spawn" % yard.display_name)
+		for b in range(a + 1, yards.size()):
+			var gap: float = Vector2(yard.global_position.x, yard.global_position.z).distance_to(
+				Vector2(yards[b].global_position.x, yards[b].global_position.z))
+			check(gap > 1200.0, "%s and %s far apart (%.0f m)" % [yard.display_name, yards[b].display_name, gap])
+		var sign_text: String = (yard.get_node(^"Landmark/Board/Name") as Label3D).text
+		check(sign_text == yard.display_name.to_upper(), "%s landmark shows its name" % yard.display_name)
+		var board_top: Vector3 = (yard.get_node(^"Landmark/Board") as Node3D).global_position
+		check(board_top.y - yard.global_position.y > 20.0, "%s landmark stands tall" % yard.display_name)
+
+		# The gate opens onto a road a short, clear drive away.
+		var floor_y: float = (yard.global_transform * Vector3(0, yard.floor_height, 0)).y
+		var reached: float = INF
+		for d in range(34, 120, 2):
+			var p: Vector3 = yard.global_transform * Vector3(d, 0, 0)
+			if roads.clearance(p.x, p.z) <= 0.0:
+				reached = d
+				break
+		check(reached < 90.0, "%s gate is %.0f m from a road" % [yard.display_name, reached])
+		var outside: Vector3 = yard.global_transform * Vector3(34.0, 0, 0)
+		check(absf(field.get_surface_height(outside.x, outside.z) - floor_y) < 0.3,
+			"%s gate level with the ground" % yard.display_name)
+		var blockers: Array[String] = _driveway_blockers(yard, reached)
+		check(blockers.is_empty(), "%s driveway clear %s" % [yard.display_name, blockers])
+		var intruders: Array[String] = _footprint_intruders(scene, yard)
+		check(intruders.is_empty(), "%s footprint free of scatter, rocks, wrecks %s" % [yard.display_name, intruders])
+		for bay in yard.get_bay_count():
+			check(yard.get_bay_vehicle(bay) != null, "%s bay %d filled" % [yard.display_name, bay])
+
+	# Prices follow each yard's multipliers.
+	var scrap: ItemDefinition = MetalScrapPickup.ITEM
+	var dry: Junkyard = yards[0]
+	var central: Junkyard = yards[1]
+	var ridge: Junkyard = yards[2]
+	check(dry.item_sell_price(scrap) == 35 and central.item_sell_price(scrap) == 25 and ridge.item_sell_price(scrap) == 21,
+		"scrap price per yard (35 / 25 / 21)")
+	var sample: Node3D = ridge.get_bay_vehicle(0)
+	check(ridge.vehicle_price(sample) == roundi(ridge.catalog.vehicle_buy_price(sample) * 0.8),
+		"Ridge Pass sells cars 20% cheaper")
+	check(central.vehicle_price(sample) == roundi(central.catalog.vehicle_buy_price(sample) * 1.1),
+		"Route 9 prices the same car higher")
+
+	# Scrap sells at every yard for that yard's price.
+	for yard: Junkyard in yards:
+		for slot in inventory.slot_count:
+			inventory.put(slot, null)
+		check(inventory.try_add(scrap), "scrap in inventory for %s" % yard.display_name)
+		var before: int = wallet.balance
+		check(yard.sell_item(wallet, inventory, _slot_of(inventory, scrap)) == "", "scrap sold at %s" % yard.display_name)
+		check(wallet.balance == before + yard.item_sell_price(scrap) and not _holds(inventory, scrap),
+			"%s paid %s for scrap" % [yard.display_name, PlayerWallet.format(yard.item_sell_price(scrap))])
+
+	# Each yard trades only its own cars, with its own red zone and timers.
+	wallet.balance = 20000
+	var central_car: Node3D = central.get_bay_vehicle(1)
+	check(ridge.buy_vehicle(wallet, me, central_car) != "" and VehicleOwnership.is_for_sale(central_car),
+		"a yard cannot sell another yard's car")
+	central.respawn_delay = 0.5
+	ridge.respawn_delay = 0.5
+	check(central.buy_vehicle(wallet, me, central_car) == "", "car bought at Route 9")
+	check(central.is_in_transaction_zone(central_car.global_position)
+		and not ridge.is_in_transaction_zone(central_car.global_position), "handed over in Route 9's own red zone")
+	check(ridge.vehicles_in_transaction_zone().is_empty() and ridge.get_bay_vehicle(1) != null,
+		"Ridge Pass zone and bays untouched")
+	check(ridge.sellable_vehicle_for(me) == null and central.sellable_vehicle_for(me) == central_car,
+		"only the yard holding the car offers to buy it")
+	check(ridge.buy_vehicle(wallet, me, ridge.get_bay_vehicle(2)) == "", "Ridge Pass sells while Route 9's zone is full")
+	var player := scene.get_node(^"Player") as PlayerController
+	player.teleport_to(spawn + Vector3(0, 1, 0))
+	await frames(60)
+	check(central.get_bay_vehicle(1) != null and ridge.get_bay_vehicle(2) != null, "each yard restocks its own bay")
+
+
+## Static colliders and areas on the way from the gate to the road.
+func _driveway_blockers(yard: Junkyard, length: float) -> Array[String]:
+	var found: Array[String] = []
+	var space := yard.get_world_3d().direct_space_state
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(3.0, 1.6, 6.0)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.collision_mask = 1
+	for d in range(34, int(minf(length, 120.0)), 3):
+		var p: Vector3 = yard.global_transform * Vector3(d, 0, 0)
+		var ground: float = yard.global_position.y + yard.floor_height
+		query.transform = Transform3D(yard.global_basis, Vector3(p.x, ground + 1.3, p.z))
+		for hit: Dictionary in space.intersect_shape(query, 8):
+			var body: Object = hit["collider"]
+			if body is Node and not (body as Node).has_meta(TireSurface.SURFACE_KEY) and not yard.is_ancestor_of(body):
+				found.append(str((body as Node).name))
+	return found
+
+
+## Scatter instances, rocks, wrecks and props inside the yard walls.
+func _footprint_intruders(scene: Node, yard: Junkyard) -> Array[String]:
+	var found: Array[String] = []
+	var to_yard: Transform3D = yard.global_transform.affine_inverse()
+	var inside := func(point: Vector3) -> bool:
+		var local: Vector3 = to_yard * point
+		return absf(local.x) < 32.5 and absf(local.z) < 45.0 and local.y > -3.0 and local.y < 12.0
+	var bounds := AABB(yard.global_position - Vector3(60, 15, 60), Vector3(120, 40, 120))
+	for node: Node in scene.find_children("*", "MultiMeshInstance3D", true, false):
+		var multi := node as MultiMeshInstance3D
+		if multi.multimesh == null or yard.is_ancestor_of(multi):
+			continue
+		if not (multi.global_transform * multi.get_aabb()).intersects(bounds):
+			continue
+		for i in multi.multimesh.visible_instance_count if multi.multimesh.visible_instance_count >= 0 else multi.multimesh.instance_count:
+			var placed: Transform3D = multi.multimesh.get_instance_transform(i)
+			# The headless renderer keeps no instance data (identity): skip, the
+			# exclusion mask below covers that case.
+			if placed == Transform3D.IDENTITY or placed.basis.determinant() == 0.0:
+				continue
+			if inside.call(multi.global_transform * placed.origin):
+				found.append(str(multi.get_parent().name, "/", multi.name))
+				break
+	# Scatter, props, wrecks and details skip the camp mask: it must cover the yard.
+	var field: IslandHeightfield = (scene.get_node(^"IslandWorld") as IslandWorld).heightfield
+	for gx in 13:
+		for gz in 17:
+			var point: Vector3 = yard.global_transform * Vector3(lerpf(-32.5, 32.5, gx / 12.0), 0.0, lerpf(-45.0, 45.0, gz / 16.0))
+			if not field.is_in_camp(point.x, point.z):
+				found.append("mask gap at %s" % point)
+	for node: Node in scene.find_children("*", "CollisionObject3D", true, false):
+		var body := node as CollisionObject3D
+		if body is RigidBody3D or body is CharacterBody3D or yard.is_ancestor_of(body) or body.has_meta(TireSurface.SURFACE_KEY):
+			continue
+		if body.collision_layer == TireSurface.QUERY_LAYER:
+			continue
+		if inside.call(body.global_position):
+			found.append(str(body.name))
+	return found
 
 
 func _holds(inventory: PlayerInventory, item: ItemDefinition) -> bool:
