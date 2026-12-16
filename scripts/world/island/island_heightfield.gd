@@ -120,6 +120,8 @@ var road_mask: PackedByteArray = PackedByteArray()
 var camp_mask: PackedByteArray = PackedByteArray()
 var roads: Array[Dictionary] = []
 var camps: Array[Dictionary] = []
+## Flattened building sites from the layout, with their pad `height`.
+var sites: Array[Dictionary] = []
 var mountains: Array[Dictionary] = []
 ## The biome zones, which colour the basin floor. Colour only: the heights never
 ## read them.
@@ -177,6 +179,7 @@ func build() -> void:
 	_build_basin_field()
 	_sample_natural_heights()
 	_flatten_camps()
+	_flatten_sites()
 	_build_and_carve_roads()
 	_fill_dry_lakes()
 
@@ -674,6 +677,29 @@ func _flatten_camps() -> void:
 
 		_apply_pad(x, z, radius, radius + camp_blend, target)
 		_mark(camp_mask, x, z, radius + camp_blend * 0.6)
+
+
+## Levels each building site like a camp pad and keeps scatter and props off
+## it. Roads are carved afterwards, so a site never changes a road.
+func _flatten_sites() -> void:
+	sites.clear()
+	for entry: Dictionary in layout.sites:
+		var x := float(entry["x"])
+		var z := float(entry["z"])
+		var radius := float(entry["radius"])
+		var target := _mean_height(x, z, radius * 0.75)
+		var site := entry.duplicate()
+		site["height"] = target
+		sites.append(site)
+		_apply_pad(x, z, radius, radius + float(entry["blend"]), target)
+		_mark(camp_mask, x, z, radius)
+
+
+func find_site(site_name: String) -> Dictionary:
+	for site: Dictionary in sites:
+		if String(site["name"]) == site_name:
+			return site
+	return {}
 
 
 func _mean_height(x: float, z: float, radius: float) -> float:

@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ItemDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory/item_definition.gd" id="1"]
+[ext_resource type="Texture2D" path="res://resources/items/icons/fuel_injector.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+item_name = "Fuel Injector"
+icon = ExtResource("2")
+buy_price = 60
+sell_price = 20
+metadata/model = "res://Models/Engine_Components/Fuel_Injector/Fuel_Injector.gltf"

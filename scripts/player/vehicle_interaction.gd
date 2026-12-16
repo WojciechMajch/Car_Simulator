@@ -25,6 +25,10 @@ signal vehicle_entered(seat: DriverSeat)
 signal vehicle_exited(seat: DriverSeat)
 
 const GROUP: StringName = &"player_interactions"
+## Nodes in this group offer an F action of their own. They implement
+## `get_interaction_prompt(interaction) -> String` (empty: not offered),
+## `get_interaction_range() -> float` and `interact(interaction)`.
+const INTERACTABLE_GROUP: StringName = &"world_interactables"
 const RECOVERY_HOLD_SECONDS: float = 2.0
 const RECOVERY_PROMPT: String = "Hold F to flip vehicle"
 const FUEL_TRANSFER_RATE_LITERS_PER_SECOND: float = 2.5
@@ -62,12 +66,15 @@ const TOW_CONNECTION_DISTANCE: float = 3.5
 @export var prompt_label: Label
 @export var message_label: Label
 @export var instruments: InstrumentCluster
+## Vehicles that belong to this player from the start.
+@export var owned_vehicles: Array[Node3D] = []
 
 ## The seat the player is sitting in, or null while on foot.
 var _occupied_seat: DriverSeat = null
 ## The free seat offered this frame, or null.
 var _nearest_seat: DriverSeat = null
 var _offered_pickup: ItemPickup
+var _offered_interactable: Node3D
 var _equipment: PlayerEquipment
 var _interact_requested: bool
 var _held_recovery_seat: DriverSeat
@@ -101,6 +108,9 @@ func _ready() -> void:
 	_recovery_progress.hide()
 	_show_message("")
 	_set_on_foot()
+	for vehicle: Node3D in owned_vehicles:
+		if vehicle != null:
+			VehicleOwnership.set_owner_id(vehicle, get_peer_id())
 
 
 func _physics_process(delta: float) -> void:
@@ -136,10 +146,13 @@ func _update_offered_seat() -> void:
 
 	_nearest_seat = null
 	_offered_pickup = null
+	_offered_interactable = null
 	if _occupied_seat == null and not _trunk_open():
 		if not is_instance_valid(_held_recovery_seat):
 			_offered_pickup = _find_aimed_pickup()
-		if _offered_pickup == null:
+			if _offered_pickup == null:
+				_offered_interactable = _find_nearest_interactable()
+		if _offered_pickup == null and _offered_interactable == null:
 			_nearest_seat = _find_nearest_free_seat()
 
 	_update_interaction_prompt()
@@ -163,6 +176,8 @@ func _update_interaction_prompt() -> void:
 	elif not _trunk_open():
 		if _offered_pickup != null:
 			prompts.append("Press F to pick up %s" % _offered_pickup.item.item_name)
+		elif _offered_interactable != null:
+			prompts.append(String(_offered_interactable.call(&"get_interaction_prompt", self)))
 		elif _nearest_seat != null:
 			if _nearest_seat.can_recover():
 				prompts.append(RECOVERY_PROMPT)
@@ -181,7 +196,7 @@ func _update_interaction_prompt() -> void:
 
 
 func _trunk_open() -> bool:
-	return _equipment != null and _equipment.is_trunk_open()
+	return _equipment != null and _equipment.is_menu_open()
 
 
 func _update_recovery(delta: float) -> void:
@@ -224,6 +239,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if _trunk_open():
 			_equipment.close_trunk()
+			_equipment.close_shop()
 			return
 		var prefer_trunk: bool = event is InputEventWithModifiers and event.shift_pressed
 		var hood: VehicleHood = _find_nearest_hood()
@@ -253,6 +269,9 @@ func _interact_on_foot() -> void:
 		if not _offered_pickup.collect(_equipment.inventory):
 			_show_message("Inventory full")
 		return
+	if is_instance_valid(_offered_interactable):
+		_offered_interactable.call(&"interact", self)
+		return
 	if _nearest_seat == null:
 		return
 	if _nearest_seat.can_recover():
@@ -272,12 +291,31 @@ func _find_nearest_free_seat() -> DriverSeat:
 		var seat: DriverSeat = node as DriverSeat
 		if seat == null or seat.occupied or seat.is_destroyed() or (seat.needs_recovery() and not seat.can_recover()):
 			continue
+		if not VehicleOwnership.can_drive(seat.get_vehicle(), get_peer_id()):
+			continue
 
 		var distance: float = player.global_position.distance_to(seat.global_position)
 		if distance <= nearest_distance:
 			nearest = seat
 			nearest_distance = distance
 
+	return nearest
+
+
+func _find_nearest_interactable() -> Node3D:
+	var nearest: Node3D = null
+	var nearest_distance: float = INF
+	for node: Node in get_tree().get_nodes_in_group(INTERACTABLE_GROUP):
+		var target := node as Node3D
+		if target == null or not target.is_visible_in_tree():
+			continue
+		var distance: float = player.global_position.distance_to(target.global_position)
+		if distance > float(target.call(&"get_interaction_range")) or distance >= nearest_distance:
+			continue
+		if String(target.call(&"get_interaction_prompt", self)).is_empty():
+			continue
+		nearest = target
+		nearest_distance = distance
 	return nearest
 
 
@@ -288,7 +326,7 @@ func _find_nearest_trunk() -> VehicleTrunk:
 	var nearest_distance: float = trunk_range
 	for node: Node in get_tree().get_nodes_in_group(VehicleTrunk.GROUP):
 		var trunk: VehicleTrunk = node as VehicleTrunk
-		if trunk == null or trunk.is_open:
+		if trunk == null or trunk.is_open or VehicleOwnership.is_for_sale(trunk.get_parent()):
 			continue
 		var distance: float = player.global_position.distance_to(trunk.global_position)
 		if distance <= nearest_distance:
@@ -304,7 +342,7 @@ func _find_nearest_hood() -> VehicleHood:
 	var nearest_distance: float = hood_range
 	for node: Node in get_tree().get_nodes_in_group(VehicleHood.GROUP):
 		var hood: VehicleHood = node as VehicleHood
-		if hood == null:
+		if hood == null or VehicleOwnership.is_for_sale(hood.get_parent()):
 			continue
 		var distance: float = player.global_position.distance_to(hood.global_position)
 		if distance <= nearest_distance:
@@ -332,7 +370,8 @@ func _find_nearest_fuel_target() -> Node3D:
 	for node: Node in get_tree().get_nodes_in_group(VehicleFuel.GROUP):
 		var tank: VehicleFuel = node as VehicleFuel
 		if (
-			tank == null or tank.fuel_liters >= tank.capacity_liters
+			tank == null or VehicleOwnership.is_for_sale(tank.get_parent())
+			or tank.fuel_liters >= tank.capacity_liters
 			or can.fuel_liters() <= 0.0
 		):
 			continue
@@ -436,6 +475,26 @@ func _set_on_foot() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 
+## The car on this player's tow bar, or null.
+func get_towed_vehicle() -> RigidBody3D:
+	return _towed_vehicle if is_instance_valid(_towed_vehicle) else null
+
+
+## The id this player owns vehicles and trades as.
+func get_peer_id() -> int:
+	return VehicleOwnership.local_peer_id(self)
+
+
+func get_equipment() -> PlayerEquipment:
+	return _equipment
+
+
+## Shows a short message on the interaction HUD, for other systems to report to
+## the player (e.g. a refused purchase).
+func show_message(text: String) -> void:
+	_show_message(text)
+
+
 ## The seat the player is in, or null while on foot.
 func get_occupied_seat() -> DriverSeat:
 	return _occupied_seat
@@ -493,6 +552,8 @@ func _find_nearby_tow_target() -> RigidBody3D:
 	for node: Node in get_tree().get_nodes_in_group(&"towable_vehicles"):
 		var target: RigidBody3D = node as RigidBody3D
 		if target == null or target == towing_vehicle or target.has_method("is_destroyed") and target.is_destroyed():
+			continue
+		if VehicleOwnership.is_for_sale(target):
 			continue
 		var front_anchor: Vector3 = _get_vehicle_tow_anchor(target, true)
 		var distance: float = rear_anchor.distance_to(front_anchor)

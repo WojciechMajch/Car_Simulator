@@ -1,0 +1,77 @@
+[gd_resource type="Resource" script_class="JunkyardCatalog" format=3]
+
+[ext_resource type="Script" path="res://scripts/economy/junkyard_catalog.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/economy/junkyard_vehicle_offer.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/inventory/item_definition.gd" id="3"]
+[ext_resource type="PackedScene" path="res://vehicles/billiard.tscn" id="v0"]
+[ext_resource type="PackedScene" path="res://vehicles/volkswerk_passant.tscn" id="v1"]
+[ext_resource type="PackedScene" path="res://vehicles/sedan.tscn" id="v2"]
+[ext_resource type="PackedScene" path="res://vehicles/rancher.tscn" id="v3"]
+[ext_resource type="PackedScene" path="res://vehicles/crawford_homestead.tscn" id="v4"]
+[ext_resource type="PackedScene" path="res://vehicles/chevelle_outrider.tscn" id="v5"]
+[ext_resource type="PackedScene" path="res://vehicles/duke_contender.tscn" id="v6"]
+[ext_resource type="PackedScene" path="res://vehicles/kingsley_eldoro.tscn" id="v7"]
+[ext_resource type="Resource" path="res://resources/items/parts/spark_plug.tres" id="i0"]
+[ext_resource type="Resource" path="res://resources/items/parts/cable.tres" id="i1"]
+[ext_resource type="Resource" path="res://resources/items/parts/oil_filter.tres" id="i2"]
+[ext_resource type="Resource" path="res://resources/items/parts/air_filter.tres" id="i3"]
+[ext_resource type="Resource" path="res://resources/items/parts/fuel_injector.tres" id="i4"]
+[ext_resource type="Resource" path="res://resources/items/parts/ignition_coil.tres" id="i5"]
+[ext_resource type="Resource" path="res://resources/items/parts/piston.tres" id="i6"]
+[ext_resource type="Resource" path="res://resources/items/parts/battery.tres" id="i7"]
+[ext_resource type="Resource" path="res://resources/items/parts/radiator.tres" id="i8"]
+[ext_resource type="Resource" path="res://resources/items/jerry_can.tres" id="i9"]
+
+[sub_resource type="Resource" id="offer_billiard"]
+script = ExtResource("2")
+scene = ExtResource("v0")
+buy_price = 900
+sell_price = 450
+
+[sub_resource type="Resource" id="offer_volkswerk_passant"]
+script = ExtResource("2")
+scene = ExtResource("v1")
+buy_price = 1100
+sell_price = 550
+
+[sub_resource type="Resource" id="offer_sedan"]
+script = ExtResource("2")
+scene = ExtResource("v2")
+buy_price = 1400
+sell_price = 700
+rest_height = -1.95
+
+[sub_resource type="Resource" id="offer_rancher"]
+script = ExtResource("2")
+scene = ExtResource("v3")
+buy_price = 1600
+sell_price = 800
+
+[sub_resource type="Resource" id="offer_crawford_homestead"]
+script = ExtResource("2")
+scene = ExtResource("v4")
+buy_price = 1800
+sell_price = 900
+
+[sub_resource type="Resource" id="offer_chevelle_outrider"]
+script = ExtResource("2")
+scene = ExtResource("v5")
+buy_price = 2400
+sell_price = 1200
+
+[sub_resource type="Resource" id="offer_duke_contender"]
+script = ExtResource("2")
+scene = ExtResource("v6")
+buy_price = 2600
+sell_price = 1300
+
+[sub_resource type="Resource" id="offer_kingsley_eldoro"]
+script = ExtResource("2")
+scene = ExtResource("v7")
+buy_price = 3000
+sell_price = 1500
+
+[resource]
+script = ExtResource("1")
+vehicles = Array[ExtResource("2")]([SubResource("offer_billiard"), SubResource("offer_volkswerk_passant"), SubResource("offer_sedan"), SubResource("offer_rancher"), SubResource("offer_crawford_homestead"), SubResource("offer_chevelle_outrider"), SubResource("offer_duke_contender"), SubResource("offer_kingsley_eldoro")])
+items_for_sale = Array[ExtResource("3")]([ExtResource("i0"), ExtResource("i1"), ExtResource("i2"), ExtResource("i3"), ExtResource("i4"), ExtResource("i5"), ExtResource("i6"), ExtResource("i7"), ExtResource("i8"), ExtResource("i9")])

@@ -18,6 +18,7 @@
 [ext_resource type="PackedScene" path="res://vehicles/duke_contender.tscn" id="25_duke"]
 [ext_resource type="PackedScene" path="res://vehicles/chevelle_outrider.tscn" id="26_chevelle"]
 [ext_resource type="PackedScene" path="res://scenes/salvage/scrap_spawn_manager.tscn" id="scrap_spawns"]
+[ext_resource type="PackedScene" path="res://scenes/junkyard/junkyard.tscn" id="27_junkyard"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
@@ -58,13 +59,14 @@ target = NodePath("../Player")
 
 [node name="Equipment" parent="PlayerCamera" unique_id=1521411790 instance=ExtResource("22_equipment")]
 
-[node name="VehicleInteraction" type="Node" parent="." unique_id=941030 node_paths=PackedStringArray("player", "walking_camera", "prompt_label", "message_label", "instruments")]
+[node name="VehicleInteraction" type="Node" parent="." unique_id=941030 node_paths=PackedStringArray("player", "walking_camera", "prompt_label", "message_label", "instruments", "owned_vehicles")]
 script = ExtResource("1_vint")
 player = NodePath("../Player")
 walking_camera = NodePath("../PlayerCamera")
 prompt_label = NodePath("../Dashboard/Interaction/PromptLabel")
 message_label = NodePath("../Dashboard/Interaction/MessageLabel")
 instruments = NodePath("../Dashboard/Instruments")
+owned_vehicles = [NodePath("../Car")]
 
 [node name="QuitHandler" type="Node" parent="." unique_id=941050]
 script = ExtResource("1_quit")
@@ -83,12 +85,13 @@ sun_color = Color(1, 0.86, 0.68, 1)
 sun_energy = 2.1
 shadow_max_distance = 300.0
 
-[node name="IslandWorld" type="Node3D" parent="." unique_id=637275405 node_paths=PackedStringArray("vehicle", "player", "parked_vehicles", "scrap_spawns")]
+[node name="IslandWorld" type="Node3D" parent="." unique_id=637275405 node_paths=PackedStringArray("vehicle", "player", "parked_vehicles", "scrap_spawns", "junkyard")]
 script = ExtResource("1_isl")
 vehicle = NodePath("../Car")
 player = NodePath("../Player")
 parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath(""), NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender"), NodePath("../ChevelleOutrider")]
 scrap_spawns = NodePath("ScrapSpawns")
+junkyard = NodePath("../Junkyard")
 
 [node name="ScrapSpawns" parent="IslandWorld" unique_id=2024031615 instance=ExtResource("scrap_spawns")]
 
@@ -170,3 +173,5 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3117, 35, 44)
 
 [node name="ChevelleOutrider" parent="." unique_id=443691498 instance=ExtResource("26_chevelle")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3107, 35, 66)
+
+[node name="Junkyard" parent="." unique_id=1730452101 instance=ExtResource("27_junkyard")]

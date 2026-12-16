@@ -10,6 +10,7 @@ const SLOT_ACTIONS: Array[StringName] = [
 ]
 
 var inventory := PlayerInventory.new()
+var wallet := PlayerWallet.new()
 var equipped_item: EquippedItem
 var _camera: PlayerCamera
 var _active: bool = true
@@ -25,6 +26,8 @@ var _audio := AudioStreamPlayer.new()
 var _trunk_panel: TrunkInventoryPanel
 var _open_trunk: VehicleTrunk
 var _player_controller: PlayerController
+var _money_hud: MoneyHud
+var _shop_panel: JunkyardShopPanel
 
 
 func _ready() -> void:
@@ -43,6 +46,7 @@ func set_on_foot(value: bool) -> void:
 	_active = value
 	if not value:
 		close_trunk()
+		close_shop()
 	_primary_requested = false
 	_camera.aim_weight = 0.0
 	_container.visible = value
@@ -62,7 +66,7 @@ func set_on_foot(value: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not _active or is_trunk_open() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not _active or is_menu_open() or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	for i in SLOT_ACTIONS.size():
 		if event.is_action_pressed(SLOT_ACTIONS[i]):
@@ -85,7 +89,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if _trunk_panel.visible and not is_instance_valid(_open_trunk):
 		close_trunk()
-	if not _active or equipped_item == null or is_trunk_open():
+	if _shop_panel.visible and not _shop_panel.is_usable():
+		close_shop()
+	if not _active or equipped_item == null or is_menu_open():
 		_primary_requested = false
 		return
 	equipped_item.tick(delta)
@@ -95,7 +101,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if equipped_item != null and not is_trunk_open():
+	if equipped_item != null and not is_menu_open():
 		equipped_item.animate(delta, Input.is_action_pressed("weapon_aim"))
 		_camera.aim_weight = equipped_item.aim_weight()
 		_view_camera.fov = _camera.fov
@@ -112,7 +118,7 @@ func _equip_selected() -> void:
 	equipped_item = null
 	_primary_requested = false
 	if is_instance_valid(_equipped):
-		if _active and not is_trunk_open():
+		if _active and not is_menu_open():
 			var outgoing := _equipped
 			var holster := outgoing.create_tween()
 			holster.tween_property(outgoing, "position:y", outgoing.position.y - 0.52, 0.15)
@@ -121,7 +127,7 @@ func _equip_selected() -> void:
 			_equipped.queue_free()
 		_equipped = null
 	var item: ItemDefinition = inventory.item_at(inventory.selected)
-	if not _active or item == null or is_trunk_open():
+	if not _active or item == null or is_menu_open():
 		return
 	if item.view_scene != null:
 		var model: Node = item.view_scene.instantiate()
@@ -177,6 +183,16 @@ func _build_display() -> void:
 	_trunk_panel.hide()
 	_layer.add_child(_trunk_panel)
 	_trunk_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_shop_panel = JunkyardShopPanel.new()
+	_shop_panel.inventory = inventory
+	_shop_panel.wallet = wallet
+	_shop_panel.close_requested.connect(close_shop)
+	_shop_panel.hide()
+	_layer.add_child(_shop_panel)
+	_shop_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_money_hud = MoneyHud.new()
+	_layer.add_child(_money_hud)
+	_money_hud.wallet = wallet
 	_fade = ColorRect.new()
 	_fade.color = Color(0.04, 0.034, 0.027, 0.0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -189,6 +205,7 @@ func open_trunk(trunk: VehicleTrunk) -> void:
 		return
 	if is_trunk_open():
 		close_trunk()
+	close_shop()
 	_open_trunk = trunk
 	_open_trunk.is_open = true
 	_equip_selected()
@@ -221,3 +238,39 @@ func close_trunk() -> void:
 
 func is_trunk_open() -> bool:
 	return is_instance_valid(_open_trunk)
+
+
+## Opens the junkyard counter for `junkyard`, traded with as `trader`.
+func open_shop(junkyard: Junkyard, trader: VehicleInteraction) -> void:
+	if junkyard == null or not _active:
+		return
+	close_trunk()
+	_shop_panel.open(junkyard, trader)
+	_equip_selected()
+	if _player_controller != null:
+		_player_controller.controls_locked = true
+	_hud.hide()
+	_container.hide()
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
+func close_shop() -> void:
+	if _shop_panel == null or not _shop_panel.visible:
+		return
+	_shop_panel.close()
+	if _player_controller != null:
+		_player_controller.controls_locked = false
+	if _active:
+		_hud.show()
+		_container.show()
+		_equip_selected()
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+
+
+func is_shop_open() -> bool:
+	return _shop_panel != null and _shop_panel.visible
+
+
+## True while any panel that takes the mouse (trunk or junkyard counter) is up.
+func is_menu_open() -> bool:
+	return is_trunk_open() or is_shop_open()

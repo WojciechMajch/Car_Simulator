@@ -149,5 +149,16 @@
       "blend": 16.0,
       "points": [[-406, 1037], [-560, 880], [-720, 650], [-820, 380], [-900, 180], [-980, 56]]
     }
+  ],
+  "sites": [
+    {
+      "name": "Junkyard",
+      "notes": "Flat pad for the junkyard (Models/Junkyard). Centre and radius in world metres; rotation in degrees about Y, 90 turns the gate (model +X) north to face Route 9.",
+      "x": -2909.0,
+      "z": 136.0,
+      "rotation": 90.0,
+      "radius": 58.0,
+      "blend": 35.0
+    }
   ]
 }
