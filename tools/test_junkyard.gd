@@ -81,6 +81,10 @@ func run() -> void:
 	var seat: DriverSeat = interaction._find_nearest_free_seat()
 	check(seat == null or seat.get_vehicle() != display_car, "seat of a car for sale is not offered")
 	check(interaction.prompt_label.text.contains("Press F to buy"), "price tag offers the purchase")
+	check(interaction._find_nearest_trunk() == null or interaction._find_nearest_trunk().get_parent() != display_car,
+		"trunk of a car for sale is not offered")
+	check(interaction._find_nearest_hood() == null or interaction._find_nearest_hood().get_parent() != display_car,
+		"hood of a car for sale is not offered")
 
 	# --- Money --------------------------------------------------------------
 	check(wallet.balance == PlayerWallet.STARTING_BALANCE, "starting balance")
@@ -129,7 +133,7 @@ func run() -> void:
 	player.teleport_to(yard.get_node(^"Counter").global_position + Vector3(1.2, 0.3, 0.0))
 	await frames(3)
 	interaction._update_offered_seat()
-	check(interaction.prompt_label.text.contains("trade at the junkyard"), "counter offers trading")
+	check(interaction.prompt_label.text.contains("Press F to trade"), "counter offers trading")
 	interaction._interact_on_foot()
 	check(kit.is_shop_open(), "counter opens the shop panel")
 	await process_frame

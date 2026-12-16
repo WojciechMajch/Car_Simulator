@@ -17,7 +17,7 @@ func get_interaction_range() -> float:
 
 
 func get_interaction_prompt(_interaction: VehicleInteraction) -> String:
-	return "Press F to trade at the junkyard" if junkyard != null else ""
+	return "Press F to trade" if junkyard != null else ""
 
 
 func interact(interaction: VehicleInteraction) -> void:

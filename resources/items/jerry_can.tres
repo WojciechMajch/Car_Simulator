@@ -1,7 +1,7 @@
 [gd_resource type="Resource" script_class="JerryCanDefinition" load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/inventory/jerry_can_definition.gd" id="1_definition"]
-[ext_resource type="Texture2D" path="res://resources/items/jerry_can_icon.svg" id="2_icon"]
+[ext_resource type="Texture2D" path="res://resources/items/icons/jerry_can.png" id="2_icon"]
 [ext_resource type="PackedScene" path="res://scenes/items/jerry_can_view.tscn" id="3_view"]
 
 [resource]

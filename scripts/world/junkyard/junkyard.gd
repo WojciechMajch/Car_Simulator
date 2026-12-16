@@ -261,6 +261,11 @@ func spawn_display_vehicle(index: int) -> Node3D:
 	if index < 0 or index >= _bays.size() or is_instance_valid(_bays[index]):
 		return null
 	var offer: JunkyardVehicleOffer = catalog.pick_vehicle(_rng)
+	# Prefer a model that is not on display already.
+	for attempt in 6:
+		if offer == null or not _on_display(offer):
+			break
+		offer = catalog.pick_vehicle(_rng)
 	if offer == null:
 		return null
 	var vehicle := offer.scene.instantiate() as Node3D
@@ -317,6 +322,13 @@ func _height_above_floor(vehicle: Node3D) -> float:
 		return offer.rest_height
 	var floor_y: float = (global_transform * Vector3(0.0, floor_height, 0.0)).y
 	return clampf(vehicle.global_position.y - floor_y, -3.0, 3.0)
+
+
+func _on_display(offer: JunkyardVehicleOffer) -> bool:
+	for vehicle: Node3D in _bays:
+		if is_instance_valid(vehicle) and vehicle.scene_file_path == offer.scene.resource_path:
+			return true
+	return false
 
 
 func _free_bay() -> int:

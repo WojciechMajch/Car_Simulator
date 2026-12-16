@@ -36,7 +36,8 @@ func get_interaction_range() -> float:
 func get_interaction_prompt(_interaction: VehicleInteraction) -> String:
 	if junkyard == null:
 		return ""
-	return "Press F to buy %s for %s" % [_vehicle_name(get_parent()), PlayerWallet.format(_price())]
+	# The name is on the floating sign; the prompt label is narrow.
+	return "Press F to buy for %s" % PlayerWallet.format(_price())
 
 
 func interact(interaction: VehicleInteraction) -> void:

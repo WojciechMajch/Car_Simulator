@@ -326,7 +326,7 @@ func _find_nearest_trunk() -> VehicleTrunk:
 	var nearest_distance: float = trunk_range
 	for node: Node in get_tree().get_nodes_in_group(VehicleTrunk.GROUP):
 		var trunk: VehicleTrunk = node as VehicleTrunk
-		if trunk == null or trunk.is_open:
+		if trunk == null or trunk.is_open or VehicleOwnership.is_for_sale(trunk.get_parent()):
 			continue
 		var distance: float = player.global_position.distance_to(trunk.global_position)
 		if distance <= nearest_distance:
@@ -342,7 +342,7 @@ func _find_nearest_hood() -> VehicleHood:
 	var nearest_distance: float = hood_range
 	for node: Node in get_tree().get_nodes_in_group(VehicleHood.GROUP):
 		var hood: VehicleHood = node as VehicleHood
-		if hood == null:
+		if hood == null or VehicleOwnership.is_for_sale(hood.get_parent()):
 			continue
 		var distance: float = player.global_position.distance_to(hood.global_position)
 		if distance <= nearest_distance:
@@ -370,7 +370,8 @@ func _find_nearest_fuel_target() -> Node3D:
 	for node: Node in get_tree().get_nodes_in_group(VehicleFuel.GROUP):
 		var tank: VehicleFuel = node as VehicleFuel
 		if (
-			tank == null or tank.fuel_liters >= tank.capacity_liters
+			tank == null or VehicleOwnership.is_for_sale(tank.get_parent())
+			or tank.fuel_liters >= tank.capacity_liters
 			or can.fuel_liters() <= 0.0
 		):
 			continue
