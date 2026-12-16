@@ -1,0 +1,64 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/junkyard/junkyard.gd" id="1_yard"]
+[ext_resource type="PackedScene" path="res://Models/Junkyard/Junkyard.gltf" id="2_model"]
+[ext_resource type="Script" path="res://scripts/world/junkyard/junkyard_counter.gd" id="3_counter"]
+[ext_resource type="Resource" path="res://resources/economy/junkyard_catalog.tres" id="4_catalog"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_desk"]
+albedo_color = Color(0.55, 0.33, 0.2, 1)
+roughness = 0.85
+
+[sub_resource type="BoxMesh" id="Mesh_desk"]
+material = SubResource("Mat_desk")
+size = Vector3(0.8, 1.05, 2.2)
+
+[sub_resource type="BoxShape3D" id="Shape_desk"]
+size = Vector3(0.8, 1.05, 2.2)
+
+[node name="Junkyard" type="Node3D"]
+script = ExtResource("1_yard")
+catalog = ExtResource("4_catalog")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+
+[node name="HandoverSpot" type="Marker3D" parent="."]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -5.7, 0.15, -20.5)
+
+[node name="Bays" type="Node3D" parent="."]
+
+[node name="Bay1" type="Marker3D" parent="Bays"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 18.45, 0.15, -24)
+
+[node name="Bay2" type="Marker3D" parent="Bays"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 27.7, 0.15, -24)
+
+[node name="Bay3" type="Marker3D" parent="Bays"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.45, 0.15, 24)
+
+[node name="Bay4" type="Marker3D" parent="Bays"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.7, 0.15, 24)
+
+[node name="Counter" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.15, -5.5)
+script = ExtResource("3_counter")
+
+[node name="Desk" type="StaticBody3D" parent="Counter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.525, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Counter/Desk"]
+mesh = SubResource("Mesh_desk")
+
+[node name="Shape" type="CollisionShape3D" parent="Counter/Desk"]
+shape = SubResource("Shape_desk")
+
+[node name="Sign" type="Label3D" parent="Counter"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 2.1, 0)
+billboard = 1
+pixel_size = 0.006
+modulate = Color(0.95, 0.85, 0.65, 1)
+outline_modulate = Color(0.08, 0.06, 0.05, 1)
+text = "JUNKYARD COUNTER
+buy parts · sell scrap & cars"
+font_size = 56
+outline_size = 12

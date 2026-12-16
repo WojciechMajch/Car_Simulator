@@ -9,3 +9,4 @@ script = ExtResource("1")
 item_name = "Revolver"
 icon = ExtResource("2")
 view_scene = ExtResource("3")
+sell_price = 120

@@ -9,4 +9,6 @@ script = ExtResource("1_definition")
 item_name = "Jerry Can"
 icon = ExtResource("2_icon")
 view_scene = ExtResource("3_view")
+buy_price = 60
+sell_price = 25
 capacity_liters = 20.0

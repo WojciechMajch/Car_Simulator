@@ -17,6 +17,8 @@ var image_size: Vector2 = Vector2(1124.0, 622.0)
 var basin: PackedVector2Array = PackedVector2Array()
 var mountains: Array[Dictionary] = []
 var camps: Array[Dictionary] = []
+## Flat building sites (the junkyard), authored in world metres.
+var sites: Array[Dictionary] = []
 var roads: Array[Dictionary] = []
 var highway: Dictionary = {}
 
@@ -60,6 +62,7 @@ func _read(data: Dictionary) -> void:
 
 	mountains = _read_mountains(data.get("mountains", []))
 	camps = _read_camps(data.get("camps", []))
+	sites = _read_sites(data.get("sites", []))
 	highway = _read_road(data.get("highway", {}))
 	roads = _read_roads(data.get("roads", []))
 
@@ -103,6 +106,23 @@ func _read_camps(source: Variant) -> Array[Dictionary]:
 			"radius": _number(data.get("radius"), 85.0),
 			"access": String(data.get("access", "dirt")),
 			"advantage": String(data.get("advantage", "")),
+		})
+	return result
+
+
+func _read_sites(source: Variant) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for entry in source:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var data: Dictionary = entry
+		result.append({
+			"name": String(data.get("name", "Site")),
+			"x": _number(data.get("x"), 0.0),
+			"z": _number(data.get("z"), 0.0),
+			"rotation": _number(data.get("rotation"), 0.0),
+			"radius": maxf(_number(data.get("radius"), 50.0), 5.0),
+			"blend": maxf(_number(data.get("blend"), 30.0), 1.0),
 		})
 	return result
 
