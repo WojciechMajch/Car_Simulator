@@ -176,19 +176,88 @@ func buy_item(wallet: PlayerWallet, inventory: PlayerInventory, item: ItemDefini
 	return ""
 
 
-## Buys one item from the stack in `slot` from the player.
-func sell_item(wallet: PlayerWallet, inventory: PlayerInventory, slot: int) -> String:
+## Buys `amount` items from the stack in `slot` from the player.
+func sell_item(wallet: PlayerWallet, inventory: PlayerInventory, slot: int, amount: int = 1) -> String:
 	if wallet == null or inventory == null:
 		return "Nothing to sell"
 	var item: ItemDefinition = inventory.item_at(slot)
-	if item == null:
+	if item == null or amount < 1:
 		return "Nothing to sell"
+	if inventory.count_at(slot) < amount:
+		return "You only have %d" % inventory.count_at(slot)
 	var price: int = item_sell_price(item)
 	if price <= 0:
 		return "The junkyard does not buy %s" % item.item_name
-	inventory.remove(slot, 1)
-	wallet.add(price)
+	inventory.remove(slot, amount)
+	wallet.add(price * amount)
 	return ""
+
+
+## Buys `amount` of `item` from the player, taken from any of their stacks
+## (smallest first). All or nothing.
+func sell_items(wallet: PlayerWallet, inventory: PlayerInventory, item: ItemDefinition, amount: int) -> String:
+	if wallet == null or inventory == null or item == null or amount < 1:
+		return "Nothing to sell"
+	var held: int = inventory.count_of(item)
+	if held < amount:
+		return "You only have %d" % held
+	var price: int = item_sell_price(item)
+	if price <= 0:
+		return "The junkyard does not buy %s" % item.item_name
+	var left: int = amount
+	for slot: int in _slots_smallest_first(inventory, item):
+		left -= inventory.remove(slot, left)
+		if left == 0:
+			break
+	wallet.add(price * amount)
+	return ""
+
+
+## What selling `amount` of `item` pays here.
+func sell_quote(item: ItemDefinition, amount: int) -> int:
+	return item_sell_price(item) * maxi(amount, 0)
+
+
+## Every scrap item the player holds, with its count.
+func scrap_in(inventory: PlayerInventory) -> Dictionary:
+	var found: Dictionary = {}
+	if inventory == null:
+		return found
+	for slot in inventory.slot_count:
+		var item: ItemDefinition = inventory.item_at(slot)
+		if item != null and item.is_scrap:
+			found[item] = int(found.get(item, 0)) + inventory.count_at(slot)
+	return found
+
+
+## What all the player's scrap is worth here.
+func scrap_quote(inventory: PlayerInventory) -> int:
+	var total: int = 0
+	var found: Dictionary = scrap_in(inventory)
+	for item: ItemDefinition in found:
+		total += sell_quote(item, int(found[item]))
+	return total
+
+
+## Buys all the player's scrap.
+func sell_all_scrap(wallet: PlayerWallet, inventory: PlayerInventory) -> String:
+	var found: Dictionary = scrap_in(inventory)
+	if wallet == null or found.is_empty():
+		return "You have no scrap"
+	for item: ItemDefinition in found:
+		var problem: String = sell_items(wallet, inventory, item, int(found[item]))
+		if not problem.is_empty():
+			return problem
+	return ""
+
+
+func _slots_smallest_first(inventory: PlayerInventory, item: ItemDefinition) -> Array[int]:
+	var slots: Array[int] = []
+	for slot in inventory.slot_count:
+		if inventory.item_at(slot) == item:
+			slots.append(slot)
+	slots.sort_custom(func(a: int, b: int) -> bool: return inventory.count_at(a) < inventory.count_at(b))
+	return slots
 
 
 # --- Vehicle trades ---------------------------------------------------------

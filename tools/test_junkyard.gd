@@ -223,6 +223,7 @@ func run() -> void:
 
 	await check_network(scene, island, yards, wallet, inventory, me)
 	await check_decor(scene, yards)
+	await check_selling(yards, kit, interaction, player, wallet, inventory)
 
 	# --- Icons -----------------------------------------------------------------
 	var items: Array[ItemDefinition] = []
@@ -330,6 +331,84 @@ func check_network(scene: Node, island: IslandWorld, yards: Array[Junkyard],
 
 
 ## Static colliders and areas on the way from the gate to the road.
+## The dressing: nothing solid in the clear zones, the shack holds the counter,
+## Selling at every yard: amounts from stacks, the price per item and the total
+## before confirming, nothing changes before confirm or after cancel, all scrap
+## at once at the yard's scrap price, parts in quantity.
+func check_selling(yards: Array[Junkyard], kit: PlayerEquipment, interaction: VehicleInteraction,
+		player: PlayerController, wallet: PlayerWallet, inventory: PlayerInventory) -> void:
+	var scrap: ItemDefinition = MetalScrapPickup.ITEM
+	var plug: ItemDefinition = load("res://resources/items/parts/spark_plug.tres")
+	for yard: Junkyard in yards:
+		var name: String = yard.display_name
+		for slot in inventory.slot_count:
+			inventory.put(slot, null)
+		inventory.put(0, scrap, 20)
+		inventory.put(1, scrap, 4)
+		inventory.put(2, plug)
+		inventory.put(3, plug)
+		wallet.balance = 1000
+		player.teleport_to(yard.get_node(^"Counter").global_position + Vector3(1.2, 0.3, 0.0))
+		await frames(3)
+		kit.open_shop(yard, interaction)
+		await process_frame
+		await process_frame
+		var panel: JunkyardShopPanel = kit._shop_panel
+		check(kit.is_shop_open() and panel.junkyard == yard, "%s shop open" % name)
+		var unit: int = yard.item_sell_price(scrap)
+		check(unit == JunkyardPricing.apply(scrap.sell_price, yard.pricing.scrap_sell_multiplier if yard.pricing else 1.0),
+			"%s scrap price follows its multiplier ($%d)" % [name, unit])
+		# The sell list: one row per kind with the total held, a Sell all scrap button with its value.
+		var all_button := panel._sell_list.get_node_or_null(^"SellAllScrap") as Button
+		check(all_button != null and not all_button.disabled and all_button.text.contains("24")
+			and all_button.text.contains(PlayerWallet.format(unit * 24)), "%s offers Sell all scrap (24 for %s)" % [name, PlayerWallet.format(unit * 24)])
+		var spins: Array[Node] = panel._sell_list.find_children("*", "SpinBox", true, false)
+		check(spins.size() == 2 and (spins[0] as SpinBox).max_value == 24 and (spins[1] as SpinBox).max_value == 2,
+			"%s amount selection up to what is held (24 scrap, 2 plugs)" % name)
+		# Asking shows price per item and total; nothing changes yet.
+		var question: String = panel.request_sell(scrap, 7)
+		check(question.contains("7 × Metal Scrap") and question.contains(PlayerWallet.format(unit) + " each")
+			and question.contains(PlayerWallet.format(unit * 7)), "%s confirmation shows %s each and %s total" % [name, PlayerWallet.format(unit), PlayerWallet.format(unit * 7)])
+		check(panel.has_pending() and panel.pending_total() == unit * 7 and panel._confirm_box.visible, "%s sale waits for confirmation" % name)
+		check(wallet.balance == 1000 and inventory.count_of(scrap) == 24, "%s nothing sold before confirming" % name)
+		panel.cancel()
+		check(not panel.has_pending() and wallet.balance == 1000 and inventory.count_of(scrap) == 24, "%s cancel keeps everything" % name)
+		panel.request_sell(scrap, 7)
+		check(panel.confirm() == "" and wallet.balance == 1000 + unit * 7 and inventory.count_of(scrap) == 17,
+			"%s 7 scrap sold from the stacks" % name)
+		check(inventory.count_at(1) == 0 and inventory.count_at(0) == 17, "%s smaller stack used up first" % name)
+		check(panel.request_sell(scrap, 99).contains("17 × Metal Scrap"), "%s amount clamped to what is held" % name)
+		panel.cancel()
+		check(yard.sell_items(wallet, inventory, scrap, 18) != "" and inventory.count_of(scrap) == 17, "%s selling more than held refused" % name)
+		# Parts in quantity.
+		var part_unit: int = yard.item_sell_price(plug)
+		var before: int = wallet.balance
+		panel.request_sell(plug, 2)
+		check(panel.pending_total() == part_unit * 2 and panel.confirm() == "" and wallet.balance == before + part_unit * 2
+			and inventory.count_of(plug) == 0, "%s two spark plugs sold at %s each" % [name, PlayerWallet.format(part_unit)])
+		# Sell all scrap.
+		inventory.put(2, scrap, 5)
+		before = wallet.balance
+		var ask: String = panel.request_sell_all_scrap()
+		check(ask.contains("22 × Metal Scrap") and ask.contains(PlayerWallet.format(unit * 22)) and wallet.balance == before,
+			"%s Sell all scrap asks first (22 for %s)" % [name, PlayerWallet.format(unit * 22)])
+		check(panel.confirm() == "" and wallet.balance == before + unit * 22 and inventory.count_of(scrap) == 0,
+			"%s all scrap sold" % name)
+		await process_frame
+		await process_frame
+		all_button = panel._sell_list.get_node_or_null(^"SellAllScrap") as Button
+		check(all_button != null and all_button.disabled, "%s Sell all scrap disabled without scrap" % name)
+		check(panel.request_sell_all_scrap() != "" and not panel.has_pending(), "%s no scrap, nothing to confirm" % name)
+		kit.close_shop()
+	# A sale waiting at one yard does not survive closing the panel.
+	inventory.put(0, scrap, 3)
+	kit.open_shop(yards[0], interaction)
+	await process_frame
+	(kit._shop_panel as JunkyardShopPanel).request_sell(scrap, 3)
+	kit.close_shop()
+	check(not (kit._shop_panel as JunkyardShopPanel).has_pending() and inventory.count_of(scrap) == 3, "closing drops the waiting sale")
+
+
 ## The dressing: nothing solid in the clear zones, the shack holds the counter,
 ## the gate shows the yard's name, lamps follow the sun, every yard differs and
 ## the same seed builds the same yard.
