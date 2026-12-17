@@ -104,6 +104,10 @@ func build(vehicle: Node3D, parts_state: VehiclePartsState, owner_service: Vehic
 	_starter.position = access.position
 	_starter.max_distance = 30.0
 	add_child(_starter)
+	var smoke := VehiclePartsSmoke.new()
+	smoke.name = VehiclePartsSmoke.NODE_NAME
+	vehicle.add_child(smoke)
+	smoke.build(state, self, engine_bounds, body)
 	state.changed.connect(_refresh)
 	_refresh(&"")
 	_set_open(false)

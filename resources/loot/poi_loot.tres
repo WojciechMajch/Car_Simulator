@@ -1,0 +1,83 @@
+[gd_resource type="Resource" script_class="LootTable" load_steps=22 format=3]
+
+[ext_resource type="Script" path="res://scripts/loot/loot_table.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/loot/loot_entry.gd" id="2"]
+[ext_resource type="Resource" path="res://resources/items/metal_scrap.tres" id="scrap"]
+[ext_resource type="Resource" path="res://resources/items/parts/spark_plug.tres" id="spark_plug"]
+[ext_resource type="Resource" path="res://resources/items/parts/oil_filter.tres" id="oil_filter"]
+[ext_resource type="Resource" path="res://resources/items/parts/air_filter.tres" id="air_filter"]
+[ext_resource type="Resource" path="res://resources/items/parts/cable.tres" id="cable"]
+[ext_resource type="Resource" path="res://resources/items/parts/ignition_coil.tres" id="ignition_coil"]
+[ext_resource type="Resource" path="res://resources/items/parts/battery.tres" id="battery"]
+[ext_resource type="Resource" path="res://resources/items/parts/radiator.tres" id="radiator"]
+[ext_resource type="Resource" path="res://resources/items/parts/fuel_injector.tres" id="fuel_injector"]
+[ext_resource type="Resource" path="res://resources/items/parts/piston.tres" id="piston"]
+
+[sub_resource type="Resource" id="e_spark_plug"]
+script = ExtResource("2")
+item = ExtResource("spark_plug")
+weight = 10.0
+min_condition = 10.0
+max_condition = 90.0
+
+[sub_resource type="Resource" id="e_oil_filter"]
+script = ExtResource("2")
+item = ExtResource("oil_filter")
+weight = 8.0
+min_condition = 10.0
+max_condition = 90.0
+
+[sub_resource type="Resource" id="e_air_filter"]
+script = ExtResource("2")
+item = ExtResource("air_filter")
+weight = 8.0
+min_condition = 10.0
+max_condition = 90.0
+
+[sub_resource type="Resource" id="e_cable"]
+script = ExtResource("2")
+item = ExtResource("cable")
+weight = 6.0
+min_condition = 10.0
+max_condition = 90.0
+
+[sub_resource type="Resource" id="e_ignition_coil"]
+script = ExtResource("2")
+item = ExtResource("ignition_coil")
+weight = 4.0
+min_condition = 10.0
+max_condition = 90.0
+
+[sub_resource type="Resource" id="e_battery"]
+script = ExtResource("2")
+item = ExtResource("battery")
+weight = 3.0
+min_condition = 10.0
+max_condition = 90.0
+
+[sub_resource type="Resource" id="e_radiator"]
+script = ExtResource("2")
+item = ExtResource("radiator")
+weight = 2.0
+min_condition = 10.0
+max_condition = 90.0
+
+[sub_resource type="Resource" id="e_fuel_injector"]
+script = ExtResource("2")
+item = ExtResource("fuel_injector")
+weight = 2.0
+min_condition = 10.0
+max_condition = 90.0
+
+[sub_resource type="Resource" id="e_piston"]
+script = ExtResource("2")
+item = ExtResource("piston")
+weight = 1.0
+min_condition = 10.0
+max_condition = 90.0
+
+[resource]
+script = ExtResource("1")
+rolls = 1
+entry_chance = 1.0
+entries = Array[ExtResource("2")]([SubResource("e_spark_plug"), SubResource("e_oil_filter"), SubResource("e_air_filter"), SubResource("e_cable"), SubResource("e_ignition_coil"), SubResource("e_battery"), SubResource("e_radiator"), SubResource("e_fuel_injector"), SubResource("e_piston")])

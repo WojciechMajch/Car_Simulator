@@ -1,12 +1,15 @@
 class_name VehiclePartsSounds
 extends RefCounted
-## Starter sounds made in code (no audio files): the solenoid click of a
-## starter without power, and a starter cranking an engine that won't fire.
+## Engine sounds made in code (no audio files): the solenoid click of a
+## starter without power, a starter cranking an engine that won't fire, and the
+## looping hiss of a boiling radiator.
 
 const MIX_RATE: int = 22050
+const HISS: StringName = &"hiss"
 
 static var _click: AudioStreamWAV
 static var _crank: AudioStreamWAV
+static var _hiss: AudioStreamWAV
 
 
 static func get_sound(kind: StringName) -> AudioStreamWAV:
@@ -19,6 +22,10 @@ static func get_sound(kind: StringName) -> AudioStreamWAV:
 			if _crank == null:
 				_crank = _make_crank()
 			return _crank
+		HISS:
+			if _hiss == null:
+				_hiss = _make_hiss()
+			return _hiss
 	return null
 
 
@@ -58,6 +65,27 @@ static func _make_crank() -> AudioStreamWAV:
 		var envelope: float = minf(t / 0.03, 1.0) * minf((1.2 - t) / 0.12, 1.0)
 		samples[index] = (motor + grit) * pulse * envelope
 	return _to_wav(samples, 0.7)
+
+
+## A 2 s loop of steam hiss with slow bubbling.
+static func _make_hiss() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 37
+	var samples := PackedFloat32Array()
+	samples.resize(MIX_RATE * 2)
+	var previous: float = 0.0
+	for index in samples.size():
+		var t: float = float(index) / MIX_RATE
+		var noise: float = rng.randf_range(-1.0, 1.0)
+		var bright: float = noise - previous
+		previous = noise
+		# Whole cycles in 2 s, so the loop has no seam.
+		var bubble: float = 0.7 + 0.3 * sin(TAU * 3.0 * t) * sin(TAU * 5.5 * t)
+		samples[index] = bright * bubble
+	var wav := _to_wav(samples, 0.5)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_end = samples.size()
+	return wav
 
 
 static func _to_wav(samples: PackedFloat32Array, gain: float) -> AudioStreamWAV:

@@ -609,6 +609,93 @@ func run() -> void:
 	check(tag.get_label_text().contains("Battery missing") and tag.get_label_text().contains(PlayerWallet.format(yard.vehicle_price(tag_car))),
 		"price tag lists the missing battery and the new price")
 
+	# --- Engine smoke ----------------------------------------------------------------
+	var lab := VehiclePartsState.new()
+	lab.setup(parts.layout, 5, 4)
+	_simulate(lab, 120.0, true, 1.0, 1.0)
+	check(lab.smoke.values().max() == 0.0 and lab.main_smoke().is_empty(), "intact engine never smokes, even at the redline")
+	lab.take_part(&"radiator")
+	_simulate(lab, 1.0, true, 0.5, 0.5)
+	var steam_early: float = lab.smoke[&"steam"]
+	_simulate(lab, 14.0, true, 0.5, 0.5)
+	var steam_mid: float = lab.smoke[&"steam"]
+	_simulate(lab, 30.0, true, 0.5, 0.5)
+	var steam_late: float = lab.smoke[&"steam"]
+	check(steam_early > 0.0 and steam_early < 0.1, "smoke does not appear at once (%.3f after 1 s)" % steam_early)
+	check(steam_mid > steam_early and steam_late > steam_mid and steam_late > 0.5,
+		"missing radiator: steam builds over time (%.2f, %.2f, %.2f)" % [steam_early, steam_mid, steam_late])
+	check(lab.main_smoke() == &"steam" and lab.smoke[&"oil"] == 0.0 and lab.smoke[&"soot"] == 0.0, "radiator gives white steam only")
+	_simulate(lab, 5.0, false, 0.0, 0.0)
+	var steam_after: float = lab.smoke[&"steam"]
+	_simulate(lab, 40.0, false, 0.0, 0.0)
+	check(steam_after > 0.3 and lab.smoke[&"steam"] < steam_after,
+		"engine off: steam lingers, then fades (%.2f -> %.2f -> %.2f)" % [steam_late, steam_after, lab.smoke[&"steam"]])
+	_simulate(lab, 120.0, false, 0.0, 0.0)
+	check(lab.smoke[&"steam"] == 0.0, "steam gone once the engine is cold")
+	var heat_lab := VehiclePartsState.new()
+	heat_lab.setup(parts.layout, 5, 4)
+	heat_lab.temperature = VehiclePartsState.AMBIENT_TEMP + 0.65 * (VehiclePartsState.CRITICAL_TEMP - VehiclePartsState.AMBIENT_TEMP)
+	check(heat_lab.smoke_causes()[&"steam"] == 0.0, "no steam below 70 % of critical temperature")
+	heat_lab.temperature = VehiclePartsState.AMBIENT_TEMP + 0.75 * (VehiclePartsState.CRITICAL_TEMP - VehiclePartsState.AMBIENT_TEMP)
+	var light_steam: float = heat_lab.smoke_causes()[&"steam"]
+	heat_lab.temperature = VehiclePartsState.OVERHEAT_TEMP
+	check(light_steam > 0.0 and light_steam < 0.6 and heat_lab.smoke_causes()[&"steam"] == 1.0,
+		"overheating: light steam from 70 %%, dense when overheated (%.2f)" % light_steam)
+	for case: Array in [[&"pistons", &"oil"], [&"oil_filter", &"oil"], [&"fuel_injectors", &"soot"], [&"air_filter", &"soot"]]:
+		var kind_lab := VehiclePartsState.new()
+		kind_lab.setup(parts.layout, 5, 4)
+		var slot_id: StringName = case[0] if kind_lab.get_slot(case[0]) != null else kind_lab.slots_in(case[0])[0].id
+		kind_lab.set_condition(slot_id, 0.0)
+		_simulate(kind_lab, 25.0, true, 0.6, 1.0)
+		check(kind_lab.main_smoke() == case[1] and kind_lab.smoke[&"steam"] == 0.0,
+			"bad %s: %s smoke (%s)" % [case[0], case[1], kind_lab.smoke])
+		kind_lab.free()
+	var soot_lab := VehiclePartsState.new()
+	soot_lab.setup(parts.layout, 5, 4)
+	soot_lab.take_part(&"fuel_injectors")
+	_simulate(soot_lab, 30.0, true, 0.6, 1.0)
+	var soot_full: float = soot_lab.smoke[&"soot"]
+	_simulate(soot_lab, 0.1, true, 0.6, 0.0)
+	check(soot_full > 2.0 * soot_lab.smoke[&"soot"] and soot_lab.smoke[&"soot"] > 0.0, "exhaust soot is thicker on the throttle")
+	var idle_lab := VehiclePartsState.new()
+	idle_lab.setup(parts.layout, 5, 4)
+	var revving_lab := VehiclePartsState.new()
+	revving_lab.setup(parts.layout, 5, 4)
+	for each: VehiclePartsState in [idle_lab, revving_lab]:
+		each.set_condition(&"air_filter", 30.0)
+	_simulate(idle_lab, 10.0, true, 0.0, 1.0)
+	_simulate(revving_lab, 10.0, true, 1.0, 1.0)
+	check(revving_lab.smoke[&"soot"] > idle_lab.smoke[&"soot"], "smoke builds faster at high revs")
+	var worse_lab := VehiclePartsState.new()
+	worse_lab.setup(parts.layout, 5, 4)
+	worse_lab.take_part(&"air_filter")
+	_simulate(worse_lab, 10.0, true, 0.0, 1.0)
+	check(worse_lab.smoke[&"soot"] > idle_lab.smoke[&"soot"], "smoke builds faster with worse parts")
+	var smoke_fx := VehiclePartsSmoke.of(sedan)
+	check(smoke_fx != null and smoke_fx.emitters.size() == 3, "every car has engine smoke emitters")
+	var steam_fx: GPUParticles3D = smoke_fx.emitters[&"steam"]
+	check(steam_fx.visibility_range_end > 0.0 and steam_fx.amount <= lab.smoke_settings.steam_particles, "smoke has a particle budget and a visibility range")
+	var passant_smoke := VehiclePartsSmoke.of(car)
+	var passant_parts := VehiclePartsState.of(car)
+	passant_parts.smoke[&"steam"] = 0.8
+	passant_smoke._process(0.0)
+	var passant_fx: GPUParticles3D = passant_smoke.emitters[&"steam"]
+	var closed_at: Vector3 = passant_fx.position
+	check(passant_fx.emitting and is_equal_approx(passant_fx.amount_ratio, 0.8) and not passant_smoke.emitters[&"oil"].emitting,
+		"particles follow the state's smoke value")
+	check(passant_smoke.hiss.playing, "strong steam hisses")
+	rig.access.toggle()
+	await frames(3)
+	passant_parts.smoke[&"steam"] = 0.8
+	passant_smoke._process(0.0)
+	check(passant_fx.position != closed_at, "open hood: steam rises straight from the engine bay")
+	rig.access.toggle()
+	passant_parts.clear_smoke()
+	passant_smoke._process(0.0)
+	check(not passant_fx.emitting and not passant_smoke.hiss.playing, "no smoke value, no particles")
+	for each: VehiclePartsState in [lab, heat_lab, soot_lab, idle_lab, revving_lab, worse_lab]:
+		each.free()
+
 	print("vehicle parts test: %d checks, %d failed" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -621,6 +708,12 @@ func _restore(state: VehiclePartsState) -> void:
 	state._misfiring = false
 	state._stall_reason = ""
 	state._piston_seconds = 0.0
+	state.clear_smoke()
+
+
+func _simulate(state: VehiclePartsState, seconds: float, running: bool, rpm: float, throttle: float) -> void:
+	for step in roundi(seconds * 60.0):
+		state.simulate(1.0 / 60.0, running, rpm, throttle)
 
 
 func _slot_of(inventory: PlayerInventory, item: ItemDefinition) -> int:
