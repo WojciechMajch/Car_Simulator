@@ -5,7 +5,8 @@ extends SceneTree
 ## funds, a full inventory, vehicle hand-over both ways, the display/spawn
 ## system and item icons; then the three yards on the map: placement, clean
 ## footprints, independent bays and timers, per-yard prices, scrap sales at
-## each. Single player only.
+## each; the dressing of every yard (clear zones, shack, gate sign, lamps,
+## seeded variation). Single player only.
 
 var failures: int = 0
 var checks: int = 0
@@ -220,6 +221,7 @@ func run() -> void:
 	check(refill != null and refill != bay_car and VehicleOwnership.is_for_sale(refill), "empty bay refilled")
 
 	await check_network(scene, island, yards, wallet, inventory, me)
+	await check_decor(scene, yards)
 
 	# --- Icons -----------------------------------------------------------------
 	var items: Array[ItemDefinition] = []
@@ -327,6 +329,99 @@ func check_network(scene: Node, island: IslandWorld, yards: Array[Junkyard],
 
 
 ## Static colliders and areas on the way from the gate to the road.
+## The dressing: nothing solid in the clear zones, the shack holds the counter,
+## the gate shows the yard's name, lamps follow the sun, every yard differs and
+## the same seed builds the same yard.
+func check_decor(scene: Node, yards: Array[Junkyard]) -> void:
+	var space := yards[0].get_world_3d().direct_space_state
+	var corners: Dictionary = {}
+	for yard: Junkyard in yards:
+		var decor := yard.get_node_or_null(^"Decor") as JunkyardDecor
+		check(decor != null, "%s has dressing" % yard.display_name)
+		if decor == null:
+			continue
+		check(decor.layout_problems().is_empty(), "%s dressing outside clear zones %s" % [yard.display_name, decor.layout_problems()])
+		corners[decor.crane_corner] = true
+		# Physics agrees: no dressing collider in a clear zone.
+		var body := decor.get_node(^"DecorCollision") as CollisionObject3D
+		var blocked: Array[String] = []
+		for zone: Rect2 in JunkyardDecor.CLEAR_ZONES:
+			var query := PhysicsShapeQueryParameters3D.new()
+			var box := BoxShape3D.new()
+			var inner := zone.grow(-0.05)
+			box.size = Vector3(inner.size.x, 3.0, inner.size.y)
+			query.shape = box
+			var center := Vector3(inner.get_center().x, JunkyardDecor.FLOOR_Y + 1.6, inner.get_center().y)
+			query.transform = yard.global_transform * Transform3D(Basis.IDENTITY, center)
+			for hit: Dictionary in space.intersect_shape(query, 16):
+				if hit["collider"] == body:
+					blocked.append(str(zone))
+		check(blocked.is_empty(), "%s clear zones free of dressing colliders %s" % [yard.display_name, blocked])
+		# The counter stands in the shack, the doorway is open.
+		var counter := yard.get_node(^"Counter") as Node3D
+		check(JunkyardDecor.SHACK.has_point(Vector2(counter.position.x, counter.position.z)), "%s counter inside the office shack" % yard.display_name)
+		var door := PhysicsShapeQueryParameters3D.new()
+		var door_box := BoxShape3D.new()
+		door_box.size = Vector3(1.1, 1.8, 1.4)
+		door.shape = door_box
+		door.transform = yard.global_transform * Transform3D(Basis.IDENTITY,
+			Vector3((JunkyardDecor.SHACK_DOOR.x + JunkyardDecor.SHACK_DOOR.y) * 0.5, 1.2, JunkyardDecor.SHACK.position.y))
+		check(space.intersect_shape(door, 4).is_empty(), "%s office doorway open" % yard.display_name)
+		# Gate sign, walls, piles, details with visibility ranges, dirt floor.
+		check((decor.get_node(^"GateTitle") as Label3D).text == "JUNKYARD", "%s gate says JUNKYARD" % yard.display_name)
+		check((decor.get_node(^"GateName") as Label3D).text == yard.display_name.to_upper(), "%s gate shows its name" % yard.display_name)
+		var sheets := decor.get_node(^"Sheets") as MeshInstance3D
+		check(sheets.mesh.surface_get_array_len(0) / 3 > 5000, "%s walls clad in sheets" % yard.display_name)
+		var crane := decor.get_node(^"Crane") as MeshInstance3D
+		check(crane.get_aabb().size.y > 15.0, "%s has a tall crane" % yard.display_name)
+		var wrecks: int = 0
+		var kinds: Dictionary = {}
+		for key: String in decor.instance_counts:
+			var kind: String = key.rstrip("0123456789")
+			kinds[kind] = int(kinds.get(kind, 0)) + int(decor.instance_counts[key])
+		check(int(kinds.get("Wreck", 0)) >= 20 and int(kinds.get("Tires", 0)) >= 10 and int(kinds.get("Barrel", 0)) >= 5
+			and int(kinds.get("Junk", 0)) >= 10 and int(kinds.get("Oil", 0)) >= 5,
+			"%s has wreck piles, tyres, barrels, junk and oil %s" % [yard.display_name, kinds])
+		var unranged: Array[String] = []
+		for node: Node in decor.find_children("*", "MultiMeshInstance3D", false, false):
+			if (node as GeometryInstance3D).visibility_range_end <= 0.0:
+				unranged.append(str(node.name))
+		check(unranged.is_empty(), "%s details have visibility ranges %s" % [yard.display_name, unranged])
+		var floor_mesh := yard.get_node(^"Model").find_child("Cube", true, false) as MeshInstance3D
+		check(floor_mesh.get_surface_override_material(0) is ShaderMaterial, "%s has a dirt floor" % yard.display_name)
+	check(corners.size() > 1, "crane corners vary between yards")
+	var a := yards[0].get_node(^"Decor") as JunkyardDecor
+	var b := yards[1].get_node(^"Decor") as JunkyardDecor
+	check(a.footprints != b.footprints, "yards are laid out differently")
+	# Same seed, same yard.
+	var copy := (load("res://scenes/junkyard/junkyard.tscn") as PackedScene).instantiate() as Junkyard
+	copy.site_name = yards[0].site_name
+	copy.display_name = yards[0].display_name
+	copy.auto_start = false
+	copy.position = Vector3(0, -800, 0)
+	scene.add_child(copy)
+	var twin := copy.get_node(^"Decor") as JunkyardDecor
+	check(twin.footprints == a.footprints and twin.instance_counts == a.instance_counts, "same seed builds the same yard")
+	copy.queue_free()
+	# Lamps follow the sun.
+	var atmosphere: Node = null
+	for node: Node in scene.find_children("*", "WorldEnvironment", true, false):
+		if "sun_elevation_degrees" in node:
+			atmosphere = node
+	check(atmosphere != null, "atmosphere found")
+	if atmosphere != null:
+		var day: float = atmosphere.get("sun_elevation_degrees")
+		a.update_lamps()
+		check(not a.is_lit() and a.lamps.size() >= 6 and not a.lamps[0].visible, "lamps off by day")
+		atmosphere.set("sun_elevation_degrees", -8.0)
+		a.update_lamps()
+		check(a.is_lit() and a.lamps.all(func(lamp: Light3D) -> bool: return lamp.visible), "lamps on at night")
+		atmosphere.set("sun_elevation_degrees", day)
+		a.update_lamps()
+		check(not a.is_lit(), "lamps off again")
+	await frames(2)
+
+
 func _driveway_blockers(yard: Junkyard, length: float) -> Array[String]:
 	var found: Array[String] = []
 	var space := yard.get_world_3d().direct_space_state

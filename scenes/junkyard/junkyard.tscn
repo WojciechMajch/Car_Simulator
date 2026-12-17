@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://Models/Junkyard/Junkyard.gltf" id="2_model"]
 [ext_resource type="Script" path="res://scripts/world/junkyard/junkyard_counter.gd" id="3_counter"]
 [ext_resource type="Resource" path="res://resources/economy/junkyard_catalog.tres" id="4_catalog"]
+[ext_resource type="Script" path="res://scripts/world/junkyard/junkyard_decor.gd" id="5_decor"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_desk"]
 albedo_color = Color(0.55, 0.33, 0.2, 1)
@@ -49,6 +50,9 @@ catalog = ExtResource("4_catalog")
 
 [node name="Model" parent="." instance=ExtResource("2_model")]
 
+[node name="Decor" type="Node3D" parent="."]
+script = ExtResource("5_decor")
+
 [node name="HandoverSpot" type="Marker3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -5.7, 0.15, -20.5)
 
@@ -67,7 +71,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.45, 0.15, 24)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.7, 0.15, 24)
 
 [node name="Counter" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.15, -5.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.4, 0.15, -3.2)
 script = ExtResource("3_counter")
 
 [node name="Desk" type="StaticBody3D" parent="Counter"]
@@ -80,9 +84,9 @@ mesh = SubResource("Mesh_desk")
 shape = SubResource("Shape_desk")
 
 [node name="Sign" type="Label3D" parent="Counter"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 2.1, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 2.25, 0)
 billboard = 1
-pixel_size = 0.006
+pixel_size = 0.0042
 modulate = Color(0.95, 0.85, 0.65, 1)
 outline_modulate = Color(0.08, 0.06, 0.05, 1)
 text = "JUNKYARD COUNTER
