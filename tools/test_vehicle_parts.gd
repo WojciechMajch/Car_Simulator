@@ -137,6 +137,51 @@ func run() -> void:
 	check(not (meshes[0] as MeshInstance3D).visible or (meshes[0] as MeshInstance3D).material_overlay != null,
 		"missing part hidden (ghost only while aimed)")
 
+	# Hood closed: no target, no highlight, no panel, F does not start work.
+	inventory.select(0)
+	hood.toggle()
+	await frames(2)
+	aim.call(&"oil_filter")
+	await frames(2)
+	interaction._update_offered_seat()
+	check(interaction._find_aimed_hold_target() == null and not interaction.prompt_label.text.contains("Hold F"),
+		"closed hood: no part target, no hold prompt")
+	var filter_meshes: Array[Node] = car.find_child("EngineMount", true, false).find_children("*", "MeshInstance3D", true, false).filter(
+		func(node: Node) -> bool: return String(node.name).matchn("oil_filter*"))
+	check(not filter_meshes.is_empty() and (filter_meshes[0] as MeshInstance3D).material_overlay == null, "closed hood: nothing glows")
+	check(not interaction._parts_panel.visible, "closed hood: no parts panel")
+	Input.action_press(&"interact")
+	interaction._unhandled_input(press)
+	await frames(int(service.remove_seconds * 60.0) + 6)
+	Input.action_release(&"interact")
+	check(interaction.get_hold_progress() == 0.0 and state.has_part(&"oil_filter"), "closed hood: holding F removes nothing")
+	if interaction.get_occupied_seat() != null:
+		interaction._try_exit()
+		await frames(2)
+	player.set_physics_process(false)
+	# Hood open: the same F works; closing it halfway cancels and changes nothing.
+	hood.toggle()
+	await frames(2)
+	aim.call(&"oil_filter")
+	await frames(2)
+	interaction._update_offered_seat()
+	check(interaction.prompt_label.text.contains("Hold F to remove Oil Filter") and interaction._parts_panel.visible,
+		"open hood: target, prompt and panel back")
+	Input.action_press(&"interact")
+	interaction._unhandled_input(press)
+	await frames(int(service.remove_seconds * 30.0))
+	check(interaction.get_hold_progress() > 0.2, "removal under way")
+	hood.toggle()
+	await frames(int(service.remove_seconds * 60.0))
+	Input.action_release(&"interact")
+	check(interaction.get_hold_progress() == 0.0 and state.has_part(&"oil_filter") and _slot_of(inventory, state.get_slot(&"oil_filter").item) < 0,
+		"closing the hood mid-way cancels, nothing changes")
+	hood.toggle()
+	await frames(2)
+	inventory.select(plug_slot)
+	aim.call(&"spark_plugs")
+	await frames(2)
+
 	# Letting go early cancels.
 	inventory.select(plug_slot)
 	await frames(2)

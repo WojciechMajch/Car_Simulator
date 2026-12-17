@@ -5,6 +5,7 @@
 - [x] 1.2 Slot and layout resources, default layout, per-model layouts.
 - [x] 1.3 Parts state, rig (engine meshes, battery box, service point icon grid), service as the authority.
 - [x] 1.4 Hold-F targets with progress bar and highlight in VehicleInteraction; parts panel.
+- [x] 1.6 Closed hood: targets fully off, F unchanged; closing mid-way cancels.
 - [x] 1.5 Tests: wiring, intact = 1.0, hood/service point, rules, hold-F remove/install, conditions, inventory stacks.
 
 ## Part 2: effects

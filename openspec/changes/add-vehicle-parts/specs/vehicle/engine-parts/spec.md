@@ -27,3 +27,11 @@ With the hood (or, on cars without one, the service point at the front) open and
 #### Scenario: Engine running
 - **WHEN** the player holds F on a slot while the engine runs
 - **THEN** nothing changes and they are told to turn the engine off
+
+### Requirement: Parts are only reachable with the hood open
+
+While the hood (or service point) is closed, part slots SHALL offer nothing: no aiming, highlight, ghost, hold prompt or parts panel, and F SHALL keep its usual use. Closing the hood during an install or removal SHALL cancel it without changes.
+
+#### Scenario: Closing mid-way
+- **WHEN** the player closes the hood while the removal bar fills
+- **THEN** the removal stops and the part stays in the car

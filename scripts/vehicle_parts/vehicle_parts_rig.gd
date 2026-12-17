@@ -92,6 +92,8 @@ func slot_position(id: StringName) -> Vector3:
 
 
 func highlight(id: StringName) -> void:
+	if not is_open():
+		id = &""
 	if id == _highlighted:
 		return
 	_highlighted = id
