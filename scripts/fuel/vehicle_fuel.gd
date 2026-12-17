@@ -43,6 +43,8 @@ func _physics_process(delta: float) -> void:
 	var burn_rate_liters_per_hour: float = lerpf(
 		idle_burn_liters_per_hour, redline_burn_liters_per_hour, burn_curve
 	)
+	if _drivetrain.modifiers != null:
+		burn_rate_liters_per_hour *= _drivetrain.modifiers.get_fuel_factor()
 	fuel_liters = maxf(0.0, fuel_liters - burn_rate_liters_per_hour * delta / SECONDS_PER_HOUR)
 
 

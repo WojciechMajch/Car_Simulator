@@ -6,6 +6,7 @@
 [resource]
 script = ExtResource("1")
 item_name = "Air Filter"
+max_stack = 1
 icon = ExtResource("2")
 buy_price = 30
 sell_price = 10

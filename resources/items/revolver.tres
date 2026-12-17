@@ -7,6 +7,7 @@
 [resource]
 script = ExtResource("1")
 item_name = "Revolver"
+max_stack = 1
 icon = ExtResource("2")
 view_scene = ExtResource("3")
 sell_price = 120

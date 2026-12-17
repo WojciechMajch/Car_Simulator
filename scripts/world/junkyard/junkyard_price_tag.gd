@@ -26,7 +26,34 @@ func _ready() -> void:
 	_label.position = Vector3(-position.x, 1.6, -position.z)
 	_label.visibility_range_end = 60.0
 	add_child(_label)
-	_label.text = "%s\n%s" % [_vehicle_name(vehicle), PlayerWallet.format(_price())]
+	_refresh_label()
+	# The parts state is attached right after the car enters the tree.
+	_watch_parts.call_deferred()
+
+
+func _watch_parts() -> void:
+	var parts: VehiclePartsState = VehiclePartsState.of(get_parent())
+	if parts != null and not parts.changed.is_connected(_on_parts_changed):
+		parts.changed.connect(_on_parts_changed)
+	_refresh_label()
+
+
+func _on_parts_changed(_slot_id: StringName) -> void:
+	_refresh_label()
+
+
+## Name, price and the state of the engine parts: "Condition 63% · Battery missing".
+func _refresh_label() -> void:
+	var vehicle := get_parent() as Node3D
+	var text: String = "%s\n%s" % [_vehicle_name(vehicle), PlayerWallet.format(_price())]
+	var parts: VehiclePartsState = VehiclePartsState.of(vehicle)
+	if parts != null:
+		text += "\n" + parts.summary()
+	_label.text = text
+
+
+func get_label_text() -> String:
+	return _label.text if _label != null else ""
 
 
 func get_interaction_range() -> float:

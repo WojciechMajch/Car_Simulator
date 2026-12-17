@@ -84,10 +84,10 @@ extends Node3D
 @export_group("Salvage")
 @export var scrap_spawns: ScrapSpawnManager
 
-@export_group("Junkyard")
-## Placed on the layout site of the same name, its floor level with the pad.
-@export var junkyard: Junkyard
-@export var junkyard_site: String = "Junkyard"
+@export_group("Junkyards")
+## Each is placed on the layout site named by its `site_name`, its floor level
+## with the flattened pad and its gate facing the road.
+@export var junkyards: Array[Junkyard] = []
 
 ## The height field every other system reads.
 var heightfield: IslandHeightfield
@@ -127,9 +127,9 @@ func build() -> void:
 		_generate()
 
 	if not Engine.is_editor_hint() and not baking:
-		if heightfield == null and (scrap_spawns != null or junkyard != null):
+		if heightfield == null and (scrap_spawns != null or not junkyards.is_empty()):
 			_prepare_heightfield()
-		_place_junkyard()
+		_place_junkyards()
 		_place_spawns()
 		if scrap_spawns != null and heightfield != null:
 			scrap_spawns.start(heightfield)
@@ -390,14 +390,20 @@ func _place_spawns() -> void:
 	_settle_parked_vehicles()
 
 
-## Puts the junkyard on its flattened site, gate towards the highway. The floor
-## is lifted to the highest ground under the yard so no terrain shows through.
-func _place_junkyard() -> void:
-	if junkyard == null or heightfield == null:
+func _place_junkyards() -> void:
+	if heightfield == null:
 		return
-	var site: Dictionary = heightfield.find_site(junkyard_site)
+	for yard: Junkyard in junkyards:
+		if yard != null:
+			_place_junkyard(yard)
+
+
+## Puts a junkyard on its flattened site, gate towards the road. The floor is
+## lifted to the highest ground inside the walls so no terrain shows through.
+func _place_junkyard(junkyard: Junkyard) -> void:
+	var site: Dictionary = heightfield.find_site(junkyard.site_name)
 	if site.is_empty():
-		push_warning("IslandWorld: no '%s' site in the layout." % junkyard_site)
+		push_warning("IslandWorld: no '%s' site in the layout." % junkyard.site_name)
 		return
 	var x: float = site["x"]
 	var z: float = site["z"]
@@ -406,7 +412,9 @@ func _place_junkyard() -> void:
 	var turn := Basis(Vector3.UP, yaw)
 	for i in 9:
 		for j in 11:
-			var local := Vector3(lerpf(-32.0, 32.0, i / 8.0), 0.0, lerpf(-44.0, 44.0, j / 10.0))
+			# Inside the walls only: road blending can lift the ground under a wall
+			# corner a little, which the wall hides; the floor must not follow it.
+			var local := Vector3(lerpf(-31.0, 31.0, i / 8.0), 0.0, lerpf(-43.0, 43.0, j / 10.0))
 			var at: Vector3 = turn * local
 			ground = maxf(ground, heightfield.get_surface_height(x + at.x, z + at.z))
 	var origin: Vector3 = to_global(Vector3(x, ground + 0.02 - junkyard.floor_height, z))

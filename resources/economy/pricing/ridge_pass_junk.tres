@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="JunkyardPricing" format=3]
+
+[ext_resource type="Script" path="res://scripts/economy/junkyard_pricing.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+vehicle_buy_multiplier = 0.8
+item_buy_multiplier = 0.9
+scrap_sell_multiplier = 0.85
+tagline = "Cheap cars and parts"

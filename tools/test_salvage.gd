@@ -63,6 +63,13 @@ func run() -> void:
 	interact.pressed = true
 	for slot: int in range(1, 6):
 		var scrap: MetalScrapPickup = all[slot - 1]
+		if slot == 5:
+			# Fill the inventory: a full scrap stack and three other items.
+			kit.inventory.put(1, MetalScrapPickup.ITEM, MetalScrapPickup.ITEM.max_stack)
+			for other: int in range(2, 5):
+				var filler := ItemDefinition.new()
+				filler.item_name = "Filler %d" % other
+				kit.inventory.put(other, filler)
 		player.global_position = scrap.global_position + Vector3(0, 0.85, 0.9)
 		camera.global_position = scrap.global_position + Vector3(0, 1.15, 1.4)
 		camera.look_at(scrap.global_position + Vector3.UP * 0.13)
@@ -71,7 +78,9 @@ func run() -> void:
 		interaction._unhandled_input(interact)
 		await frames(3)
 		if slot < 5:
-			assert(kit.inventory.item_at(slot) == MetalScrapPickup.ITEM and not is_instance_valid(scrap))
+			# Pickups fill the existing stack first.
+			assert(kit.inventory.item_at(1) == MetalScrapPickup.ITEM and kit.inventory.count_at(1) == slot)
+			assert(kit.inventory.item_at(2) == null and not is_instance_valid(scrap))
 		else:
 			assert(is_instance_valid(scrap) and interaction.message_label.text == "Inventory full")
 	assert(kit.inventory.item_at(0) is RevolverDefinition)
@@ -102,6 +111,6 @@ func run() -> void:
 	assert(replaced == 4)
 	interaction._try_exit()
 	await frames(2)
-	assert((kit.equipped_item as RevolverController).rounds() == 6 and kit.inventory.item_at(4) == MetalScrapPickup.ITEM)
+	assert((kit.equipped_item as RevolverController).rounds() == 6 and kit.inventory.item_at(1) == MetalScrapPickup.ITEM)
 	print("PASS: distribution, terrain and spacing, F pickup and full inventory, blocked retries, seated exclusion, and replacement count")
 	quit()

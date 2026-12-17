@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://Models/Junkyard/Junkyard.gltf" id="2_model"]
 [ext_resource type="Script" path="res://scripts/world/junkyard/junkyard_counter.gd" id="3_counter"]
 [ext_resource type="Resource" path="res://resources/economy/junkyard_catalog.tres" id="4_catalog"]
+[ext_resource type="Script" path="res://scripts/world/junkyard/junkyard_decor.gd" id="5_decor"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_desk"]
 albedo_color = Color(0.55, 0.33, 0.2, 1)
@@ -16,11 +17,41 @@ size = Vector3(0.8, 1.05, 2.2)
 [sub_resource type="BoxShape3D" id="Shape_desk"]
 size = Vector3(0.8, 1.05, 2.2)
 
+[sub_resource type="StandardMaterial3D" id="Mat_pole"]
+albedo_color = Color(0.36, 0.33, 0.31, 1)
+metallic = 0.4
+roughness = 0.7
+
+[sub_resource type="CylinderMesh" id="Mesh_pole"]
+material = SubResource("Mat_pole")
+top_radius = 0.4
+bottom_radius = 0.6
+height = 32.0
+radial_segments = 10
+
+[sub_resource type="CylinderShape3D" id="Shape_pole"]
+height = 32.0
+radius = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Mat_board"]
+albedo_color = Color(0.71, 0.33, 0.17, 1)
+roughness = 0.8
+emission_enabled = true
+emission = Color(0.71, 0.33, 0.17, 1)
+emission_energy_multiplier = 0.25
+
+[sub_resource type="BoxMesh" id="Mesh_board"]
+material = SubResource("Mat_board")
+size = Vector3(24, 7, 0.5)
+
 [node name="Junkyard" type="Node3D"]
 script = ExtResource("1_yard")
 catalog = ExtResource("4_catalog")
 
 [node name="Model" parent="." instance=ExtResource("2_model")]
+
+[node name="Decor" type="Node3D" parent="."]
+script = ExtResource("5_decor")
 
 [node name="HandoverSpot" type="Marker3D" parent="."]
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -5.7, 0.15, -20.5)
@@ -40,7 +71,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.45, 0.15, 24)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.7, 0.15, 24)
 
 [node name="Counter" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.15, -5.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.4, 0.15, -3.2)
 script = ExtResource("3_counter")
 
 [node name="Desk" type="StaticBody3D" parent="Counter"]
@@ -53,12 +84,57 @@ mesh = SubResource("Mesh_desk")
 shape = SubResource("Shape_desk")
 
 [node name="Sign" type="Label3D" parent="Counter"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 2.1, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 2.25, 0)
 billboard = 1
-pixel_size = 0.006
+pixel_size = 0.0042
 modulate = Color(0.95, 0.85, 0.65, 1)
 outline_modulate = Color(0.08, 0.06, 0.05, 1)
 text = "JUNKYARD COUNTER
 buy parts · sell scrap & cars"
 font_size = 56
 outline_size = 12
+
+[node name="Landmark" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 37, 0.15, 38)
+
+[node name="Pole" type="MeshInstance3D" parent="Landmark"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 16, 0)
+mesh = SubResource("Mesh_pole")
+
+[node name="PoleShape" type="CollisionShape3D" parent="Landmark"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 16, 0)
+shape = SubResource("Shape_pole")
+
+[node name="Board" type="MeshInstance3D" parent="Landmark"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0, 34.5, 0)
+mesh = SubResource("Mesh_board")
+
+[node name="Title" type="Label3D" parent="Landmark/Board"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0.3)
+pixel_size = 0.034
+double_sided = false
+modulate = Color(0.98, 0.9, 0.72, 1)
+outline_modulate = Color(0.12, 0.06, 0.03, 1)
+text = "JUNKYARD"
+font_size = 104
+outline_size = 18
+
+[node name="Name" type="Label3D" parent="Landmark/Board"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.75, 0.3)
+pixel_size = 0.034
+double_sided = false
+modulate = Color(0.98, 0.9, 0.72, 1)
+outline_modulate = Color(0.12, 0.06, 0.03, 1)
+text = "SALVAGE"
+font_size = 52
+outline_size = 12
+
+[node name="TitleBack" type="Label3D" parent="Landmark/Board"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 1.1, -0.3)
+pixel_size = 0.034
+double_sided = false
+modulate = Color(0.98, 0.9, 0.72, 1)
+outline_modulate = Color(0.12, 0.06, 0.03, 1)
+text = "JUNKYARD"
+font_size = 104
+outline_size = 18

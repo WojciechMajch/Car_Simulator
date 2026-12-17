@@ -14,6 +14,10 @@ extends Node3D
 ## only when it succeeds, and returns "" or the reason it was refused. No
 ## networking exists yet: with one, these would run on the authority and the
 ## wallet, inventory slots and vehicle owner/transform would be replicated.
+##
+## Any number of junkyards can stand on the map. Each instance owns its bays,
+## red zone, counter and restock timers; the wallet, vehicle ownership and the
+## catalog are shared, and `pricing` scales the catalog for this yard only.
 
 signal vehicle_bought(vehicle: Node3D, buyer_id: int)
 signal vehicle_sold(vehicle: Node3D, seller_id: int)
@@ -29,6 +33,14 @@ const DEFAULT_CATALOG: String = "res://resources/economy/junkyard_catalog.tres"
 ## Loaded at run time when empty: a preload here would form a load cycle with
 ## the item resources (ItemDefinition -> PlayerCamera -> ... -> Junkyard).
 @export var catalog: JunkyardCatalog
+## Price multipliers for this yard. Empty: catalog prices.
+@export var pricing: JunkyardPricing
+## A car on display costs at least this times the best price any yard pays for it.
+@export_range(1.0, 3.0, 0.01) var dealer_markup: float = 1.25
+## The layout site (`data/island_layout.json`) IslandWorld places this yard on.
+@export var site_name: String = ""
+## Shown on the yard's landmark sign and at its counter.
+@export var display_name: String = "Junkyard"
 ## Fill the bays on the first frame. IslandWorld places the junkyard before that.
 @export var auto_start: bool = true
 ## Seconds before an emptied bay gets a new car.
@@ -70,6 +82,9 @@ func _ready() -> void:
 		_rng.seed = display_seed
 	else:
 		_rng.randomize()
+	var sign_label := get_node_or_null(^"Landmark/Board/Name") as Label3D
+	if sign_label != null:
+		sign_label.text = display_name.to_upper()
 	if auto_start:
 		start.call_deferred()
 
@@ -150,40 +165,155 @@ func sellable_vehicle_for(peer_id: int) -> Node3D:
 func buy_item(wallet: PlayerWallet, inventory: PlayerInventory, item: ItemDefinition) -> String:
 	if wallet == null or inventory == null or item == null:
 		return "Nothing to buy"
-	if item.buy_price <= 0 or not catalog.items_for_sale.has(item):
+	var price: int = item_buy_price(item)
+	if price <= 0 or not catalog.items_for_sale.has(item):
 		return "%s is not for sale" % item.item_name
-	if not _has_free_slot(inventory):
+	if inventory.space_for(item) < 1:
 		return ERR_INVENTORY_FULL
-	if not wallet.try_spend(item.buy_price):
+	if not wallet.try_spend(price):
 		return ERR_FUNDS
 	if not inventory.try_add(item):
-		wallet.add(item.buy_price)
+		wallet.add(price)
 		return ERR_INVENTORY_FULL
 	return ""
 
 
-## Buys the item in `slot` from the player.
-func sell_item(wallet: PlayerWallet, inventory: PlayerInventory, slot: int) -> String:
+## Buys `amount` items from the stack in `slot` from the player.
+func sell_item(wallet: PlayerWallet, inventory: PlayerInventory, slot: int, amount: int = 1) -> String:
 	if wallet == null or inventory == null:
 		return "Nothing to sell"
 	var item: ItemDefinition = inventory.item_at(slot)
-	if item == null:
+	if item == null or amount < 1:
 		return "Nothing to sell"
-	if item.sell_price <= 0:
+	if inventory.count_at(slot) < amount:
+		return "You only have %d" % inventory.count_at(slot)
+	var price: int = item_sell_price(item)
+	if price <= 0:
 		return "The junkyard does not buy %s" % item.item_name
-	inventory.put(slot, null)
-	wallet.add(item.sell_price)
+	inventory.remove(slot, amount)
+	wallet.add(price * amount)
 	return ""
+
+
+## Buys `amount` of `item` from the player, taken from any of their stacks
+## (smallest first). All or nothing.
+func sell_items(wallet: PlayerWallet, inventory: PlayerInventory, item: ItemDefinition, amount: int) -> String:
+	if wallet == null or inventory == null or item == null or amount < 1:
+		return "Nothing to sell"
+	var held: int = inventory.count_of(item)
+	if held < amount:
+		return "You only have %d" % held
+	var price: int = item_sell_price(item)
+	if price <= 0:
+		return "The junkyard does not buy %s" % item.item_name
+	var left: int = amount
+	for slot: int in _slots_smallest_first(inventory, item):
+		left -= inventory.remove(slot, left)
+		if left == 0:
+			break
+	wallet.add(price * amount)
+	return ""
+
+
+## What selling `amount` of `item` pays here.
+func sell_quote(item: ItemDefinition, amount: int) -> int:
+	return item_sell_price(item) * maxi(amount, 0)
+
+
+## Every scrap item the player holds, with its count.
+func scrap_in(inventory: PlayerInventory) -> Dictionary:
+	var found: Dictionary = {}
+	if inventory == null:
+		return found
+	for slot in inventory.slot_count:
+		var item: ItemDefinition = inventory.item_at(slot)
+		if item != null and item.is_scrap:
+			found[item] = int(found.get(item, 0)) + inventory.count_at(slot)
+	return found
+
+
+## What all the player's scrap is worth here.
+func scrap_quote(inventory: PlayerInventory) -> int:
+	var total: int = 0
+	var found: Dictionary = scrap_in(inventory)
+	for item: ItemDefinition in found:
+		total += sell_quote(item, int(found[item]))
+	return total
+
+
+## Buys all the player's scrap.
+func sell_all_scrap(wallet: PlayerWallet, inventory: PlayerInventory) -> String:
+	var found: Dictionary = scrap_in(inventory)
+	if wallet == null or found.is_empty():
+		return "You have no scrap"
+	for item: ItemDefinition in found:
+		var problem: String = sell_items(wallet, inventory, item, int(found[item]))
+		if not problem.is_empty():
+			return problem
+	return ""
+
+
+func _slots_smallest_first(inventory: PlayerInventory, item: ItemDefinition) -> Array[int]:
+	var slots: Array[int] = []
+	for slot in inventory.slot_count:
+		if inventory.item_at(slot) == item:
+			slots.append(slot)
+	slots.sort_custom(func(a: int, b: int) -> bool: return inventory.count_at(a) < inventory.count_at(b))
+	return slots
 
 
 # --- Vehicle trades ---------------------------------------------------------
 
+## What this yard charges for `item`; 0 when it does not sell it.
+func item_buy_price(item: ItemDefinition) -> int:
+	if item == null:
+		return 0
+	return JunkyardPricing.apply(item.buy_price, pricing.item_buy_multiplier if pricing else 1.0)
+
+
+## What this yard pays for `item`; 0 when it does not buy it.
+func item_sell_price(item: ItemDefinition) -> int:
+	if item == null:
+		return 0
+	var multiplier: float = 1.0
+	if pricing != null:
+		multiplier = pricing.scrap_sell_multiplier if item.is_scrap else pricing.item_sell_multiplier
+	return JunkyardPricing.apply(item.sell_price, multiplier)
+
+
+## What a car on display costs: like the sale price, by the condition of its
+## engine parts, with the dealer's markup on top. Never below what any yard
+## would pay for it times `dealer_markup`, so buying and selling straight
+## away never makes money.
 func vehicle_price(vehicle: Node3D) -> int:
-	return catalog.vehicle_buy_price(vehicle)
+	var parts: VehiclePartsState = VehiclePartsState.of(vehicle)
+	var multiplier: float = pricing.vehicle_buy_multiplier if pricing else 1.0
+	if parts != null:
+		multiplier *= parts.value_factor()
+	var price: int = JunkyardPricing.apply(catalog.vehicle_buy_price(vehicle), multiplier)
+	var best_offer: int = vehicle_sell_price(vehicle)
+	if is_inside_tree():
+		for node: Node in get_tree().get_nodes_in_group(GROUP):
+			var yard := node as Junkyard
+			if yard != null and yard.catalog != null:
+				best_offer = maxi(best_offer, yard.vehicle_sell_price(vehicle))
+	return maxi(price, ceili(best_offer * dealer_markup))
 
 
+## What the yard pays for a car: worn or missing engine parts lower it
+## (VehiclePartsState.value_factor, 1.0 for a perfect car).
 func vehicle_sell_price(vehicle: Node3D) -> int:
-	return catalog.vehicle_sell_price(vehicle)
+	var parts: VehiclePartsState = VehiclePartsState.of(vehicle)
+	var multiplier: float = pricing.vehicle_sell_multiplier if pricing else 1.0
+	if parts != null:
+		multiplier *= parts.value_factor()
+	return JunkyardPricing.apply(catalog.vehicle_sell_price(vehicle), multiplier)
+
+
+## A stable number per yard for anything that should differ between yards
+## but stay the same every session (props, layout variation).
+func get_variation_seed() -> int:
+	return hash(site_name if not site_name.is_empty() else String(name))
 
 
 ## Sells a displayed car to `buyer_id`, who pays from `wallet`. The car leaves
@@ -354,13 +484,6 @@ func _bay_clear_of_players(index: int) -> bool:
 
 func _vehicle_parent() -> Node:
 	return get_parent() if get_parent() != null else self
-
-
-func _has_free_slot(inventory: PlayerInventory) -> bool:
-	for slot in inventory.slot_count:
-		if inventory.item_at(slot) == null:
-			return true
-	return false
 
 
 func _seat_of(vehicle: Node3D) -> DriverSeat:

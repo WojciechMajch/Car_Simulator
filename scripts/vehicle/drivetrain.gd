@@ -20,6 +20,11 @@ const THROTTLE_RISE_RATE: float = 8.0
 @export var clutch: Clutch
 @export var transmission: Transmission
 
+## Optional: something outside the drivetrain that can block starting and scale
+## engine power (e.g. worn engine parts). Null = unchanged behaviour.
+## Duck-typed: can_start() -> bool, get_power_factor() -> float.
+var modifiers: Object = null
+
 @export_group("Vehicle")
 @export var max_engine_force: float = 5400.0
 @export var wheel_radius: float = 0.35
@@ -229,6 +234,8 @@ func _calculate_wheel_force() -> float:
 	var drive_force: float = 0.0
 	if engine.is_torque_allowed():
 		var engine_torque: float = peak_torque * engine.get_drive_torque_scale()
+		if modifiers != null:
+			engine_torque *= modifiers.get_power_factor()
 		engine_torque *= _get_tall_gear_force_factor()
 		if max_engine_power_kw > 0.0:
 			var angular_speed: float = engine.get_rpm() * TAU / 60.0
@@ -383,6 +390,8 @@ func toggle_engine() -> void:
 	if not engine.is_running():
 		var vehicle_fuel: VehicleFuel = get_parent().get_node_or_null(^"FuelTank") as VehicleFuel
 		if vehicle_fuel != null and not vehicle_fuel.has_fuel():
+			return
+		if modifiers != null and not modifiers.can_start():
 			return
 	engine.toggle_running()
 

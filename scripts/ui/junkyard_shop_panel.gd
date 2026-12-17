@@ -1,7 +1,9 @@
 class_name JunkyardShopPanel
 extends Control
-## The junkyard counter: buy parts, sell inventory items (scrap included) and
-## sell the player's car parked in the transaction zone.
+## The junkyard counter: buy parts, sell inventory items (any amount of a
+## stack, or all scrap at once, always after a confirmation showing the price
+## per item and the total) and sell the player's car parked in the
+## transaction zone.
 ##
 ## The panel never changes money, items or cars itself; every button calls a
 ## trade on the Junkyard and shows the result.
@@ -18,6 +20,8 @@ var junkyard: Junkyard
 var trader: VehicleInteraction
 
 var _balance_label: Label
+var _title_label: Label
+var _tagline_label: Label
 var _status_label: Label
 var _buy_list: VBoxContainer
 var _sell_list: VBoxContainer
@@ -25,6 +29,12 @@ var _vehicle_box: VBoxContainer
 var _opened_at: Vector3
 var _refresh_time: float = 0.0
 var _rebuild_queued: bool = false
+var _confirm_box: HBoxContainer
+var _confirm_label: Label
+## The sale waiting for confirmation: {"item", "amount"} or {"scrap": true}.
+var _pending: Dictionary = {}
+## Chosen amount per item, kept while the panel is rebuilt.
+var _amounts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -46,7 +56,7 @@ func _ready() -> void:
 	style.set_border_width_all(1)
 	style.set_content_margin_all(22)
 	panel.add_theme_stylebox_override(&"panel", style)
-	panel.custom_minimum_size = Vector2(980, 560)
+	panel.custom_minimum_size = Vector2(1060, 580)
 	center.add_child(panel)
 
 	var root := VBoxContainer.new()
@@ -54,7 +64,10 @@ func _ready() -> void:
 	panel.add_child(root)
 	var header := HBoxContainer.new()
 	root.add_child(header)
-	header.add_child(_label("JUNKYARD", 22))
+	_title_label = _label("JUNKYARD", 22)
+	header.add_child(_title_label)
+	_tagline_label = _label("", 14, Color("#c5b99d"))
+	header.add_child(_tagline_label)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
@@ -68,6 +81,23 @@ func _ready() -> void:
 	_buy_list = _column(columns, "BUY PARTS")
 	_sell_list = _column(columns, "SELL ITEMS")
 	_vehicle_box = _column(columns, "SELL YOUR CAR")
+
+	_confirm_box = HBoxContainer.new()
+	_confirm_box.add_theme_constant_override(&"separation", 10)
+	root.add_child(_confirm_box)
+	_confirm_label = _label("", 16, Color("#f0d9a8"))
+	_confirm_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_confirm_box.add_child(_confirm_label)
+	var confirm_button := Button.new()
+	confirm_button.name = "Confirm"
+	confirm_button.text = "Confirm sale"
+	confirm_button.pressed.connect(confirm)
+	_confirm_box.add_child(confirm_button)
+	var cancel_button := Button.new()
+	cancel_button.text = "Cancel"
+	cancel_button.pressed.connect(cancel)
+	_confirm_box.add_child(cancel_button)
+	_confirm_box.hide()
 
 	var footer := HBoxContainer.new()
 	root.add_child(footer)
@@ -86,6 +116,8 @@ func open(value: Junkyard, by: VehicleInteraction) -> void:
 	trader = by
 	_opened_at = _trader_position()
 	_status_label.text = ""
+	_amounts.clear()
+	cancel()
 	if not wallet.changed.is_connected(_on_changed):
 		wallet.changed.connect(_on_changed)
 		inventory.slots_changed.connect(_queue_rebuild)
@@ -101,6 +133,7 @@ func close() -> void:
 		inventory.slots_changed.disconnect(_queue_rebuild)
 	if is_instance_valid(junkyard) and junkyard.display_changed.is_connected(_queue_rebuild):
 		junkyard.display_changed.disconnect(_queue_rebuild)
+	cancel()
 	junkyard = null
 	trader = null
 	hide()
@@ -138,8 +171,77 @@ func buy(item: ItemDefinition) -> String:
 
 func sell(slot: int) -> String:
 	var item: ItemDefinition = inventory.item_at(slot)
-	var done: String = "Sold %s for %s" % [item.item_name, PlayerWallet.format(item.sell_price)] if item != null else ""
+	var done: String = "Sold %s for %s" % [item.item_name, PlayerWallet.format(junkyard.item_sell_price(item))] if item != null else ""
 	return _report(junkyard.sell_item(wallet, inventory, slot), done)
+
+
+## Asks to sell `amount` of `item` (clamped to what the player holds). Nothing
+## changes until `confirm`. Returns the question, or the problem.
+func request_sell(item: ItemDefinition, amount: int) -> String:
+	var held: int = inventory.count_of(item) if item != null else 0
+	if held == 0:
+		return _report("Nothing to sell", "")
+	var price: int = junkyard.item_sell_price(item)
+	if price <= 0:
+		return _report("The junkyard does not buy %s" % item.item_name, "")
+	amount = clampi(amount, 1, held)
+	_pending = {"item": item, "amount": amount}
+	return _ask("Sell %d × %s at %s each = %s?" % [amount, item.item_name, PlayerWallet.format(price),
+		PlayerWallet.format(price * amount)])
+
+
+## Asks to sell all scrap; nothing changes until `confirm`.
+func request_sell_all_scrap() -> String:
+	var found: Dictionary = junkyard.scrap_in(inventory)
+	if found.is_empty():
+		return _report("You have no scrap", "")
+	var parts: PackedStringArray = []
+	for item: ItemDefinition in found:
+		parts.append("%d × %s at %s" % [int(found[item]), item.item_name, PlayerWallet.format(junkyard.item_sell_price(item))])
+	_pending = {"scrap": true}
+	return _ask("Sell all scrap: %s = %s?" % [", ".join(parts), PlayerWallet.format(junkyard.scrap_quote(inventory))])
+
+
+## What the waiting sale pays; 0 when nothing waits.
+func pending_total() -> int:
+	if _pending.has("scrap"):
+		return junkyard.scrap_quote(inventory)
+	if _pending.has("item"):
+		return junkyard.sell_quote(_pending["item"], int(_pending["amount"]))
+	return 0
+
+
+func has_pending() -> bool:
+	return not _pending.is_empty()
+
+
+## Carries out the waiting sale.
+func confirm() -> String:
+	if _pending.is_empty():
+		return "Nothing to confirm"
+	var pays: int = pending_total()
+	var sale: Dictionary = _pending
+	cancel()
+	if sale.has("scrap"):
+		return _report(junkyard.sell_all_scrap(wallet, inventory), "Sold all scrap for %s" % PlayerWallet.format(pays))
+	var item: ItemDefinition = sale["item"]
+	var amount: int = int(sale["amount"])
+	_amounts.erase(item)
+	return _report(junkyard.sell_items(wallet, inventory, item, amount),
+		"Sold %d × %s for %s" % [amount, item.item_name, PlayerWallet.format(pays)])
+
+
+func cancel() -> void:
+	_pending = {}
+	if _confirm_box != null:
+		_confirm_box.hide()
+
+
+func _ask(question: String) -> String:
+	_confirm_label.text = question
+	_confirm_box.show()
+	_status_label.text = ""
+	return question
 
 
 func sell_vehicle() -> String:
@@ -176,27 +278,90 @@ func _rebuild() -> void:
 	if not is_instance_valid(junkyard):
 		return
 	_balance_label.text = PlayerWallet.format(wallet.balance)
+	_title_label.text = junkyard.display_name.to_upper()
+	_tagline_label.text = ("   " + junkyard.pricing.tagline) if junkyard.pricing != null else ""
 	_clear(_buy_list)
 	for item: ItemDefinition in junkyard.catalog.items_for_sale:
-		if item == null or item.buy_price <= 0:
+		var cost: int = junkyard.item_buy_price(item)
+		if item == null or cost <= 0:
 			continue
-		var button := _row(_buy_list, item, PlayerWallet.format(item.buy_price), "Buy")
-		button.disabled = not wallet.can_afford(item.buy_price)
+		var button := _row(_buy_list, item, PlayerWallet.format(cost), "Buy")
+		button.disabled = not wallet.can_afford(cost)
 		button.pressed.connect(buy.bind(item))
+	_rebuild_sell_list()
+	_rebuild_vehicle()
+
+
+## One row per kind of item (stacks over all slots added up), each with an
+## amount to sell and the price per item and in total; "Sell all scrap" on top.
+func _rebuild_sell_list() -> void:
 	_clear(_sell_list)
-	var any: bool = false
+	var scrap_total: int = junkyard.scrap_quote(inventory)
+	var scrap_count: int = 0
+	for amount: int in junkyard.scrap_in(inventory).values():
+		scrap_count += amount
+	var all_scrap := Button.new()
+	all_scrap.name = "SellAllScrap"
+	all_scrap.text = ("Sell all scrap (%d for %s)" % [scrap_count, PlayerWallet.format(scrap_total)]
+		if scrap_count > 0 else "Sell all scrap")
+	all_scrap.disabled = scrap_count == 0
+	all_scrap.pressed.connect(request_sell_all_scrap)
+	_sell_list.add_child(all_scrap)
+	var kinds: Array[ItemDefinition] = []
 	for slot in inventory.slot_count:
 		var item: ItemDefinition = inventory.item_at(slot)
-		if item == null:
-			continue
-		any = true
-		var price: String = PlayerWallet.format(item.sell_price) if item.sell_price > 0 else "not bought"
-		var button := _row(_sell_list, item, price, "Sell")
-		button.disabled = item.sell_price <= 0
-		button.pressed.connect(sell.bind(slot))
-	if not any:
+		if item != null and not kinds.has(item):
+			kinds.append(item)
+	for item: ItemDefinition in kinds:
+		_sell_row(item, inventory.count_of(item))
+	if kinds.is_empty():
 		_sell_list.add_child(_label("Your inventory is empty.", 14, Color("#c5b99d")))
-	_rebuild_vehicle()
+	# Drop a waiting sale the inventory no longer covers.
+	if _pending.has("item") and inventory.count_of(_pending["item"]) < int(_pending["amount"]):
+		cancel()
+	elif _pending.has("scrap") and scrap_count == 0:
+		cancel()
+
+
+func _sell_row(item: ItemDefinition, held: int) -> void:
+	var unit: int = junkyard.item_sell_price(item)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override(&"separation", 8)
+	_sell_list.add_child(row)
+	var icon := TextureRect.new()
+	icon.texture = item.icon
+	icon.custom_minimum_size = ICON_SIZE
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	row.add_child(icon)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override(&"separation", 0)
+	row.add_child(text)
+	text.add_child(_label("%s ×%d" % [item.item_name, held] if held > 1 else item.item_name, 15))
+	var amount: int = clampi(int(_amounts.get(item, 1)), 1, held)
+	var price := _label("", 13, Color("#e6d9bb"))
+	text.add_child(price)
+	var show_price := func(count: int) -> void:
+		price.text = ("%s each · %s" % [PlayerWallet.format(unit), PlayerWallet.format(unit * count)]
+			if unit > 0 else "not bought here")
+	show_price.call(amount)
+	if held > 1:
+		var spin := SpinBox.new()
+		spin.min_value = 1
+		spin.max_value = held
+		spin.value = amount
+		spin.custom_minimum_size = Vector2(72, 0)
+		spin.value_changed.connect(func(value: float) -> void:
+			_amounts[item] = int(value)
+			show_price.call(int(value)))
+		row.add_child(spin)
+	var button := Button.new()
+	button.text = "Sell"
+	button.custom_minimum_size = Vector2(56, 0)
+	button.disabled = unit <= 0
+	button.pressed.connect(func() -> void: request_sell(item, int(_amounts.get(item, 1))))
+	row.add_child(button)
 
 
 func _rebuild_vehicle() -> void:
