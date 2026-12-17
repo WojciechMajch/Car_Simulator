@@ -13,6 +13,7 @@
 [ext_resource type="Script" uid="uid://p54dawdotiy8" path="res://scripts/world/terrain.gd" id="1_terr"]
 [ext_resource type="Script" uid="uid://bk6225kjefou0" path="res://scripts/world/desert_scatter.gd" id="1_veg"]
 [ext_resource type="Script" uid="uid://cstgfvee6h03n" path="res://scripts/player/vehicle_interaction.gd" id="1_vint"]
+[ext_resource type="Script" path="res://scripts/vehicle_parts/vehicle_parts_service.gd" id="parts_service"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_xbmls"]
 
@@ -209,3 +210,6 @@ grow_vertical = 0
 theme_override_colors/font_color = Color(1, 0.72, 0.55, 1)
 theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
+
+[node name="VehicleParts" type="Node" parent="."]
+script = ExtResource("parts_service")

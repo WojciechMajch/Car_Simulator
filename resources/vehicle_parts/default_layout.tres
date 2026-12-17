@@ -1,0 +1,71 @@
+[gd_resource type="Resource" script_class="VehiclePartsLayout" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_parts/vehicle_parts_layout.gd" id="1_layout"]
+[ext_resource type="Script" path="res://scripts/vehicle_parts/vehicle_part_slot.gd" id="2_slot"]
+[ext_resource type="Resource" path="res://resources/items/parts/battery.tres" id="item_0"]
+[ext_resource type="Resource" path="res://resources/items/parts/spark_plug.tres" id="item_1"]
+[ext_resource type="Resource" path="res://resources/items/parts/ignition_coil.tres" id="item_2"]
+[ext_resource type="Resource" path="res://resources/items/parts/fuel_injector.tres" id="item_3"]
+[ext_resource type="Resource" path="res://resources/items/parts/air_filter.tres" id="item_4"]
+[ext_resource type="Resource" path="res://resources/items/parts/oil_filter.tres" id="item_5"]
+[ext_resource type="Resource" path="res://resources/items/parts/radiator.tres" id="item_6"]
+[ext_resource type="Resource" path="res://resources/items/parts/cable.tres" id="item_7"]
+[ext_resource type="Resource" path="res://resources/items/parts/piston.tres" id="item_8"]
+
+[sub_resource type="Resource" id="slot_0"]
+script = ExtResource("2_slot")
+id = &"battery"
+item = ExtResource("item_0")
+mesh_patterns = PackedStringArray()
+
+[sub_resource type="Resource" id="slot_1"]
+script = ExtResource("2_slot")
+id = &"spark_plugs"
+item = ExtResource("item_1")
+mesh_patterns = PackedStringArray("spark_plug*")
+
+[sub_resource type="Resource" id="slot_2"]
+script = ExtResource("2_slot")
+id = &"ignition_coils"
+item = ExtResource("item_2")
+mesh_patterns = PackedStringArray("ignition_coil*")
+
+[sub_resource type="Resource" id="slot_3"]
+script = ExtResource("2_slot")
+id = &"fuel_injectors"
+item = ExtResource("item_3")
+mesh_patterns = PackedStringArray("fuel_injector*")
+
+[sub_resource type="Resource" id="slot_4"]
+script = ExtResource("2_slot")
+id = &"air_filter"
+item = ExtResource("item_4")
+mesh_patterns = PackedStringArray("air_filter")
+
+[sub_resource type="Resource" id="slot_5"]
+script = ExtResource("2_slot")
+id = &"oil_filter"
+item = ExtResource("item_5")
+mesh_patterns = PackedStringArray("oil_filter")
+
+[sub_resource type="Resource" id="slot_6"]
+script = ExtResource("2_slot")
+id = &"radiator"
+item = ExtResource("item_6")
+mesh_patterns = PackedStringArray("radiator")
+
+[sub_resource type="Resource" id="slot_7"]
+script = ExtResource("2_slot")
+id = &"ignition_cable"
+item = ExtResource("item_7")
+mesh_patterns = PackedStringArray("cable")
+
+[sub_resource type="Resource" id="slot_8"]
+script = ExtResource("2_slot")
+id = &"pistons"
+item = ExtResource("item_8")
+mesh_patterns = PackedStringArray("piston*")
+
+[resource]
+script = ExtResource("1_layout")
+slots = Array[ExtResource("2_slot")]([SubResource("slot_0"), SubResource("slot_1"), SubResource("slot_2"), SubResource("slot_3"), SubResource("slot_4"), SubResource("slot_5"), SubResource("slot_6"), SubResource("slot_7"), SubResource("slot_8")])

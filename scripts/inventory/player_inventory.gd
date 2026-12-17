@@ -66,7 +66,9 @@ func space_for(item: ItemDefinition) -> int:
 
 
 ## Adds `count` of `item`, all or nothing: existing stacks first, then empty slots.
-func try_add(item: ItemDefinition, count: int = 1) -> bool:
+## `state` (for items that do not stack, e.g. a used part's condition) replaces
+## the item's fresh state in the new slot.
+func try_add(item: ItemDefinition, count: int = 1, state: Dictionary = {}) -> bool:
 	if item == null or count < 1 or space_for(item) < count:
 		return false
 	var left: int = count
@@ -81,7 +83,7 @@ func try_add(item: ItemDefinition, count: int = 1) -> bool:
 		if left > 0 and _items[slot] == null:
 			var moved: int = mini(left, size)
 			_items[slot] = item
-			_states[slot] = item.create_state()
+			_states[slot] = state.duplicate(true) if not state.is_empty() and size == 1 else item.create_state()
 			_counts[slot] = moved
 			left -= moved
 			equipped_changed = equipped_changed or slot == selected

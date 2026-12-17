@@ -22,6 +22,7 @@
 [ext_resource type="Resource" path="res://resources/economy/pricing/dry_wash_salvage.tres" id="28_price_dry"]
 [ext_resource type="Resource" path="res://resources/economy/pricing/route9_auto_wreckers.tres" id="29_price_r9"]
 [ext_resource type="Resource" path="res://resources/economy/pricing/ridge_pass_junk.tres" id="30_price_ridge"]
+[ext_resource type="Script" path="res://scripts/vehicle_parts/vehicle_parts_service.gd" id="parts_service"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
@@ -191,3 +192,6 @@ display_name = "Route 9 Auto Wreckers"
 pricing = ExtResource("30_price_ridge")
 site_name = "Ridge Pass Junk"
 display_name = "Ridge Pass Junk"
+
+[node name="VehicleParts" type="Node" parent="."]
+script = ExtResource("parts_service")

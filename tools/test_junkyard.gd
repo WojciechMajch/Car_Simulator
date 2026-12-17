@@ -555,6 +555,9 @@ func _footprint_intruders(scene: Node, yard: Junkyard) -> Array[String]:
 		var body := node as CollisionObject3D
 		if body is RigidBody3D or body is CharacterBody3D or yard.is_ancestor_of(body) or body.has_meta(TireSurface.SURFACE_KEY):
 			continue
+		# Parts of a car (e.g. its engine part slots) move with the car.
+		if body.get_parent() != null and body.get_parent().get_parent() is RigidBody3D:
+			continue
 		if body.collision_layer == TireSurface.QUERY_LAYER:
 			continue
 		if inside.call(body.global_position):

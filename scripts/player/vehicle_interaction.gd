@@ -74,6 +74,14 @@ var _occupied_seat: DriverSeat = null
 ## The free seat offered this frame, or null.
 var _nearest_seat: DriverSeat = null
 var _offered_pickup: ItemPickup
+## An aimed target that wants F held (engine part slots, wrecks to search).
+## It implements get_interaction_prompt, get_hold_problem, get_hold_seconds,
+## finish_hold and optionally set_aimed.
+var _offered_hold: Node
+var _held_target: Node
+var _hold_seconds: float = 0.0
+var _hold_progress: ProgressBar
+var _parts_panel: VehiclePartsPanel
 var _offered_interactable: Node3D
 var _equipment: PlayerEquipment
 var _interact_requested: bool
@@ -106,6 +114,11 @@ func _ready() -> void:
 	_recovery_progress.set_anchor_and_offset(SIDE_BOTTOM, 1.0, 11.0)
 	prompt_label.add_child(_recovery_progress)
 	_recovery_progress.hide()
+	_hold_progress = _recovery_progress.duplicate() as ProgressBar
+	prompt_label.add_child(_hold_progress)
+	_hold_progress.hide()
+	_parts_panel = VehiclePartsPanel.new()
+	prompt_label.get_parent().add_child(_parts_panel)
 	_show_message("")
 	_set_on_foot()
 	for vehicle: Node3D in owned_vehicles:
@@ -124,6 +137,7 @@ func _physics_process(delta: float) -> void:
 			_interact_on_foot()
 		_update_offered_seat()
 	_update_recovery(delta)
+	_update_hold(delta)
 
 
 func _find_aimed_pickup() -> ItemPickup:
@@ -147,13 +161,17 @@ func _update_offered_seat() -> void:
 	_nearest_seat = null
 	_offered_pickup = null
 	_offered_interactable = null
+	var hold: Node = null
 	if _occupied_seat == null and not _trunk_open():
 		if not is_instance_valid(_held_recovery_seat):
-			_offered_pickup = _find_aimed_pickup()
-			if _offered_pickup == null:
+			hold = _find_aimed_hold_target()
+			if hold == null:
+				_offered_pickup = _find_aimed_pickup()
+			if hold == null and _offered_pickup == null:
 				_offered_interactable = _find_nearest_interactable()
-		if _offered_pickup == null and _offered_interactable == null:
+		if hold == null and _offered_pickup == null and _offered_interactable == null:
 			_nearest_seat = _find_nearest_free_seat()
+	_set_offered_hold(hold)
 
 	_update_interaction_prompt()
 
@@ -174,7 +192,9 @@ func _update_interaction_prompt() -> void:
 		elif _find_nearby_tow_target() != null:
 			prompts.append("Press T to tow vehicle")
 	elif not _trunk_open():
-		if _offered_pickup != null:
+		if is_instance_valid(_offered_hold):
+			prompts.append(String(_offered_hold.call(&"get_interaction_prompt", self)))
+		elif _offered_pickup != null:
 			prompts.append("Press F to pick up %s" % _offered_pickup.item.item_name)
 		elif _offered_interactable != null:
 			prompts.append(String(_offered_interactable.call(&"get_interaction_prompt", self)))
@@ -193,6 +213,7 @@ func _update_interaction_prompt() -> void:
 			prompts.append("Press E to close hood" if hood.is_open else "Press E to open hood")
 	prompt_label.text = "    ·    ".join(prompts)
 	prompt_label.visible = not prompts.is_empty()
+	_update_parts_panel()
 
 
 func _trunk_open() -> bool:
@@ -265,6 +286,17 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _interact_on_foot() -> void:
+	if is_instance_valid(_offered_hold):
+		var problem: String = String(_offered_hold.call(&"get_hold_problem", self))
+		if not problem.is_empty():
+			_show_message(problem)
+			return
+		_held_target = _offered_hold
+		_hold_seconds = 0.0
+		_hold_progress.max_value = float(_held_target.call(&"get_hold_seconds", self))
+		_hold_progress.value = 0.0
+		_hold_progress.show()
+		return
 	if _offered_pickup != null:
 		if not _offered_pickup.collect(_equipment.inventory):
 			_show_message("Inventory full")
@@ -279,6 +311,99 @@ func _interact_on_foot() -> void:
 		_recovery_progress.show()
 	elif not _nearest_seat.needs_recovery():
 		_enter(_nearest_seat)
+
+
+## A hold target under the crosshair: an area or body on the query layer that
+## has finish_hold (or carries one in its "hold_target" meta).
+func _find_aimed_hold_target() -> Node:
+	if _equipment == null or not player.active:
+		return null
+	var origin: Vector3 = walking_camera.global_position
+	var ray := PhysicsRayQueryParameters3D.create(origin,
+		origin - walking_camera.global_basis.z * scrap_pickup_distance, ItemPickup.QUERY_LAYER, [player.get_rid()])
+	ray.collide_with_areas = true
+	# Targets can overlap (ignition coils over spark plugs): of all hit along
+	# the ray, take the one whose centre is closest to it.
+	var space := player.get_world_3d().direct_space_state
+	var direction: Vector3 = -walking_camera.global_basis.z
+	var best: Node = null
+	var best_offset: float = INF
+	var excluded: Array[RID] = [player.get_rid()]
+	for attempt in 6:
+		ray.exclude = excluded
+		var hit: Dictionary = space.intersect_ray(ray)
+		if hit.is_empty():
+			break
+		excluded.append(hit["rid"])
+		var collider: Object = hit.get("collider")
+		var target: Object = collider.get_meta(&"hold_target") if collider != null and collider.has_meta(&"hold_target") else collider
+		if not (target is Node and (target as Node).has_method(&"finish_hold")):
+			continue
+		var center: Vector3 = (collider as Node3D).global_position if collider is Node3D else hit["position"]
+		var offset: float = (center - origin).cross(direction).length()
+		if offset < best_offset and not String(target.call(&"get_interaction_prompt", self)).is_empty():
+			best = target
+			best_offset = offset
+	return best
+
+
+func _set_offered_hold(target: Node) -> void:
+	if target == _offered_hold:
+		return
+	if is_instance_valid(_offered_hold) and _offered_hold.has_method(&"set_aimed"):
+		_offered_hold.call(&"set_aimed", false)
+	_offered_hold = target
+	if is_instance_valid(target) and target.has_method(&"set_aimed"):
+		target.call(&"set_aimed", true)
+
+
+## Counts a held F on the aimed target; letting go, looking away or a new
+## problem (e.g. the engine started) cancels it.
+func _update_hold(delta: float) -> void:
+	if not is_instance_valid(_held_target):
+		_cancel_hold()
+		return
+	if (
+		_occupied_seat != null or _offered_hold != _held_target or not Input.is_action_pressed("interact")
+		or not String(_held_target.call(&"get_hold_problem", self)).is_empty()
+	):
+		_cancel_hold()
+		return
+	_hold_seconds += delta
+	_hold_progress.value = _hold_seconds
+	if _hold_seconds + 0.000001 >= _hold_progress.max_value:
+		var target: Node = _held_target
+		_cancel_hold()
+		_show_message(String(target.call(&"finish_hold", self)))
+		_update_offered_seat()
+
+
+func _cancel_hold() -> void:
+	_held_target = null
+	_hold_seconds = 0.0
+	if _hold_progress != null:
+		_hold_progress.value = 0.0
+		_hold_progress.hide()
+
+
+## How far the current hold has come, 0..1 (0 when nothing is held).
+func get_hold_progress() -> float:
+	if not is_instance_valid(_held_target) or _hold_progress.max_value <= 0.0:
+		return 0.0
+	return clampf(_hold_seconds / _hold_progress.max_value, 0.0, 1.0)
+
+
+## The engine part list while standing at an open hood.
+func _update_parts_panel() -> void:
+	if _parts_panel == null:
+		return
+	var state: VehiclePartsState = null
+	if _occupied_seat == null and not _trunk_open():
+		var hood: VehicleHood = _find_nearest_hood()
+		if hood != null and hood.is_open:
+			state = VehiclePartsState.of(hood.get_parent())
+	var aimed: StringName = (_offered_hold as VehiclePartTarget).slot_id if _offered_hold is VehiclePartTarget else &""
+	_parts_panel.show_state(state, aimed)
 
 
 ## The closest free seat the player can reach, or null. Seats are found through
@@ -345,6 +470,8 @@ func _find_nearest_hood() -> VehicleHood:
 		if hood == null or VehicleOwnership.is_for_sale(hood.get_parent()):
 			continue
 		var distance: float = player.global_position.distance_to(hood.global_position)
+		if hood is VehicleServicePoint and distance > VehicleServicePoint.REACH:
+			continue
 		if distance <= nearest_distance:
 			nearest = hood
 			nearest_distance = distance
