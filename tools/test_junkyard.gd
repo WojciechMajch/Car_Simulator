@@ -125,9 +125,10 @@ func run() -> void:
 
 	# --- Selling scrap and parts ---------------------------------------------
 	var scrap_slot: int = _slot_of(inventory, scrap)
+	var stack: int = inventory.count_at(scrap_slot)
 	check(yard.sell_item(wallet, inventory, scrap_slot) == "", "scrap sold")
-	check(inventory.item_at(scrap_slot) == null and wallet.balance == before + yard.item_sell_price(scrap),
-		"scrap removed and paid")
+	check(inventory.count_at(scrap_slot) == stack - 1 and wallet.balance == before + yard.item_sell_price(scrap),
+		"one scrap taken from the stack and paid")
 	var plug_slot: int = _slot_of(inventory, plug)
 	before = wallet.balance
 	check(yard.sell_item(wallet, inventory, plug_slot) == "" and wallet.balance == before + yard.item_sell_price(plug),

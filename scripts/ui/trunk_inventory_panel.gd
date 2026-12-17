@@ -9,6 +9,8 @@ var player_inventory: PlayerInventory
 var trunk: VehicleTrunk
 var _drag_source: int = -1
 var _drag_trunk: bool = false
+## Right-button drag moves half the stack.
+var _drag_half: bool = false
 
 
 func show_trunk(value: VehicleTrunk) -> void:
@@ -38,7 +40,7 @@ func _draw() -> void:
 	draw_string(font, Vector2(left + player_width + 90.0, top - 14.0), trunk.get_vehicle_name() + " TRUNK", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#e1d7bc"))
 	_draw_inventory(player_inventory, false, left, top + (grid_height - SLOT_SIZE) * 0.5)
 	_draw_inventory(trunk.inventory, true, left + player_width + 90.0, top)
-	draw_string(font, Vector2(left, top + grid_height + 28.0), "Drag between slots · Shift + click to transfer · E to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#c5b99d"))
+	draw_string(font, Vector2(left, top + grid_height + 28.0), "Drag to move or merge · Right-drag to split · Shift + click to transfer · E to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#c5b99d"))
 
 
 func _draw_inventory(inventory: PlayerInventory, is_trunk: bool, left: float, top: float) -> void:
@@ -52,6 +54,8 @@ func _draw_inventory(inventory: PlayerInventory, is_trunk: bool, left: float, to
 		var item: ItemDefinition = inventory.item_at(index)
 		if item != null and item.icon != null:
 			draw_texture_rect(item.icon, rect.grow(-9.0), false)
+		if inventory.count_at(index) > 1:
+			EquipmentHud.draw_count(self, get_theme_default_font(), rect, inventory.count_at(index))
 		if _drag_source == index and _drag_trunk == is_trunk:
 			draw_rect(rect, Color(0.75, 0.65, 0.4, 0.3))
 
@@ -60,7 +64,10 @@ func _gui_input(event: InputEvent) -> void:
 	if not is_instance_valid(trunk) or not event is InputEventMouseButton:
 		return
 	var mouse_event: InputEventMouseButton = event as InputEventMouseButton
-	if mouse_event.button_index != MOUSE_BUTTON_LEFT:
+	var button: MouseButton = mouse_event.button_index
+	if button != MOUSE_BUTTON_LEFT and button != MOUSE_BUTTON_RIGHT:
+		return
+	if _drag_source >= 0 and not mouse_event.pressed and (button == MOUSE_BUTTON_RIGHT) != _drag_half:
 		return
 	if mouse_event.pressed:
 		var hit: Dictionary = _slot_at(mouse_event.position)
@@ -69,7 +76,7 @@ func _gui_input(event: InputEvent) -> void:
 		var inventory: PlayerInventory = trunk.inventory if hit.trunk else player_inventory
 		if inventory.item_at(int(hit.index)) == null:
 			return
-		if mouse_event.shift_pressed:
+		if mouse_event.shift_pressed and button == MOUSE_BUTTON_LEFT:
 			var target: PlayerInventory = player_inventory if inventory == trunk.inventory else trunk.inventory
 			inventory.move_to_empty(int(hit.index), target)
 			queue_redraw()
@@ -77,6 +84,7 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		_drag_source = int(hit.index)
 		_drag_trunk = hit.trunk
+		_drag_half = button == MOUSE_BUTTON_RIGHT
 		queue_redraw()
 		accept_event()
 	elif _drag_source >= 0:
@@ -84,7 +92,11 @@ func _gui_input(event: InputEvent) -> void:
 		if not target.is_empty():
 			var source_inventory: PlayerInventory = trunk.inventory if _drag_trunk else player_inventory
 			var target_inventory: PlayerInventory = trunk.inventory if target.trunk else player_inventory
-			source_inventory.move_or_swap(_drag_source, target_inventory, int(target.index))
+			if _drag_half:
+				var half: int = ceili(source_inventory.count_at(_drag_source) / 2.0)
+				source_inventory.move_amount(_drag_source, target_inventory, int(target.index), half)
+			else:
+				source_inventory.move_or_swap(_drag_source, target_inventory, int(target.index))
 		_drag_source = -1
 		queue_redraw()
 		accept_event()

@@ -30,9 +30,14 @@ func run() -> void:
 	revolver.tick(0.7)
 	assert(revolver.rounds() == 5)
 	var gun_state: Dictionary = kit.inventory.state_at(0)
+	# Scrap stacks: the second one joins the first slot.
 	assert(kit.inventory.try_add(MetalScrapPickup.ITEM))
 	assert(kit.inventory.try_add(MetalScrapPickup.ITEM))
-	assert(not is_same(kit.inventory.state_at(2), kit.inventory.state_at(3)))
+	assert(kit.inventory.count_at(2) == 2 and kit.inventory.item_at(3) == null)
+	var single := ItemDefinition.new()
+	single.item_name = "Single test item"
+	assert(kit.inventory.try_add(single))
+	assert(kit.inventory.item_at(3) == single and not is_same(kit.inventory.state_at(2), kit.inventory.state_at(3)))
 
 	kit.inventory.select(1)
 	var can := kit.equipped_item as EquippedJerryCan
@@ -97,6 +102,11 @@ func run() -> void:
 	assert(generic_pickup.collect(kit.inventory))
 	assert(not generic_pickup.collect(kit.inventory))
 	assert(kit.inventory.item_at(4).item_name == "Generic test item")
+	# Every slot is taken, but scrap still fits on its stack; a new kind does not.
+	assert(kit.inventory.item_at(0) == MetalScrapPickup.ITEM and kit.inventory.count_at(0) == 2)
+	assert(kit.inventory.try_add(MetalScrapPickup.ITEM) and kit.inventory.count_at(0) == 3)
+	assert(not kit.inventory.try_add(ItemDefinition.new()))
+	assert(kit.inventory.try_add(MetalScrapPickup.ITEM, MetalScrapPickup.ITEM.max_stack - 3))
 	assert(not kit.inventory.try_add(MetalScrapPickup.ITEM))
 	assert(not kit.inventory.move_to_empty(0, kit.inventory))
 

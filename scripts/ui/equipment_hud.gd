@@ -22,6 +22,18 @@ func _draw() -> void:
 		var item: ItemDefinition = inventory.item_at(i)
 		if item != null and item.icon != null:
 			draw_texture_rect(item.icon, rect.grow(-9.0), false)
+		var count: int = inventory.count_at(i)
+		if count > 1:
+			draw_count(self, font, rect, count)
 	if not item_status.is_empty():
 		var width: float = font.get_string_size(item_status, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
 		draw_string(font, Vector2(size.x - width - 25.0, size.y - 26.0), item_status, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Color("#e6d9bb"))
+
+
+## The stack count in a slot's lower right corner (shared with the trunk panel).
+static func draw_count(canvas: CanvasItem, font: Font, rect: Rect2, count: int) -> void:
+	var text: String = "x%d" % count
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var at := Vector2(rect.end.x - width - 4.0, rect.end.y - 5.0)
+	canvas.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color("#11120f"))
+	canvas.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f2e6c8"))

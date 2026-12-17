@@ -166,7 +166,7 @@ func buy_item(wallet: PlayerWallet, inventory: PlayerInventory, item: ItemDefini
 	var price: int = item_buy_price(item)
 	if price <= 0 or not catalog.items_for_sale.has(item):
 		return "%s is not for sale" % item.item_name
-	if not _has_free_slot(inventory):
+	if inventory.space_for(item) < 1:
 		return ERR_INVENTORY_FULL
 	if not wallet.try_spend(price):
 		return ERR_FUNDS
@@ -176,7 +176,7 @@ func buy_item(wallet: PlayerWallet, inventory: PlayerInventory, item: ItemDefini
 	return ""
 
 
-## Buys the item in `slot` from the player.
+## Buys one item from the stack in `slot` from the player.
 func sell_item(wallet: PlayerWallet, inventory: PlayerInventory, slot: int) -> String:
 	if wallet == null or inventory == null:
 		return "Nothing to sell"
@@ -186,7 +186,7 @@ func sell_item(wallet: PlayerWallet, inventory: PlayerInventory, slot: int) -> S
 	var price: int = item_sell_price(item)
 	if price <= 0:
 		return "The junkyard does not buy %s" % item.item_name
-	inventory.put(slot, null)
+	inventory.remove(slot, 1)
 	wallet.add(price)
 	return ""
 
@@ -394,13 +394,6 @@ func _bay_clear_of_players(index: int) -> bool:
 
 func _vehicle_parent() -> Node:
 	return get_parent() if get_parent() != null else self
-
-
-func _has_free_slot(inventory: PlayerInventory) -> bool:
-	for slot in inventory.slot_count:
-		if inventory.item_at(slot) == null:
-			return true
-	return false
 
 
 func _seat_of(vehicle: Node3D) -> DriverSeat:

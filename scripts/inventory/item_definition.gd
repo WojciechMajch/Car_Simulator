@@ -4,6 +4,9 @@ extends Resource
 @export var item_name: String
 @export var icon: Texture2D
 @export var view_scene: PackedScene
+## How many fit in one inventory slot. Above 1 the item stacks; stackable items
+## must not keep per-item state.
+@export_range(1, 999, 1) var max_stack: int = 1
 
 @export_group("Trading")
 ## What the junkyard charges for this item. 0 means it is not sold there.

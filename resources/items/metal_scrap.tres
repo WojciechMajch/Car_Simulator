@@ -6,6 +6,7 @@
 [resource]
 script = ExtResource("1")
 item_name = "Metal Scrap"
+max_stack = 20
 icon = ExtResource("2")
 sell_price = 25
 is_scrap = true
