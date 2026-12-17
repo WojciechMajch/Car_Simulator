@@ -35,3 +35,23 @@ While the hood (or service point) is closed, part slots SHALL offer nothing: no 
 #### Scenario: Closing mid-way
 - **WHEN** the player closes the hood while the removal bar fills
 - **THEN** the removal stops and the part stays in the car
+
+### Requirement: Parts affect the engine
+
+A missing or dead battery or a missing essential part SHALL prevent starting, with the reason shown. Worn ignition parts SHALL cause seeded misfires and less power; worn injectors or air filter SHALL cost power and burn more fuel; a worn or missing radiator SHALL let the engine overheat, warn in the HUD, lose power and finally stall until cooled.
+
+#### Scenario: No battery
+- **WHEN** the driver starts a car without a battery
+- **THEN** the engine stays off and they are told there is no battery
+
+#### Scenario: Same seed, same misfires
+- **WHEN** two cars with the same parts seed and worn plugs run for the same time
+- **THEN** they misfire at the same moments
+
+### Requirement: Found cars are worn and priced by their parts
+
+Junkyard and parked cars SHALL start with worn or missing parts rolled from their seed, and the price a junkyard pays for a car SHALL fall with the condition of its parts.
+
+#### Scenario: Selling a car with no battery
+- **WHEN** the player sells a car with missing or worn parts
+- **THEN** the offer is lower than for the same car with all parts intact

@@ -18,6 +18,10 @@ const ERR_INVENTORY_FULL := "Inventory full"
 @export_range(0.2, 10.0, 0.1, "suffix:s") var remove_seconds: float = 1.5
 ## Mixed into every vehicle's parts seed.
 @export var world_seed: int = 7031
+## Starting wear of cars on display at a junkyard.
+@export var junkyard_wear: VehiclePartsWear = preload("res://resources/vehicle_parts/wear_junkyard.tres")
+## Starting wear of cars left parked around the island (IslandWorld.parked_vehicles).
+@export var parked_wear: VehiclePartsWear = preload("res://resources/vehicle_parts/wear_parked.tres")
 
 
 static func find(tree: SceneTree) -> VehiclePartsService:
@@ -32,7 +36,15 @@ func _ready() -> void:
 	_attach_all.call_deferred()
 
 
+var _parked: Array = []
+
+
 func _attach_all() -> void:
+	_parked.clear()
+	for world: Node in get_tree().root.find_children("*", "Node3D", true, false):
+		var parked: Variant = world.get("parked_vehicles")
+		if parked is Array:
+			_parked.append_array(parked)
 	for node: Node in get_tree().root.find_children("*", "RigidBody3D", true, false):
 		attach(node)
 
@@ -57,12 +69,32 @@ func attach(vehicle: Node, seed_value: int = 0) -> VehiclePartsState:
 	state.name = VehiclePartsState.NODE_NAME
 	state.setup(layout_for(vehicle), seed_value if seed_value != 0 else hash("%d:%s" % [world_seed, vehicle.get_path()]))
 	vehicle.add_child(state)
+	state.apply_wear(wear_for(vehicle), state.parts_seed)
+	state.start_refused.connect(_on_start_refused.bind(vehicle))
 	drivetrain.modifiers = state
 	var rig := VehiclePartsRig.new()
 	rig.name = VehiclePartsRig.NODE_NAME
 	vehicle.add_child(rig)
 	rig.build(vehicle as Node3D, state, self)
 	return state
+
+
+## How worn a vehicle starts: junkyard stock, parked cars, or null (intact).
+func wear_for(vehicle: Node) -> VehiclePartsWear:
+	if VehicleOwnership.is_for_sale(vehicle):
+		return junkyard_wear
+	if _parked.has(vehicle):
+		return parked_wear
+	return null
+
+
+## Tells the driver why their engine would not start or cut out.
+func _on_start_refused(reason: String, vehicle: Node) -> void:
+	for node: Node in get_tree().get_nodes_in_group(VehicleInteraction.GROUP):
+		var interaction := node as VehicleInteraction
+		var seat: DriverSeat = interaction.get_occupied_seat() if interaction != null else null
+		if seat != null and seat.get_vehicle() == vehicle:
+			interaction.show_message(reason)
 
 
 func layout_for(vehicle: Node) -> VehiclePartsLayout:

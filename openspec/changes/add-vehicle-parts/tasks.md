@@ -9,9 +9,9 @@
 - [x] 1.5 Tests: wiring, intact = 1.0, hood/service point, rules, hold-F remove/install, conditions, inventory stacks.
 
 ## Part 2: effects
-- [ ] 2.1 No battery = no start; misfire (seeded); power/fuel factors; overheating with HUD warning.
-- [ ] 2.2 Worn/missing parts on junkyard and parked cars (seeded); car price by part condition.
-- [ ] 2.3 Tests.
+- [x] 2.1 No battery = no start; misfire (seeded); power/fuel factors; overheating with HUD warning.
+- [x] 2.2 Worn/missing parts on junkyard and parked cars (seeded); car price by part condition.
+- [x] 2.3 Tests.
 
 ## Part 3: finding parts
 - [ ] 3.1 Searchable wrecks with loot tables; part pickups at POIs; respawn.

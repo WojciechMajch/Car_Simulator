@@ -59,6 +59,20 @@ func run() -> void:
 			var real_hood: bool = hooded.has(vehicle.scene_file_path)
 			check((rig.access is VehicleServicePoint) != real_hood and rig.uses_engine_model == real_hood,
 				"%s uses %s" % [vehicle.name, "its hood and engine model" if real_hood else "a service point"])
+		var wear: VehiclePartsWear = service.wear_for(vehicle)
+		if wear == null:
+			check(state.overall_condition() == 1.0, "%s (no wear profile) starts intact" % vehicle.name)
+		else:
+			check(state.overall_condition() < 1.0, "%s starts with worn or missing parts" % vehicle.name)
+			var again := VehiclePartsState.new()
+			again.setup(state.layout, 1)
+			again.apply_wear(wear, state.parts_seed)
+			var same: bool = true
+			for slot: VehiclePartSlot in state.get_slots():
+				same = same and again.get_condition(slot.id) == state.get_condition(slot.id)
+			check(same, "%s wear is reproducible from its seed" % vehicle.name)
+			again.free()
+		_restore(state)
 		check(state.can_start() and is_equal_approx(state.get_power_factor(), 1.0) and is_equal_approx(state.get_fuel_factor(), 1.0),
 			"%s intact: start allowed, power and fuel factor 1.0" % vehicle.name)
 
@@ -253,8 +267,150 @@ func run() -> void:
 	interaction._update_offered_seat()
 	check(not interaction._parts_panel.visible or interaction._parts_panel.state == null, "parts panel hides with closed hoods")
 
+	# --- Effects ----------------------------------------------------------------
+	var sedan := scene.get_node(^"Car") as RigidBody3D
+	sedan.freeze = true
+	var parts := VehiclePartsState.of(sedan)
+	var engine_drive := sedan.get("drivetrain") as Drivetrain
+	_restore(parts)
+	for id: StringName in [&"spark_plugs", &"fuel_injectors", &"air_filter", &"battery"]:
+		parts.set_condition(id, 72.0)
+	check(is_equal_approx(parts.get_power_factor(), 1.0) and is_equal_approx(parts.get_fuel_factor(), 1.0),
+		"parts above 70 % still give factor 1.0")
+
+	# No battery: no start, and the driver is told why.
+	parts.take_part(&"battery")
+	var refused: Array[String] = []
+	parts.start_refused.connect(func(reason: String) -> void: refused.append(reason))
+	engine_drive.toggle_engine()
+	check(not engine_drive.is_engine_running() and refused.size() == 1 and refused[0].contains("no battery"),
+		"no battery: engine does not start, reason given")
+	parts.set_condition(&"battery", 5.0)
+	engine_drive.toggle_engine()
+	check(not engine_drive.is_engine_running() and refused.back().contains("dead"), "dead battery: no start")
+	parts.set_condition(&"battery", 100.0)
+	parts.take_part(&"spark_plugs")
+	engine_drive.toggle_engine()
+	check(not engine_drive.is_engine_running(), "no spark plugs: no start")
+	parts.set_condition(&"spark_plugs", 100.0)
+	engine_drive.toggle_engine()
+	check(engine_drive.is_engine_running(), "battery back: engine starts")
+	engine_drive.engine.set_running(false)
+
+	# Bad parts: less power, more fuel.
+	parts.set_condition(&"spark_plugs", 20.0)
+	var weak_ignition: float = parts.get_power_factor()
+	check(weak_ignition < 0.85, "bad spark plugs cost power (%.2f)" % weak_ignition)
+	parts.set_condition(&"spark_plugs", 100.0)
+	parts.set_condition(&"ignition_coils", 0.0)
+	check(parts.get_power_factor() < 0.8, "bad ignition coil costs power")
+	_restore(parts)
+	parts.take_part(&"air_filter")
+	check(parts.get_power_factor() < 1.0 and parts.get_fuel_factor() > 1.0, "no air filter: less power, more fuel")
+	_restore(parts)
+	parts.set_condition(&"fuel_injectors", 10.0)
+	check(parts.get_power_factor() < 0.85 and parts.get_fuel_factor() > 1.3, "bad injectors: less power, more fuel")
+	# End to end through the fuel hook: same idle time, more fuel burnt.
+	var tank := sedan.get_node(^"FuelTank") as VehicleFuel
+	var burnt := func() -> float:
+		tank.fuel_liters = 20.0
+		engine_drive.engine.set_running(true)
+		await frames(120)
+		engine_drive.engine.set_running(false)
+		return 20.0 - tank.fuel_liters
+	var worn_burn: float = await burnt.call()
+	_restore(parts)
+	var good_burn: float = await burnt.call()
+	check(good_burn > 0.0 and worn_burn > good_burn * 1.3, "worn injectors burn more fuel in the tank (%.4f vs %.4f L)" % [worn_burn, good_burn])
+
+	# Misfires: only with worn ignition, the same for the same seed.
+	var a_state := VehiclePartsState.new()
+	var b_state := VehiclePartsState.new()
+	var c_state := VehiclePartsState.new()
+	for each: VehiclePartsState in [a_state, b_state, c_state]:
+		each.setup(parts.layout, 4242)
+	c_state.parts_seed = 99
+	var pattern := func(target_state: VehiclePartsState, plugs: float) -> String:
+		target_state.set_condition(&"spark_plugs", plugs)
+		var out: String = ""
+		for tick in 600:
+			target_state.simulate(1.0 / 60.0, true, 0.4)
+			if tick % VehiclePartsState.MISFIRE_WINDOW_TICKS == 0:
+				out += "x" if target_state.is_misfiring() else "."
+		return out
+	var pa: String = pattern.call(a_state, 10.0)
+	var pb: String = pattern.call(b_state, 10.0)
+	var pc: String = pattern.call(c_state, 10.0)
+	check(pa.contains("x") and pa == pb, "worn plugs misfire, same seed gives the same misfires")
+	check(pa != pc, "another seed misfires differently")
+	_restore(a_state)
+	check(not pattern.call(a_state, 100.0).contains("x"), "good plugs never misfire")
+
+	# Overheating: a good radiator holds normal temperature, a bad one overheats.
+	_restore(a_state)
+	for second in 600:
+		a_state.simulate(1.0, true, 0.8)
+	check(a_state.temperature > VehiclePartsState.NORMAL_TEMP - 5.0 and a_state.temperature < VehiclePartsState.HOT_TEMP,
+		"good radiator holds about normal temperature (%.0f °C)" % a_state.temperature)
+	_restore(b_state)
+	b_state.set_condition(&"radiator", 10.0)
+	var hot_after: float = -1.0
+	for second in 600:
+		b_state.simulate(1.0, true, 0.8)
+		if hot_after < 0.0 and b_state.temperature >= VehiclePartsState.HOT_TEMP:
+			hot_after = second
+	check(b_state.temperature >= VehiclePartsState.CRITICAL_TEMP, "bad radiator overheats (%.0f °C)" % b_state.temperature)
+	check(hot_after > 30.0, "overheating takes a while (%d s to the warning)" % hot_after)
+	_restore(c_state)
+	c_state.take_part(&"radiator")
+	for second in 240:
+		c_state.simulate(1.0, true, 0.3)
+	check(c_state.temperature >= VehiclePartsState.HOT_TEMP, "no radiator overheats even at low revs")
+	a_state.free()
+	b_state.free()
+	c_state.free()
+
+	# Real car: at critical heat the engine stalls, power drops, and it will not
+	# restart until cooled; the HUD shows the warning.
+	_restore(parts)
+	engine_drive.engine.set_running(true)
+	parts.temperature = VehiclePartsState.OVERHEAT_TEMP + 8.0
+	check(parts.get_power_factor() < 0.85, "overheated engine loses power")
+	parts.temperature = VehiclePartsState.CRITICAL_TEMP + 1.0
+	await frames(2)
+	check(not engine_drive.is_engine_running() and parts.is_overheated(), "critical heat stalls the engine")
+	engine_drive.toggle_engine()
+	check(not engine_drive.is_engine_running() and refused.back().contains("too hot"), "no restart while too hot")
+	parts.temperature = VehiclePartsState.RESTART_TEMP - 1.0
+	await frames(1)
+	engine_drive.toggle_engine()
+	check(engine_drive.is_engine_running(), "restarts once cooled")
+	engine_drive.engine.set_running(false)
+	var cluster := InstrumentCluster.new()
+	scene.add_child(cluster)
+	cluster.show_vehicle(sedan)
+	check(cluster._parts == parts, "HUD reads the engine temperature")
+	cluster.queue_free()
+	_restore(parts)
+
+	# Resale value follows the parts.
+	var yard := get_first_node_in_group(Junkyard.GROUP) as Junkyard
+	var full_price: int = yard.vehicle_sell_price(sedan)
+	check(full_price == JunkyardPricing.apply(yard.catalog.vehicle_sell_price(sedan), yard.pricing.vehicle_sell_multiplier if yard.pricing else 1.0),
+		"intact car sells at full price")
+	parts.take_part(&"battery")
+	parts.set_condition(&"pistons", 20.0)
+	check(yard.vehicle_sell_price(sedan) < full_price, "worn or missing parts lower the price")
+	_restore(parts)
+
 	print("vehicle parts test: %d checks, %d failed" % [checks, failures])
 	quit(1 if failures > 0 else 0)
+
+
+func _restore(state: VehiclePartsState) -> void:
+	for slot: VehiclePartSlot in state.get_slots():
+		state.set_condition(slot.id, 100.0)
+	state.temperature = VehiclePartsState.AMBIENT_TEMP
 
 
 func _slot_of(inventory: PlayerInventory, item: ItemDefinition) -> int:

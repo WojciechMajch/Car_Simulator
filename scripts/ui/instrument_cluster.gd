@@ -13,6 +13,7 @@ const NEEDLE := Color("#ff754e")
 var _vehicle: RigidBody3D
 var _drivetrain: Drivetrain
 var _fuel_tank: VehicleFuel
+var _parts: VehiclePartsState
 var _speed: float
 var _rpm: float
 var _shell := StyleBoxFlat.new()
@@ -22,7 +23,9 @@ func show_vehicle(vehicle: Node3D) -> void:
 	_vehicle = vehicle as RigidBody3D
 	_drivetrain = null
 	_fuel_tank = null
+	_parts = null
 	if _vehicle != null:
+		_parts = VehiclePartsState.of(_vehicle)
 		_drivetrain = _vehicle.get_node_or_null(^"Drivetrain") as Drivetrain
 		_fuel_tank = _vehicle.get_node_or_null(^"FuelTank") as VehicleFuel
 	visible = _drivetrain != null
@@ -92,6 +95,27 @@ func _draw() -> void:
 		status_color = Color("#ff754e")
 	_center_text(status, Vector2(255, 151), 12, status_color)
 	_draw_fuel_level()
+	_draw_temperature_warning()
+
+
+## Engine temperature, shown only once it climbs above normal.
+func _draw_temperature_warning() -> void:
+	if not is_instance_valid(_parts) or _parts.temperature < VehiclePartsState.HOT_TEMP:
+		return
+	var critical: bool = _parts.temperature >= VehiclePartsState.OVERHEAT_TEMP or _parts.is_overheated()
+	var color := Color("#ff754e") if critical else Color("#ffc178")
+	if critical and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.3:
+		color = color.darkened(0.45)
+	# Thermometer over wavy coolant lines, top centre between the dials.
+	var at := Vector2(312, 22)
+	draw_line(at + Vector2(0, -10), at + Vector2(0, 6), color, 3.0, true)
+	draw_circle(at + Vector2(0, 8), 4.5, color, true, -1.0, true)
+	for step in 3:
+		draw_line(at + Vector2(6, -8 + step * 5), at + Vector2(10, -8 + step * 5), color, 1.5, true)
+	draw_polyline(PackedVector2Array([at + Vector2(-11, 15), at + Vector2(-6, 13), at + Vector2(-1, 15),
+		at + Vector2(4, 13), at + Vector2(9, 15), at + Vector2(14, 13)]), color, 1.5, true)
+	draw_string(get_theme_default_font(), at + Vector2(18, 6), "%d°C" % roundi(_parts.temperature),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color)
 
 
 func _draw_fuel_level() -> void:

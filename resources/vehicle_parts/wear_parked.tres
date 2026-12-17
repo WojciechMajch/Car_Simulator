@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="VehiclePartsWear" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_parts/vehicle_parts_wear.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+min_condition = 10.0
+max_condition = 85.0
+missing_chance = 0.15
+battery_missing_chance = 0.4

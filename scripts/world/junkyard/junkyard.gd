@@ -284,9 +284,14 @@ func vehicle_price(vehicle: Node3D) -> int:
 		pricing.vehicle_buy_multiplier if pricing else 1.0)
 
 
+## What the yard pays for a car: worn or missing engine parts lower it
+## (VehiclePartsState.value_factor, 1.0 for a perfect car).
 func vehicle_sell_price(vehicle: Node3D) -> int:
-	return JunkyardPricing.apply(catalog.vehicle_sell_price(vehicle),
-		pricing.vehicle_sell_multiplier if pricing else 1.0)
+	var parts: VehiclePartsState = VehiclePartsState.of(vehicle)
+	var multiplier: float = pricing.vehicle_sell_multiplier if pricing else 1.0
+	if parts != null:
+		multiplier *= parts.value_factor()
+	return JunkyardPricing.apply(catalog.vehicle_sell_price(vehicle), multiplier)
 
 
 ## A stable number per yard for anything that should differ between yards
