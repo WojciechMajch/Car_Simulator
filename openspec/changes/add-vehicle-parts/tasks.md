@@ -17,6 +17,7 @@
 - [x] 2.5 Spark plugs per cylinder (count from the engine model).
 - [x] 2.6 Buy price by condition with dealer markup (no buy-sell profit); price tag shows condition.
 - [x] 2.7 Engine bay: pulsing see-through ghosts with outline and labels for empty slots, green/grey for the held part, worn marks, panel row focus, temperature in the panel; service point grid colours.
+- [x] 2.8 Engine smoke (steam, oil, soot) as a 0..1 state value that builds and fades; particles read only that value; smoke.tres; hiss at strong steam.
 
 ## Part 3: finding parts
 - [ ] 3.1 Searchable wrecks with loot tables; part pickups at POIs; respawn.

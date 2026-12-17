@@ -83,3 +83,11 @@ The price of a car on display SHALL follow the condition of its parts with a dea
 #### Scenario: Buy and sell back
 - **WHEN** the player buys a display car and sells it straight away at any yard
 - **THEN** they get less than they paid
+
+### Requirement: Damaged engines smoke more over time
+
+Each vehicle's parts state SHALL hold a 0–1 smoke level per kind: white steam (radiator, heat), blue-grey (pistons, oil filter), black exhaust soot (injectors, air filter; thicker on the throttle). Levels SHALL build over 20–60 s of running (faster with worse parts and higher revs) and fade with the engine off. Intact engines SHALL never smoke. Particles SHALL only read the level, within a particle budget and visibility range; values in `smoke.tres`.
+
+#### Scenario: Missing radiator
+- **WHEN** an engine without a radiator runs
+- **THEN** white steam builds up over time, thick at overheating, and fades after the engine is switched off
