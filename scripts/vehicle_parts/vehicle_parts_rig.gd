@@ -1,7 +1,7 @@
 class_name VehiclePartsRig
 extends Node3D
 ## Where a vehicle's engine parts are and how they show: the engine model's
-## meshes per slot (a generated box when a part has no mesh, e.g. the battery),
+## meshes per slot (a generated box as fallback when a model has no mesh for a part),
 ## or, without an engine model, a grid of part icons over the front of the car.
 ## One aimable VehiclePartTarget per slot, active while the hood (or the
 ## service point) is open. While open, empty slots show as a pulsing ghost

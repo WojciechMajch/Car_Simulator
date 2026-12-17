@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="VehiclePartsAging" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_parts/vehicle_parts_aging.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+hours_to_zero = {
+&"air_filter": 3.0,
+&"battery": 4.5,
+&"fuel_injectors": 4.0,
+&"ignition_cable": 4.5,
+&"ignition_coils": 4.0,
+&"oil_filter": 3.0,
+&"pistons": 5.0,
+&"radiator": 4.5,
+&"spark_plugs": 3.5
+}
+idle_share = 0.05
+heat_factors = {
+&"pistons": 4.0,
+&"radiator": 4.0
+}
+default_heat_factor = 1.5
+tick_seconds = 5.0

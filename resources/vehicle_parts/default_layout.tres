@@ -16,7 +16,7 @@
 script = ExtResource("2_slot")
 id = &"battery"
 item = ExtResource("item_0")
-mesh_patterns = PackedStringArray()
+mesh_patterns = PackedStringArray("Cube_001", "Cube.001", "battery*")
 
 [sub_resource type="Resource" id="slot_1"]
 script = ExtResource("2_slot")

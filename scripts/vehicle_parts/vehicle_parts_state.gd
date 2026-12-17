@@ -32,22 +32,21 @@ const CRITICAL_TEMP: float = 128.0
 const RESTART_TEMP: float = 100.0
 ## Physics ticks per misfire roll (0.1 s at 60 Hz).
 const MISFIRE_WINDOW_TICKS: int = 6
-## Smoke kinds: white steam (radiator, heat), blue-grey oil smoke (pistons,
-## oil filter), black exhaust soot (injectors, air filter).
-const SMOKE_STEAM: StringName = &"steam"
-const SMOKE_OIL: StringName = &"oil"
-const SMOKE_SOOT: StringName = &"soot"
-const SMOKE_KINDS: Array[StringName] = [SMOKE_STEAM, SMOKE_OIL, SMOKE_SOOT]
+const DEFAULT_AGING: VehiclePartsAging = preload("res://resources/vehicle_parts/aging.tres")
 const DEFAULT_SMOKE: VehiclePartsSmokeSettings = preload("res://resources/vehicle_parts/smoke.tres")
 
 var layout: VehiclePartsLayout
 var effects: VehiclePartsEffects = DEFAULT_EFFECTS
 var smoke_settings: VehiclePartsSmokeSettings = DEFAULT_SMOKE
-## Smoke per kind, 0..1. The particles read only this, so a server can sync it
-## and every player sees the same smoke.
-var smoke: Dictionary = {SMOKE_STEAM: 0.0, SMOKE_OIL: 0.0, SMOKE_SOOT: 0.0}
-## How far smoke has built up per kind (soot before the throttle scales it).
-var _smoke_build: Dictionary = {SMOKE_STEAM: 0.0, SMOKE_OIL: 0.0, SMOKE_SOOT: 0.0}
+var aging: VehiclePartsAging = DEFAULT_AGING
+## Steam from an overheating engine, 0..1. The particles read only this, so a
+## server can sync it and every player sees the same steam.
+var steam: float = 0.0
+## Load-weighted running seconds not yet booked as wear, and the share of them
+## spent overheated.
+var _wear_seconds: float = 0.0
+var _hot_seconds: float = 0.0
+var _wear_clock: float = 0.0
 var cylinders: int = 4
 ## Seed for this vehicle's random effects, so they replay the same everywhere.
 var parts_seed: int = 0
@@ -318,9 +317,7 @@ func _physics_process(delta: float) -> void:
 		return
 	var engine: CarEngine = drivetrain.engine
 	var running: bool = drivetrain.is_engine_running()
-	# Read-only peek at the pedal; no getter, and drivetrain.gd stays untouched.
-	var throttle: float = float(drivetrain.get("_throttle")) if running else 0.0
-	simulate(delta, running, clampf(engine.get_rpm() / maxf(engine.redline_rpm, 1.0), 0.0, 1.0), throttle)
+	simulate(delta, running, clampf(engine.get_rpm() / maxf(engine.redline_rpm, 1.0), 0.0, 1.0))
 	if running and not _stall_reason.is_empty():
 		engine.stall()
 		start_refused.emit(_stall_reason, &"")
@@ -329,7 +326,7 @@ func _physics_process(delta: float) -> void:
 
 ## One step of heat, misfires and dying engines; public so tests and a server
 ## can drive it.
-func simulate(delta: float, running: bool, rpm_fraction: float, throttle: float = 0.0) -> void:
+func simulate(delta: float, running: bool, rpm_fraction: float) -> void:
 	var e: VehiclePartsEffects = effects
 	var cooling_capacity: float
 	if _missing(&"radiator"):
@@ -343,6 +340,7 @@ func simulate(delta: float, running: bool, rpm_fraction: float, throttle: float 
 		var cooling: float = 0.055 * cooling_capacity * maxf(temperature - AMBIENT_TEMP, 0.0) * thermostat
 		temperature += (heat - cooling) * delta
 		_running_ticks += 1
+		_age(delta, rpm_fraction)
 		if _running_ticks % MISFIRE_WINDOW_TICKS == 0:
 			_misfire_rng.seed = hash([parts_seed, _running_ticks / MISFIRE_WINDOW_TICKS])
 			_misfiring = _misfire_rng.randf() < misfire_chance()
@@ -361,60 +359,53 @@ func simulate(delta: float, running: bool, rpm_fraction: float, throttle: float 
 		_stall_reason = ""
 	if _overheat_lock and temperature <= RESTART_TEMP:
 		_overheat_lock = false
-	_update_smoke(delta, running, rpm_fraction, throttle)
+	_update_steam(delta)
 
 
-# --- Smoke ----------------------------------------------------------------------
+# --- Wear over time -------------------------------------------------------------
 
-## How much each kind of smoke the engine's state calls for right now (0..1),
-## before build-up. Off engines only steam while still hot.
-func smoke_causes(running: bool = true) -> Dictionary:
-	var s: VehiclePartsSmokeSettings = smoke_settings
-	var span: float = CRITICAL_TEMP - AMBIENT_TEMP
-	var steam: float = smoothstep(s.steam_start, (OVERHEAT_TEMP - AMBIENT_TEMP) / span, (temperature - AMBIENT_TEMP) / span)
-	if not running:
-		return {SMOKE_STEAM: steam, SMOKE_OIL: 0.0, SMOKE_SOOT: 0.0}
-	return {
-		SMOKE_STEAM: maxf(steam, s.radiator_steam * _smoky(&"radiator")),
-		SMOKE_OIL: maxf(_smoky(&"pistons"), _smoky(&"oil_filter")),
-		SMOKE_SOOT: maxf(_smoky(&"fuel_injectors"), _smoky(&"air_filter")),
-	}
+## Collects running time weighted by revs (and heat) and books it as wear every
+## aging.tick_seconds.
+func _age(delta: float, rpm_fraction: float) -> void:
+	var load: float = lerpf(aging.idle_share, 1.0, rpm_fraction) * delta
+	_wear_seconds += load
+	if temperature > OVERHEAT_TEMP:
+		_hot_seconds += load
+	_wear_clock += delta
+	if _wear_clock >= aging.tick_seconds:
+		book_wear()
 
 
-## The kind of smoke there is most of ("" when there is none).
-func main_smoke() -> StringName:
-	var best: StringName = &""
-	for kind: StringName in SMOKE_KINDS:
-		if smoke[kind] > 0.01 and (best.is_empty() or smoke[kind] > smoke[best]):
-			best = kind
-	return best
+## Takes the collected wear off every fitted part; public so a server can force it.
+func book_wear() -> void:
+	for slot: VehiclePartSlot in _slots:
+		var hours: float = float(aging.hours_to_zero.get(slot.get_group(), 0.0))
+		if hours <= 0.0 or not has_part(slot.id):
+			continue
+		var heat: float = float(aging.heat_factors.get(slot.get_group(), aging.default_heat_factor))
+		var loss: float = 100.0 / (hours * 3600.0) * (_wear_seconds + (heat - 1.0) * _hot_seconds)
+		if loss > 0.0:
+			set_condition(slot.id, get_condition(slot.id) - loss)
+	_wear_seconds = 0.0
+	_hot_seconds = 0.0
+	_wear_clock = 0.0
+
+
+# --- Steam ----------------------------------------------------------------------
+
+## Steam the temperature calls for: none below steam_start of the critical
+## temperature, dense at it. Only heat steams, whatever the parts.
+func steam_target() -> float:
+	return smoothstep(smoke_settings.steam_start * CRITICAL_TEMP, CRITICAL_TEMP, temperature)
 
 
 func clear_smoke() -> void:
-	for kind: StringName in SMOKE_KINDS:
-		smoke[kind] = 0.0
-		_smoke_build[kind] = 0.0
+	steam = 0.0
 
 
-## 0..1 smoke from a group's worst part (missing = dead); good parts give 0.
-func _smoky(group: StringName) -> float:
-	var wear: float = 1.0 if _missing(group) else fitted_wear(group)
-	var threshold: float = smoke_settings.wear_threshold
-	return clampf((wear - threshold) / (1.0 - threshold), 0.0, 1.0)
-
-
-## Smoke grows toward what the parts call for over slow..fast build seconds
-## (worse parts and higher revs build faster) and fades over fade_seconds.
-func _update_smoke(delta: float, running: bool, rpm_fraction: float, throttle: float) -> void:
+## Steam follows the temperature, rising over rise_seconds and fading over
+## fade_seconds, so it lingers while a stopped engine cools.
+func _update_steam(delta: float) -> void:
+	var target: float = steam_target()
 	var s: VehiclePartsSmokeSettings = smoke_settings
-	var causes: Dictionary = smoke_causes(running)
-	for kind: StringName in SMOKE_KINDS:
-		var target: float = causes[kind]
-		var level: float = _smoke_build[kind]
-		if level < target:
-			var seconds: float = lerpf(s.slow_build_seconds, s.fast_build_seconds, clampf(0.5 * target + 0.5 * rpm_fraction, 0.0, 1.0))
-			level = minf(level + delta / seconds, target)
-		else:
-			level = maxf(level - delta / s.fade_seconds, target)
-		_smoke_build[kind] = level
-		smoke[kind] = level * lerpf(s.soot_idle, 1.0, throttle) if kind == SMOKE_SOOT else level
+	steam = minf(steam + delta / s.rise_seconds, target) if steam < target else maxf(steam - delta / s.fade_seconds, target)
