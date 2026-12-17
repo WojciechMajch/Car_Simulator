@@ -20,5 +20,5 @@
 - [x] 2.8 Engine smoke (steam, oil, soot) as a 0..1 state value that builds and fades; particles read only that value; smoke.tres; hiss at strong steam.
 
 ## Part 3: finding parts
-- [ ] 3.1 Searchable wrecks with loot tables; part pickups at POIs; respawn.
-- [ ] 3.2 Tests.
+- [x] 3.1 Searchable wrecks with loot tables; part pickups at POIs; respawn (own change: add-wreck-loot).
+- [x] 3.2 Tests (tools/test_loot.gd).

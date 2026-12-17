@@ -23,6 +23,9 @@
 [ext_resource type="Resource" path="res://resources/economy/pricing/route9_auto_wreckers.tres" id="29_price_r9"]
 [ext_resource type="Resource" path="res://resources/economy/pricing/ridge_pass_junk.tres" id="30_price_ridge"]
 [ext_resource type="Script" path="res://scripts/vehicle_parts/vehicle_parts_service.gd" id="parts_service"]
+[ext_resource type="Script" path="res://scripts/loot/loot_service.gd" id="loot_service"]
+[ext_resource type="Resource" path="res://resources/loot/wreck_loot.tres" id="wreck_loot"]
+[ext_resource type="Resource" path="res://resources/loot/poi_loot.tres" id="poi_loot"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
@@ -195,3 +198,9 @@ display_name = "Ridge Pass Junk"
 
 [node name="VehicleParts" type="Node" parent="."]
 script = ExtResource("parts_service")
+
+[node name="Loot" type="Node3D" parent="." node_paths=PackedStringArray("world")]
+script = ExtResource("loot_service")
+world = NodePath("../IslandWorld")
+wreck_table = ExtResource("wreck_loot")
+poi_table = ExtResource("poi_loot")
