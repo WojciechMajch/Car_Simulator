@@ -32,3 +32,22 @@ Created only when the vehicle has no `VehicleHood` child; reach 1.8 m (hood 3.5 
 - Temperature: heat from revs (more with a worn oil filter), thermostat at 90 °C, cooling scales with radiator condition (12 % without one). HUD warns from 105 °C, power drops from 112 °C, stall + no restart at 128 °C until it cools to 100 °C.
 - Starting wear (`VehiclePartsWear` .tres): junkyard stock 35–100 %, 5 % missing, battery 12 %; parked cars 10–85 %, 15 % missing, battery 40 %. Rolled from the vehicle's parts seed. The starting car is intact.
 - Resale: `Junkyard.vehicle_sell_price` × `value_factor()` = 0.4 … 1.0 by average condition.
+
+## Missing parts (part 2b)
+
+Values in `resources/vehicle_parts/missing_effects.tres` (`VehiclePartsEffects`), defaults:
+
+| Missing | Effect |
+|---|---|
+| Battery (or < 10 %) | no start, solenoid click |
+| All spark plugs | no start, starter cranks |
+| Some spark plugs | power × (1 − missing / cylinders), misfire chance 0.5 per 0.1 s |
+| Ignition coil, fuel injector, ignition cable | no start, cranks |
+| Pistons | power × 0.3, misfire 0.6, dies after 6 s running |
+| Air filter | power × 0.8, fuel × 1.3 |
+| Oil filter | heat × 2 |
+| Radiator | no cooling: dies from heat after ~45 s at half revs |
+
+Spark plugs are a `per_cylinder` slot: one slot per cylinder (`spark_plugs_1` …), cylinders counted from the engine model's plug meshes, else the layout's `default_cylinders` (4). Sounds are generated in code (`VehiclePartsSounds`).
+
+Buy price = catalog buy × yard multiplier × `value_factor`, but at least `dealer_markup` (1.25) × the best price any yard pays for the car.

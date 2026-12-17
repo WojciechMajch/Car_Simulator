@@ -3,19 +3,21 @@ extends Node
 ## The engine parts of one vehicle: which are fitted and their condition
 ## (0-100 %). A missing part has no entry. Lives as "PartsState" under the
 ## vehicle and is the drivetrain's `modifiers` hook (can_start, power and fuel
-## factors). Changed only through VehiclePartsService.
+## factors). Changed only through VehiclePartsService. What worn and missing
+## parts do is set in a VehiclePartsEffects resource.
 
 signal changed(slot_id: StringName)
-## The engine would not start, or stalled from heat; `reason` is for the player.
-signal start_refused(reason: String)
+## The engine would not start or cut out. `reason` is for the player; `sound`
+## is SOUND_CLICK (starter has no power), SOUND_CRANK (turns, won't fire) or "".
+signal start_refused(reason: String, sound: StringName)
 
 const NODE_NAME: StringName = &"PartsState"
-## At or above this a part works like new.
-const GOOD_CONDITION: float = 70.0
-## Below this the battery cannot turn the engine over.
-const DEAD_BATTERY: float = 10.0
-## Without these the engine cannot run at all.
-const ESSENTIAL: Array[StringName] = [&"spark_plugs", &"ignition_coils", &"ignition_cable", &"fuel_injectors", &"pistons"]
+const SOUND_CLICK: StringName = &"click"
+const SOUND_CRANK: StringName = &"crank"
+const DEFAULT_EFFECTS: VehiclePartsEffects = preload("res://resources/vehicle_parts/missing_effects.tres")
+
+## The engine will not start without any of these (spark plugs: all of them).
+const NO_START_WITHOUT: Array[StringName] = [&"ignition_coils", &"fuel_injectors", &"ignition_cable"]
 const IGNITION: Array[StringName] = [&"spark_plugs", &"ignition_coils", &"ignition_cable"]
 
 const AMBIENT_TEMP: float = 30.0
@@ -32,16 +34,21 @@ const RESTART_TEMP: float = 100.0
 const MISFIRE_WINDOW_TICKS: int = 6
 
 var layout: VehiclePartsLayout
+var effects: VehiclePartsEffects = DEFAULT_EFFECTS
+var cylinders: int = 4
 ## Seed for this vehicle's random effects, so they replay the same everywhere.
 var parts_seed: int = 0
-var _conditions: Dictionary = {}
 ## Engine temperature in °C.
 var temperature: float = AMBIENT_TEMP
+var _slots: Array[VehiclePartSlot] = []
+var _conditions: Dictionary = {}
 var _overheat_lock: bool = false
 var _misfiring: bool = false
 ## Physics ticks the engine has run; drives the misfire rolls, so the same seed
 ## and the same running time give the same misfires on every machine.
 var _running_ticks: int = 0
+var _piston_seconds: float = 0.0
+var _stall_reason: String = ""
 var _misfire_rng := RandomNumberGenerator.new()
 
 
@@ -49,21 +56,49 @@ static func of(vehicle: Node) -> VehiclePartsState:
 	return vehicle.get_node_or_null(NodePath(String(NODE_NAME))) as VehiclePartsState if vehicle != null else null
 
 
-## Starts with every slot fitted at full condition.
-func setup(value: VehiclePartsLayout, seed_value: int) -> void:
+## Starts with every slot fitted at full condition. Per-cylinder slots become
+## one slot per cylinder.
+func setup(value: VehiclePartsLayout, seed_value: int, cylinder_count: int = 0) -> void:
 	layout = value
 	parts_seed = seed_value
+	cylinders = cylinder_count if cylinder_count > 0 else (layout.default_cylinders if layout != null else 4)
+	_slots.clear()
 	_conditions.clear()
+	if layout == null:
+		return
 	for slot: VehiclePartSlot in layout.slots:
-		_conditions[slot.id] = 100.0
+		for each: VehiclePartSlot in slot.expand(cylinders):
+			_slots.append(each)
+			_conditions[each.id] = 100.0
 
 
 func get_slots() -> Array[VehiclePartSlot]:
-	return layout.slots if layout != null else ([] as Array[VehiclePartSlot])
+	return _slots
 
 
 func get_slot(id: StringName) -> VehiclePartSlot:
-	return layout.get_slot(id) if layout != null else null
+	for slot: VehiclePartSlot in _slots:
+		if slot.id == id:
+			return slot
+	return null
+
+
+## The slots made from layout slot `group` (several for per-cylinder parts).
+func slots_in(group: StringName) -> Array[VehiclePartSlot]:
+	var out: Array[VehiclePartSlot] = []
+	for slot: VehiclePartSlot in _slots:
+		if slot.get_group() == group:
+			out.append(slot)
+	return out
+
+
+## How many of a group's parts are missing.
+func missing_in(group: StringName) -> int:
+	var count: int = 0
+	for slot: VehiclePartSlot in slots_in(group):
+		if not has_part(slot.id):
+			count += 1
+	return count
 
 
 func has_part(id: StringName) -> bool:
@@ -114,27 +149,56 @@ func apply_wear(profile: VehiclePartsWear, seed_value: int) -> void:
 			set_condition(slot.id, roundf(condition))
 
 
-## 0 for a part at GOOD_CONDITION or better, up to 1 for a dead or missing one.
+## 0 for a part at good condition or better, up to 1 for a dead or missing one.
 func wear_of(id: StringName) -> float:
 	if not has_part(id):
 		return 1.0
-	return clampf((GOOD_CONDITION - get_condition(id)) / GOOD_CONDITION, 0.0, 1.0)
+	return clampf((effects.good_condition - get_condition(id)) / effects.good_condition, 0.0, 1.0)
+
+
+## The worst wear among a group's fitted parts (missing ones are not counted).
+func fitted_wear(group: StringName) -> float:
+	var worst: float = 0.0
+	for slot: VehiclePartSlot in slots_in(group):
+		if has_part(slot.id):
+			worst = maxf(worst, wear_of(slot.id))
+	return worst
 
 
 ## Average condition as 0..1, missing parts counting as 0. 1 for a perfect car.
 func overall_condition() -> float:
-	var slots: Array[VehiclePartSlot] = get_slots()
-	if slots.is_empty():
+	if _slots.is_empty():
 		return 1.0
 	var total: float = 0.0
-	for slot: VehiclePartSlot in slots:
+	for slot: VehiclePartSlot in _slots:
 		total += maxf(get_condition(slot.id), 0.0)
-	return total / (100.0 * slots.size())
+	return total / (100.0 * _slots.size())
 
 
-## What the parts do to a car's resale value: 1.0 when perfect, 0.4 with nothing left.
+## What the parts do to a car's value: 1.0 when perfect, 0.4 with nothing left.
 func value_factor() -> float:
 	return lerpf(0.4, 1.0, overall_condition())
+
+
+## Short state for a price sign: "Condition 63% · Battery missing".
+func summary() -> String:
+	var missing: Array[String] = []
+	var groups: Array[StringName] = []
+	for slot: VehiclePartSlot in _slots:
+		if not groups.has(slot.get_group()):
+			groups.append(slot.get_group())
+	for group: StringName in groups:
+		var count: int = missing_in(group)
+		if count == 0:
+			continue
+		var name: String = slots_in(group)[0].item.item_name if slots_in(group)[0].item != null else String(group).capitalize()
+		missing.append("%s missing" % name if slots_in(group).size() == 1 else "%d %ss missing" % [count, name])
+	var text: String = "Condition %d%%" % roundi(overall_condition() * 100.0)
+	if missing.size() > 2:
+		return "%s · %d parts missing" % [text, missing.size()]
+	for each: String in missing:
+		text += " · " + each
+	return text
 
 
 # --- Drivetrain modifiers ----------------------------------------------------
@@ -142,43 +206,78 @@ func value_factor() -> float:
 ## Why the engine will not start ("" when it will).
 func start_problem() -> String:
 	if not has_part(&"battery"):
-		return "no battery"
-	if get_condition(&"battery") < DEAD_BATTERY:
-		return "the battery is dead"
-	for id: StringName in ESSENTIAL:
-		if not has_part(id):
-			return "no %s" % get_slot(id).get_display_name().to_lower()
+		return "Battery missing"
+	if get_condition(&"battery") < effects.dead_battery:
+		return "Battery dead"
+	var plugs: Array[VehiclePartSlot] = slots_in(&"spark_plugs")
+	if not plugs.is_empty() and missing_in(&"spark_plugs") == plugs.size():
+		return "Spark plugs missing"
+	for group: StringName in NO_START_WITHOUT:
+		if not slots_in(group).is_empty() and missing_in(group) > 0:
+			return "%s missing" % slots_in(group)[0].item.item_name
 	if _overheat_lock:
-		return "the engine is too hot"
+		return "Engine too hot"
 	return ""
+
+
+## The sound a failed start makes for `problem`.
+func start_sound(problem: String) -> StringName:
+	return SOUND_CLICK if problem.begins_with("Battery") else SOUND_CRANK
 
 
 func can_start() -> bool:
 	var problem: String = start_problem()
 	if not problem.is_empty():
-		start_refused.emit("Engine won't start: %s" % problem)
+		start_refused.emit("Engine won't start: %s" % problem, start_sound(problem))
 	return problem.is_empty()
 
 
-## Engine torque scale: 1.0 with good parts; worn ignition, injectors, air
-## filter or pistons cost power, misfires cut it briefly, heat cuts it hard.
+## Engine torque scale: 1.0 with good parts. Worn parts cost a little power,
+## missing ones a lot; misfires cut it briefly, heat cuts it hard.
 func get_power_factor() -> float:
+	var e: VehiclePartsEffects = effects
 	var ignition: float = 0.0
-	for id: StringName in IGNITION:
-		ignition = maxf(ignition, wear_of(id))
-	var factor: float = lerpf(1.0, 0.7, ignition)
-	factor *= lerpf(1.0, 0.75, wear_of(&"fuel_injectors"))
-	factor *= lerpf(1.0, 0.85, wear_of(&"air_filter"))
-	factor *= lerpf(1.0, 0.6, wear_of(&"pistons"))
+	for group: StringName in IGNITION:
+		ignition = maxf(ignition, fitted_wear(group))
+	var factor: float = lerpf(1.0, 1.0 - e.worn_ignition_power_loss, ignition)
+	factor *= maxf(0.0, 1.0 - float(missing_in(&"spark_plugs")) / float(maxi(cylinders, 1)) * e.missing_plug_cylinder_share)
+	factor *= lerpf(1.0, 1.0 - e.worn_injector_power_loss, fitted_wear(&"fuel_injectors"))
+	if _missing(&"air_filter"):
+		factor *= e.missing_air_filter_power
+	else:
+		factor *= lerpf(1.0, 1.0 - e.worn_air_filter_power_loss, fitted_wear(&"air_filter"))
+	if _missing(&"pistons"):
+		factor *= e.missing_piston_power
+	else:
+		factor *= lerpf(1.0, 1.0 - e.worn_piston_power_loss, fitted_wear(&"pistons"))
 	if _misfiring:
-		factor *= 0.25
+		factor *= e.misfire_power
 	factor *= 1.0 - 0.5 * smoothstep(OVERHEAT_TEMP, CRITICAL_TEMP, temperature)
 	return factor
 
 
 ## Fuel burn scale: worn injectors and a clogged or missing air filter burn more.
 func get_fuel_factor() -> float:
-	return 1.0 + 0.5 * wear_of(&"fuel_injectors") + 0.25 * wear_of(&"air_filter")
+	var e: VehiclePartsEffects = effects
+	var factor: float = 1.0 + e.worn_injector_extra_fuel * fitted_wear(&"fuel_injectors")
+	if _missing(&"air_filter"):
+		factor *= e.missing_air_filter_fuel
+	else:
+		factor += e.worn_air_filter_extra_fuel * fitted_wear(&"air_filter")
+	return factor
+
+
+## Misfire chance per 0.1 s of running.
+func misfire_chance() -> float:
+	var e: VehiclePartsEffects = effects
+	var chance: float = 0.0
+	for group: StringName in IGNITION:
+		chance = maxf(chance, fitted_wear(group) * e.worn_ignition_misfire_chance)
+	if missing_in(&"spark_plugs") > 0:
+		chance = maxf(chance, e.missing_plug_misfire_chance)
+	if _missing(&"pistons"):
+		chance = maxf(chance, e.missing_piston_misfire_chance)
+	return chance
 
 
 func is_misfiring() -> bool:
@@ -187,6 +286,15 @@ func is_misfiring() -> bool:
 
 func is_overheated() -> bool:
 	return _overheat_lock
+
+
+## Why the running engine has to die now ("" while it may run).
+func stall_reason() -> String:
+	return _stall_reason
+
+
+func _missing(group: StringName) -> bool:
+	return not slots_in(group).is_empty() and missing_in(group) > 0
 
 
 # --- Simulation -----------------------------------------------------------------
@@ -198,33 +306,43 @@ func _physics_process(delta: float) -> void:
 	var engine: CarEngine = drivetrain.engine
 	var running: bool = drivetrain.is_engine_running()
 	simulate(delta, running, clampf(engine.get_rpm() / maxf(engine.redline_rpm, 1.0), 0.0, 1.0))
-	if running and temperature >= CRITICAL_TEMP:
-		_overheat_lock = true
+	if running and not _stall_reason.is_empty():
 		engine.stall()
-		start_refused.emit("Engine overheated")
+		start_refused.emit(_stall_reason, &"")
+		_stall_reason = ""
 
 
-## One step of heat and misfires; public so tests and a server can drive it.
+## One step of heat, misfires and dying engines; public so tests and a server
+## can drive it.
 func simulate(delta: float, running: bool, rpm_fraction: float) -> void:
-	var cooling_capacity: float = 0.12 + 0.88 * maxf(get_condition(&"radiator"), 0.0) / 100.0
+	var e: VehiclePartsEffects = effects
+	var cooling_capacity: float
+	if _missing(&"radiator"):
+		cooling_capacity = e.missing_radiator_cooling
+	else:
+		cooling_capacity = e.dead_radiator_cooling + (1.0 - e.dead_radiator_cooling) * maxf(get_condition(&"radiator"), 0.0) / 100.0
 	if running:
-		var heat: float = 3.0 * (0.35 + 0.65 * rpm_fraction) * (1.0 + 0.4 * wear_of(&"oil_filter"))
+		var heat_scale: float = e.missing_oil_filter_heat if _missing(&"oil_filter") else 1.0 + e.worn_oil_filter_extra_heat * wear_of(&"oil_filter")
+		var heat: float = e.heat_rate * (0.35 + 0.65 * rpm_fraction) * heat_scale
 		var thermostat: float = smoothstep(NORMAL_TEMP - 6.0, NORMAL_TEMP, temperature)
 		var cooling: float = 0.055 * cooling_capacity * maxf(temperature - AMBIENT_TEMP, 0.0) * thermostat
 		temperature += (heat - cooling) * delta
 		_running_ticks += 1
 		if _running_ticks % MISFIRE_WINDOW_TICKS == 0:
-			_roll_misfire()
+			_misfire_rng.seed = hash([parts_seed, _running_ticks / MISFIRE_WINDOW_TICKS])
+			_misfiring = _misfire_rng.randf() < misfire_chance()
+		if _missing(&"pistons"):
+			_piston_seconds += delta
+			if _piston_seconds >= e.missing_piston_stall_seconds:
+				_piston_seconds = 0.0
+				_stall_reason = "Engine died: Piston missing"
+		if temperature >= CRITICAL_TEMP:
+			_overheat_lock = true
+			_stall_reason = "Engine overheated"
 	else:
 		temperature -= 0.02 * maxf(temperature - AMBIENT_TEMP, 0.0) * delta
 		_misfiring = false
+		_piston_seconds = 0.0
+		_stall_reason = ""
 	if _overheat_lock and temperature <= RESTART_TEMP:
 		_overheat_lock = false
-
-
-func _roll_misfire() -> void:
-	var ignition: float = 0.0
-	for id: StringName in IGNITION:
-		ignition = maxf(ignition, wear_of(id))
-	_misfire_rng.seed = hash([parts_seed, _running_ticks / MISFIRE_WINDOW_TICKS])
-	_misfiring = _misfire_rng.randf() < ignition * 0.45

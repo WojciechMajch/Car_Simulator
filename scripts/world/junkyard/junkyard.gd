@@ -35,6 +35,8 @@ const DEFAULT_CATALOG: String = "res://resources/economy/junkyard_catalog.tres"
 @export var catalog: JunkyardCatalog
 ## Price multipliers for this yard. Empty: catalog prices.
 @export var pricing: JunkyardPricing
+## A car on display costs at least this times the best price any yard pays for it.
+@export_range(1.0, 3.0, 0.01) var dealer_markup: float = 1.25
 ## The layout site (`data/island_layout.json`) IslandWorld places this yard on.
 @export var site_name: String = ""
 ## Shown on the yard's landmark sign and at its counter.
@@ -279,9 +281,23 @@ func item_sell_price(item: ItemDefinition) -> int:
 	return JunkyardPricing.apply(item.sell_price, multiplier)
 
 
+## What a car on display costs: like the sale price, by the condition of its
+## engine parts, with the dealer's markup on top. Never below what any yard
+## would pay for it times `dealer_markup`, so buying and selling straight
+## away never makes money.
 func vehicle_price(vehicle: Node3D) -> int:
-	return JunkyardPricing.apply(catalog.vehicle_buy_price(vehicle),
-		pricing.vehicle_buy_multiplier if pricing else 1.0)
+	var parts: VehiclePartsState = VehiclePartsState.of(vehicle)
+	var multiplier: float = pricing.vehicle_buy_multiplier if pricing else 1.0
+	if parts != null:
+		multiplier *= parts.value_factor()
+	var price: int = JunkyardPricing.apply(catalog.vehicle_buy_price(vehicle), multiplier)
+	var best_offer: int = vehicle_sell_price(vehicle)
+	if is_inside_tree():
+		for node: Node in get_tree().get_nodes_in_group(GROUP):
+			var yard := node as Junkyard
+			if yard != null and yard.catalog != null:
+				best_offer = maxi(best_offer, yard.vehicle_sell_price(vehicle))
+	return maxi(price, ceili(best_offer * dealer_markup))
 
 
 ## What the yard pays for a car: worn or missing engine parts lower it

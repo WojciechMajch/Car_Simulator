@@ -13,6 +13,11 @@
 - [x] 2.2 Worn/missing parts on junkyard and parked cars (seeded); car price by part condition.
 - [x] 2.3 Tests.
 
+- [x] 2.4 Missing parts table (missing_effects.tres): no start (battery click, crank otherwise), per-plug power loss and misfires, piston limp and stall, air/oil filter, radiator; reason in the message.
+- [x] 2.5 Spark plugs per cylinder (count from the engine model).
+- [x] 2.6 Buy price by condition with dealer markup (no buy-sell profit); price tag shows condition.
+- [x] 2.7 Engine bay: pulsing see-through ghosts with outline and labels for empty slots, green/grey for the held part, worn marks, panel row focus, temperature in the panel; service point grid colours.
+
 ## Part 3: finding parts
 - [ ] 3.1 Searchable wrecks with loot tables; part pickups at POIs; respawn.
 - [ ] 3.2 Tests.

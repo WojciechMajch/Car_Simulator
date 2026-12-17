@@ -23,6 +23,7 @@ script = ExtResource("2_slot")
 id = &"spark_plugs"
 item = ExtResource("item_1")
 mesh_patterns = PackedStringArray("spark_plug*")
+per_cylinder = true
 
 [sub_resource type="Resource" id="slot_2"]
 script = ExtResource("2_slot")

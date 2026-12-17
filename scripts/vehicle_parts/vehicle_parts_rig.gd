@@ -4,11 +4,21 @@ extends Node3D
 ## meshes per slot (a generated box when a part has no mesh, e.g. the battery),
 ## or, without an engine model, a grid of part icons over the front of the car.
 ## One aimable VehiclePartTarget per slot, active while the hood (or the
-## service point) is open. Fitted parts show, missing ones hide.
+## service point) is open. While open, empty slots show as a pulsing ghost
+## with a floating label (green if the held part fits, grey if not), worn parts
+## are marked yellow / red; closed, nothing of this shows.
 
 const NODE_NAME: StringName = &"PartsRig"
 const TARGET_LAYER: int = ItemPickup.QUERY_LAYER
 const MIN_TARGET_SIZE: float = 0.14
+## Below these a fitted part is marked yellow / red.
+const WORN_CONDITION: float = 30.0
+const BAD_CONDITION: float = 10.0
+
+enum Tint { MISSING, FITS, OTHER }
+const TINT_COLORS: Array[Color] = [Color(1.0, 0.42, 0.18), Color(0.35, 1.0, 0.45), Color(0.62, 0.62, 0.6)]
+const WORN_COLOR := Color(1.0, 0.82, 0.2, 0.3)
+const BAD_COLOR := Color(1.0, 0.22, 0.12, 0.3)
 
 var state: VehiclePartsState
 var service: VehiclePartsService
@@ -16,11 +26,20 @@ var service: VehiclePartsService
 var access: VehicleHood
 var uses_engine_model: bool = false
 var targets: Dictionary = {}
+## Floating "name - MISSING" label per slot, shown while open and empty.
+var labels: Dictionary = {}
 var _visuals: Dictionary = {}
+var _original_overrides: Dictionary = {}
 var _highlighted: StringName = &""
+var _focus: StringName = &""
+var _held: ItemDefinition
 var _open: bool = false
 var _glow: StandardMaterial3D
-var _ghost: StandardMaterial3D
+var _fills: Array[StandardMaterial3D] = []
+var _outlines: Array[StandardMaterial3D] = []
+var _worn: StandardMaterial3D
+var _bad: StandardMaterial3D
+var _starter: AudioStreamPlayer3D
 
 
 static func of(vehicle: Node) -> VehiclePartsRig:
@@ -30,16 +49,7 @@ static func of(vehicle: Node) -> VehiclePartsRig:
 func build(vehicle: Node3D, parts_state: VehiclePartsState, owner_service: VehiclePartsService) -> void:
 	state = parts_state
 	service = owner_service
-	_glow = StandardMaterial3D.new()
-	_glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_glow.albedo_color = Color(1.0, 0.78, 0.35, 0.35)
-	_glow.no_depth_test = true
-	_ghost = StandardMaterial3D.new()
-	_ghost.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ghost.albedo_color = Color(0.75, 0.9, 1.0, 0.3)
-	_ghost.no_depth_test = true
+	_make_materials()
 	var to_vehicle: Transform3D = vehicle.global_transform.affine_inverse()
 	var body: AABB = _body_bounds(vehicle, to_vehicle)
 	access = _find_hood(vehicle)
@@ -61,21 +71,39 @@ func build(vehicle: Node3D, parts_state: VehiclePartsState, owner_service: Vehic
 		var visuals: Array[GeometryInstance3D] = []
 		var bounds := AABB()
 		if uses_engine_model:
+			var matching: Array[MeshInstance3D] = []
 			for mesh: MeshInstance3D in engine_meshes:
 				if slot.matches(String(mesh.name)):
-					visuals.append(mesh)
-					var box: AABB = to_vehicle * mesh.global_transform * mesh.get_aabb()
-					bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
+					matching.append(mesh)
+			if slot.unit > 0:
+				# One mesh per cylinder: the n-th by name.
+				matching.sort_custom(func(a: Node, b: Node) -> bool: return String(a.name).naturalnocasecmp_to(String(b.name)) < 0)
+				var unit_mesh: MeshInstance3D = matching[slot.unit - 1] if slot.unit <= matching.size() else null
+				matching.clear()
+				if unit_mesh != null:
+					matching.append(unit_mesh)
+			for mesh: MeshInstance3D in matching:
+				visuals.append(mesh)
+				_original_overrides[mesh] = mesh.material_override
+				var box: AABB = to_vehicle * mesh.global_transform * mesh.get_aabb()
+				bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
 			if visuals.is_empty():
 				var made: GeometryInstance3D = _make_box(slot, _free_spot(slot, engine_bounds, engine_meshes, to_vehicle))
 				visuals.append(made)
+				_original_overrides[made] = null
 				bounds = AABB(made.position - slot.box_size * 0.5, slot.box_size)
 		else:
-			var made: GeometryInstance3D = _make_icon(slot, _grid_spot(index, body))
+			var made: GeometryInstance3D = _make_icon(slot, _grid_spot(index, slots.size(), body))
 			visuals.append(made)
 			bounds = AABB(made.position - Vector3.ONE * 0.15, Vector3.ONE * 0.3)
 		_visuals[slot.id] = visuals
 		targets[slot.id] = _make_target(slot, bounds)
+		labels[slot.id] = _make_label(slot, bounds, index)
+	_starter = AudioStreamPlayer3D.new()
+	_starter.name = "StarterSound"
+	_starter.position = access.position
+	_starter.max_distance = 30.0
+	add_child(_starter)
 	state.changed.connect(_refresh)
 	_refresh(&"")
 	_set_open(false)
@@ -91,6 +119,7 @@ func slot_position(id: StringName) -> Vector3:
 	return target.global_position if target != null else global_position
 
 
+## The slot the player aims at (glows).
 func highlight(id: StringName) -> void:
 	if not is_open():
 		id = &""
@@ -100,36 +129,175 @@ func highlight(id: StringName) -> void:
 	_refresh(&"")
 
 
+## A slot picked in the parts panel; shown like an aimed one until cleared.
+func set_focus(id: StringName) -> void:
+	if id == _focus:
+		return
+	_focus = id
+	_refresh(&"")
+
+
+## The item the player has selected: empty slots it fits turn green, the other
+## empty slots grey. Items that fit no slot change nothing.
+func set_held_item(item: ItemDefinition) -> void:
+	var part: ItemDefinition = null
+	for slot: VehiclePartSlot in state.get_slots():
+		if slot.item == item:
+			part = item
+	if part == _held:
+		return
+	_held = part
+	_refresh(&"")
+
+
+## How an empty slot shows right now.
+func tint_of(id: StringName) -> Tint:
+	if _held == null:
+		return Tint.MISSING
+	return Tint.FITS if state.get_slot(id).item == _held else Tint.OTHER
+
+
+func play_starter(sound: StringName) -> void:
+	var stream: AudioStreamWAV = VehiclePartsSounds.get_sound(sound)
+	if stream == null or _starter == null:
+		return
+	_starter.stream = stream
+	if _starter.is_inside_tree():
+		_starter.play()
+
+
+func last_starter_sound() -> AudioStream:
+	return _starter.stream if _starter != null else null
+
+
 func _physics_process(_delta: float) -> void:
 	if is_open() != _open:
 		_set_open(not _open)
 
 
+func _process(_delta: float) -> void:
+	# Empty slots pulse.
+	var pulse: float = 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)
+	for tint in _fills.size():
+		_fills[tint].albedo_color.a = lerpf(0.22, 0.5, pulse)
+		_outlines[tint].albedo_color.a = lerpf(0.55, 1.0, pulse)
+
+
 func _set_open(value: bool) -> void:
 	_open = value
+	set_process(value)
 	for target: VehiclePartTarget in targets.values():
 		target.collision_layer = TARGET_LAYER if value else 0
-	if not uses_engine_model:
-		for visuals: Array in _visuals.values():
-			for visual: GeometryInstance3D in visuals:
-				visual.visible = value
 	if not value:
 		_highlighted = &""
-		_refresh(&"")
+		_focus = &""
+	_refresh(&"")
 
 
 func _refresh(_id: StringName) -> void:
 	for id: StringName in _visuals:
 		var fitted: bool = state.has_part(id)
-		var aimed: bool = id == _highlighted
+		var marked: bool = _open and (id == _highlighted or id == _focus)
+		var condition: float = state.get_condition(id)
+		var tint: Tint = tint_of(id)
 		for visual: GeometryInstance3D in _visuals[id]:
-			if uses_engine_model:
-				visual.visible = fitted or aimed
-			else:
-				visual.visible = _open
-			visual.material_overlay = (_glow if fitted else _ghost) if aimed else null
 			if visual is Sprite3D:
-				(visual as Sprite3D).modulate = Color.WHITE if fitted else Color(0.6, 0.6, 0.6, 0.35)
+				var sprite := visual as Sprite3D
+				sprite.visible = _open
+				var color := Color.WHITE
+				if not fitted:
+					color = TINT_COLORS[tint]
+				elif condition < BAD_CONDITION:
+					color = BAD_COLOR.lightened(0.2)
+				elif condition < WORN_CONDITION:
+					color = WORN_COLOR.lightened(0.2)
+				color.a = 1.0
+				sprite.modulate = color.lightened(0.35) if marked else color
+				continue
+			if fitted or not _open:
+				visual.visible = fitted
+				visual.material_override = _original_overrides.get(visual)
+				var overlay: Material = null
+				if _open:
+					if marked:
+						overlay = _glow
+					elif condition < BAD_CONDITION:
+						overlay = _bad
+					elif condition < WORN_CONDITION:
+						overlay = _worn
+				visual.material_overlay = overlay
+			else:
+				# Empty slot: a pulsing ghost seen through other parts.
+				visual.visible = true
+				visual.material_override = _fills[tint]
+				visual.material_overlay = _glow if marked else _outlines[tint]
+		var label: Label3D = labels[id]
+		label.visible = _open and not fitted
+		label.modulate = TINT_COLORS[tint].lightened(0.3)
+		var icon := label.get_child(0) as Sprite3D
+		if icon != null:
+			icon.modulate = label.modulate
+
+
+func _make_materials() -> void:
+	_glow = _flat(Color(1.0, 0.85, 0.45, 0.45), true)
+	_glow.render_priority = 3
+	for color: Color in TINT_COLORS:
+		var fill := _flat(Color(color, 0.35), true)
+		fill.render_priority = 2
+		_fills.append(fill)
+		var outline := _flat(Color(color.darkened(0.1), 0.9), true)
+		outline.grow = true
+		outline.grow_amount = 0.006
+		outline.cull_mode = BaseMaterial3D.CULL_FRONT
+		outline.render_priority = 1
+		_outlines.append(outline)
+	_worn = _flat(WORN_COLOR, false)
+	_bad = _flat(BAD_COLOR, false)
+
+
+static func _flat(color: Color, through: bool) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = color
+	material.no_depth_test = through
+	return material
+
+
+## "Spark Plug 2 – MISSING" with the part's icon, floating over the slot and
+## turned to the camera.
+func _make_label(slot: VehiclePartSlot, bounds: AABB, index: int) -> Label3D:
+	var label := Label3D.new()
+	label.name = "Missing_%s" % slot.id
+	label.text = "%s – MISSING" % slot.get_display_name()
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.fixed_size = true
+	label.pixel_size = 0.0011
+	label.font_size = 32
+	label.outline_size = 10
+	label.outline_modulate = Color(0.06, 0.05, 0.04, 0.9)
+	label.render_priority = 4
+	label.outline_render_priority = 3
+	var lift: float = 0.08 + (0.05 * (slot.unit % 2) if slot.unit > 0 else 0.0)
+	if uses_engine_model:
+		label.position = Vector3(bounds.get_center().x, bounds.end.y + lift, bounds.get_center().z)
+	else:
+		label.position = bounds.get_center() + Vector3(0, -0.2, 0)
+	label.visible = false
+	add_child(label)
+	var icon := Sprite3D.new()
+	icon.texture = slot.item.icon if slot.item != null else null
+	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	icon.no_depth_test = true
+	icon.fixed_size = true
+	icon.pixel_size = 0.00032
+	icon.render_priority = 4
+	icon.position = Vector3(0, 0.03, 0)
+	icon.visible = uses_engine_model
+	label.add_child(icon)
+	return label
 
 
 func _make_target(slot: VehiclePartSlot, bounds: AABB) -> VehiclePartTarget:
@@ -190,13 +358,14 @@ func _make_icon(slot: VehiclePartSlot, at: Vector3) -> GeometryInstance3D:
 	return sprite
 
 
-## Without an engine model: a 3 x 3 grid over the front of the car.
-func _grid_spot(index: int, body: AABB) -> Vector3:
-	var column: int = index % 3
-	var row: int = index / 3
-	return Vector3(body.get_center().x + (column - 1) * 0.42,
+## Without an engine model: a grid over the front of the car.
+func _grid_spot(index: int, count: int, body: AABB) -> Vector3:
+	var columns: int = maxi(1, ceili(sqrt(float(count))))
+	var column: int = index % columns
+	var row: int = index / columns
+	return Vector3(body.get_center().x + (column - (columns - 1) * 0.5) * 0.4,
 		body.position.y + body.size.y * 0.62,
-		body.position.z + 0.55 + row * 0.38)
+		body.position.z + 0.55 + row * 0.42)
 
 
 ## A place for a part without a mesh: beside the radiator, on the side with

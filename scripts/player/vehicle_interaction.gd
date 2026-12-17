@@ -82,6 +82,7 @@ var _held_target: Node
 var _hold_seconds: float = 0.0
 var _hold_progress: ProgressBar
 var _parts_panel: VehiclePartsPanel
+var _parts_rig: VehiclePartsRig
 var _offered_interactable: Node3D
 var _equipment: PlayerEquipment
 var _interact_requested: bool
@@ -404,6 +405,16 @@ func _update_parts_panel() -> void:
 			state = VehiclePartsState.of(hood.get_parent())
 	var aimed: StringName = (_offered_hold as VehiclePartTarget).slot_id if _offered_hold is VehiclePartTarget else &""
 	_parts_panel.show_state(state, aimed)
+	# The open engine bay shows which empty slots the selected item fits.
+	var rig: VehiclePartsRig = VehiclePartsRig.of(state.vehicle()) if state != null else null
+	if rig != _parts_rig and is_instance_valid(_parts_rig):
+		_parts_rig.set_held_item(null)
+		_parts_rig.set_focus(&"")
+	_parts_rig = rig
+	if rig != null:
+		var inventory: PlayerInventory = _equipment.inventory if _equipment != null else null
+		rig.set_held_item(inventory.item_at(inventory.selected) if inventory != null else null)
+		rig.set_focus(_parts_panel.focused)
 
 
 ## The closest free seat the player can reach, or null. Seats are found through

@@ -294,6 +294,12 @@ func check_network(scene: Node, island: IslandWorld, yards: Array[Junkyard],
 	check(dry.item_sell_price(scrap) == 35 and central.item_sell_price(scrap) == 25 and ridge.item_sell_price(scrap) == 21,
 		"scrap price per yard (35 / 25 / 21)")
 	var sample: Node3D = ridge.get_bay_vehicle(0)
+	# Multipliers only: the sample with intact engine parts (part wear is
+	# covered by test_vehicle_parts).
+	var sample_parts := VehiclePartsState.of(sample)
+	if sample_parts != null:
+		for slot: VehiclePartSlot in sample_parts.get_slots():
+			sample_parts.set_condition(slot.id, 100.0)
 	check(ridge.vehicle_price(sample) == roundi(ridge.catalog.vehicle_buy_price(sample) * 0.8),
 		"Ridge Pass sells cars 20% cheaper")
 	check(central.vehicle_price(sample) == roundi(central.catalog.vehicle_buy_price(sample) * 1.1),

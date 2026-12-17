@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="VehiclePartsEffects" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle_parts/vehicle_parts_effects.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+good_condition = 70.0
+dead_battery = 10.0
+worn_ignition_power_loss = 0.3
+worn_injector_power_loss = 0.25
+worn_air_filter_power_loss = 0.15
+worn_piston_power_loss = 0.4
+worn_injector_extra_fuel = 0.5
+worn_air_filter_extra_fuel = 0.25
+worn_ignition_misfire_chance = 0.45
+worn_oil_filter_extra_heat = 0.4
+missing_plug_cylinder_share = 1.0
+missing_plug_misfire_chance = 0.5
+missing_piston_power = 0.3
+missing_piston_misfire_chance = 0.6
+missing_piston_stall_seconds = 6.0
+missing_air_filter_power = 0.8
+missing_air_filter_fuel = 1.3
+missing_oil_filter_heat = 2.0
+missing_radiator_cooling = 0.0
+misfire_power = 0.25
+heat_rate = 3.0
+dead_radiator_cooling = 0.12

@@ -55,3 +55,31 @@ Junkyard and parked cars SHALL start with worn or missing parts rolled from thei
 #### Scenario: Selling a car with no battery
 - **WHEN** the player sells a car with missing or worn parts
 - **THEN** the offer is lower than for the same car with all parts intact
+
+### Requirement: Missing parts limit the car hard
+
+Missing parts SHALL limit the car far more than worn ones, with every value taken from a resource (`missing_effects.tres`). Missing battery, ignition coil, fuel injector, ignition cable or all spark plugs SHALL prevent starting, with the reason shown. The other missing parts SHALL let the engine run with heavy limits (see design.md).
+
+#### Scenario: No pistons
+- **WHEN** a piston is missing and the engine is started
+- **THEN** it runs with at most 30 % power, shakes, and dies after a short time
+
+#### Scenario: One spark plug out of four
+- **WHEN** one of four spark plugs is missing
+- **THEN** the engine starts with 75 % power and misfires heavily
+
+### Requirement: Empty slots are visible at the open hood
+
+With the hood open, every empty slot SHALL show as a pulsing see-through ghost with an outline and a floating "<part> – MISSING" label; slots fitting the selected part SHALL turn green and other empty slots grey; parts under 30 % SHALL be marked.
+
+#### Scenario: Holding a spark plug
+- **WHEN** the player selects a spark plug at an open hood with a plug missing
+- **THEN** that slot's ghost turns green and other empty slots turn grey
+
+### Requirement: Buying and selling a car never pays
+
+The price of a car on display SHALL follow the condition of its parts with a dealer markup, and SHALL always exceed what any yard pays for that car.
+
+#### Scenario: Buy and sell back
+- **WHEN** the player buys a display car and sells it straight away at any yard
+- **THEN** they get less than they paid

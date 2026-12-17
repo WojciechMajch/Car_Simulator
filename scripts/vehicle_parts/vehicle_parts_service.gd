@@ -67,7 +67,9 @@ func attach(vehicle: Node, seed_value: int = 0) -> VehiclePartsState:
 		return null
 	var state := VehiclePartsState.new()
 	state.name = VehiclePartsState.NODE_NAME
-	state.setup(layout_for(vehicle), seed_value if seed_value != 0 else hash("%d:%s" % [world_seed, vehicle.get_path()]))
+	var layout: VehiclePartsLayout = layout_for(vehicle)
+	state.setup(layout, seed_value if seed_value != 0 else hash("%d:%s" % [world_seed, vehicle.get_path()]),
+		count_cylinders(vehicle, layout))
 	vehicle.add_child(state)
 	state.apply_wear(wear_for(vehicle), state.parts_seed)
 	state.start_refused.connect(_on_start_refused.bind(vehicle))
@@ -89,12 +91,32 @@ func wear_for(vehicle: Node) -> VehiclePartsWear:
 
 
 ## Tells the driver why their engine would not start or cut out.
-func _on_start_refused(reason: String, vehicle: Node) -> void:
+func _on_start_refused(reason: String, sound: StringName, vehicle: Node) -> void:
+	var rig: VehiclePartsRig = VehiclePartsRig.of(vehicle)
+	if rig != null:
+		rig.play_starter(sound)
 	for node: Node in get_tree().get_nodes_in_group(VehicleInteraction.GROUP):
 		var interaction := node as VehicleInteraction
 		var seat: DriverSeat = interaction.get_occupied_seat() if interaction != null else null
 		if seat != null and seat.get_vehicle() == vehicle:
 			interaction.show_message(reason)
+
+
+## Cylinders of the vehicle's engine model (meshes of the per-cylinder slots,
+## e.g. spark plugs); the layout's default without an engine model.
+static func count_cylinders(vehicle: Node, layout: VehiclePartsLayout) -> int:
+	var mount: Node = vehicle.find_child("EngineMount", true, false)
+	if mount != null and layout != null:
+		for slot: VehiclePartSlot in layout.slots:
+			if not slot.per_cylinder:
+				continue
+			var count: int = 0
+			for mesh: Node in mount.find_children("*", "MeshInstance3D", true, false):
+				if slot.matches(String(mesh.name)):
+					count += 1
+			if count > 0:
+				return count
+	return layout.default_cylinders if layout != null else 4
 
 
 func layout_for(vehicle: Node) -> VehiclePartsLayout:
