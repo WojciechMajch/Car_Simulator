@@ -1,0 +1,2 @@
+- [x] wreck_count 44 plus one per POI
+- [x] test_salvage counts

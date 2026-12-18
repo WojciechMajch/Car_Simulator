@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/world/junkyard/junkyard.gd" id="1_yard"]
 [ext_resource type="PackedScene" path="res://Models/Junkyard/Junkyard.gltf" id="2_model"]
-[ext_resource type="Script" path="res://scripts/world/junkyard/junkyard_counter.gd" id="3_counter"]
+[ext_resource type="Script" path="res://scripts/world/junkyard/junkyard_vendor.gd" id="3_vendor"]
 [ext_resource type="Resource" path="res://resources/economy/junkyard_catalog.tres" id="4_catalog"]
 [ext_resource type="Script" path="res://scripts/world/junkyard/junkyard_decor.gd" id="5_decor"]
 
@@ -71,8 +71,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.45, 0.15, 24)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 27.7, 0.15, 24)
 
 [node name="Counter" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.4, 0.15, -3.2)
-script = ExtResource("3_counter")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.4, 0.15, -1.4)
 
 [node name="Desk" type="StaticBody3D" parent="Counter"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.525, 0)
@@ -82,6 +81,10 @@ mesh = SubResource("Mesh_desk")
 
 [node name="Shape" type="CollisionShape3D" parent="Counter/Desk"]
 shape = SubResource("Shape_desk")
+
+[node name="Vendor" type="Node3D" parent="Counter"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -1.6, 0, 0)
+script = ExtResource("3_vendor")
 
 [node name="Sign" type="Label3D" parent="Counter"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 2.25, 0)

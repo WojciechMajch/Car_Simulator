@@ -177,6 +177,13 @@
       "rotation": 96.0,
       "radius": 58.0,
       "blend": 35.0
-    }
+    },
+    { "name": "Last Chance Diner", "kind": "diner", "notes": "Roadside diner on Route 9, far west. Point of interest: pad centre and radius in world metres; rotation turns the front (+Z) to the road.", "x": -3396.0, "z": 102.0, "rotation": -179.8, "radius": 34.0, "blend": 22.0 },
+    { "name": "Sundown Motel", "kind": "motel", "notes": "Motel on the South Loop. Point of interest: pad centre and radius in world metres; rotation turns the front (+Z) to the road.", "x": -1290.0, "z": 1398.0, "rotation": 147.8, "radius": 34.0, "blend": 22.0 },
+    { "name": "Red Cut Quarry", "kind": "quarry", "notes": "Quarry on the Mining Access Road. Point of interest: pad centre and radius in world metres; rotation turns the front (+Z) to the road.", "x": 530.0, "z": -1278.0, "rotation": -59.2, "radius": 34.0, "blend": 22.0 },
+    { "name": "Old Bonanza Mine", "kind": "mine", "notes": "Mine entrance on the Northeast Pass. Point of interest: pad centre and radius in world metres; rotation turns the front (+Z) to the road.", "x": 280.0, "z": -1862.0, "rotation": 10.8, "radius": 34.0, "blend": 22.0 },
+    { "name": "Relay Station", "kind": "radio", "notes": "Radio mast with a hut on the North Flat Track. Point of interest: pad centre and radius in world metres; rotation turns the front (+Z) to the road.", "x": -1492.0, "z": -1163.0, "rotation": -58.6, "radius": 34.0, "blend": 22.0 },
+    { "name": "Checkpoint Bravo", "kind": "checkpoint", "notes": "Military checkpoint on the North Track. Better loot. Point of interest: pad centre and radius in world metres; rotation turns the front (+Z) to the road.", "x": -1652.0, "z": -513.0, "rotation": 81.8, "radius": 34.0, "blend": 22.0 },
+    { "name": "Dry Creek Oil Field", "kind": "oil_field", "notes": "Small oil rig and drill on the Southeast Trail. Better loot. Point of interest: pad centre and radius in world metres; rotation turns the front (+Z) to the road.", "x": 2051.0, "z": 1470.0, "rotation": -149.3, "radius": 34.0, "blend": 22.0 }
   ]
 }

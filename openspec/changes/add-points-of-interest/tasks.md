@@ -1,0 +1,4 @@
+- [x] Sites with kind in the layout, read by IslandLayout
+- [x] IslandPois builder with cover, collision, wrecks
+- [x] LootService: POIs instead of camps, rich table
+- [x] Tests in test_loot.gd

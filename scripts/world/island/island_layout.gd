@@ -17,7 +17,7 @@ var image_size: Vector2 = Vector2(1124.0, 622.0)
 var basin: PackedVector2Array = PackedVector2Array()
 var mountains: Array[Dictionary] = []
 var camps: Array[Dictionary] = []
-## Flat building sites (the junkyard), authored in world metres.
+## Flat building sites (junkyards and points of interest), authored in world metres.
 var sites: Array[Dictionary] = []
 var roads: Array[Dictionary] = []
 var highway: Dictionary = {}
@@ -118,6 +118,8 @@ func _read_sites(source: Variant) -> Array[Dictionary]:
 		var data: Dictionary = entry
 		result.append({
 			"name": String(data.get("name", "Site")),
+			# Empty for junkyard pads; a POI kind ("diner", "checkpoint", ...) otherwise.
+			"kind": String(data.get("kind", "")),
 			"x": _number(data.get("x"), 0.0),
 			"z": _number(data.get("z"), 0.0),
 			"rotation": _number(data.get("rotation"), 0.0),

@@ -1,0 +1,3 @@
+- [x] JunkyardVendor model, seed variation, idle and head look
+- [x] [E] Talk in VehicleInteraction, counter F removed
+- [x] Tests in test_junkyard.gd
