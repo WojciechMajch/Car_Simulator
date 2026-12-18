@@ -1,8 +1,8 @@
 class_name LootService
 extends Node3D
 ## The one authority over loot: searching abandoned wrecks and the engine part
-## pickups at points of interest (camps, gas stations, the water tower). Holds
-## which wreck is searched until when and which pickup spot is empty, so a
+## pickups at points of interest (IslandPois sites, gas stations, the water
+## tower; not the camps). Holds which wreck is searched until when and which pickup spot is empty, so a
 ## server can run it alone; clients only call in with their peer id. Spots and
 ## finds are seeded.
 
@@ -12,6 +12,8 @@ const WORLD_MASK: int = 1
 @export var world: IslandWorld
 @export var wreck_table: LootTable
 @export var poi_table: LootTable
+## For points of interest with loot_tier "rich" (checkpoint, oil field).
+@export var rich_table: LootTable
 @export_range(0.1, 30.0, 0.1, "suffix:s") var search_seconds: float = 3.0
 ## How long a searched wreck stays empty.
 @export_range(0.0, 7200.0, 1.0, "suffix:s") var wreck_respawn_seconds: float = 900.0
@@ -151,21 +153,29 @@ func _key(wreck: Node) -> String:
 
 # --- Pickups at points of interest -------------------------------------------
 
-## Site centres in world space: camps, salvage landmarks, the water tower.
+## Site centres in world space: the points of interest (IslandPois), salvage
+## landmarks (gas stations, ruins) and the water tower. Not the camps: those are
+## base sites.
 func sites() -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	var field: IslandHeightfield = world.heightfield if world != null else null
-	if field != null:
-		for camp: Dictionary in field.camps:
-			var x: float = float(camp["x"])
-			var z: float = float(camp["z"])
-			out.append(world.to_global(Vector3(x, field.get_surface_height(x, z), z)))
+	for node: Node in get_tree().get_nodes_in_group(IslandPois.GROUP):
+		out.append((node as Node3D).global_position)
 	for node: Node in get_tree().get_nodes_in_group(&"salvage_landmarks"):
 		out.append((node as Node3D).global_position)
 	var tower := world.find_child("WaterTower", true, false) as Node3D if world != null else null
 	if tower != null:
 		out.append(tower.global_position)
 	return out
+
+
+## The table for a pickup spot: the rich one near a "rich" point of interest.
+func table_at(point: Vector3) -> LootTable:
+	if rich_table != null:
+		for node: Node in get_tree().get_nodes_in_group(IslandPois.GROUP):
+			if node.get_meta(&"loot_tier", "") == "rich" \
+					and (node as Node3D).global_position.distance_to(point) <= site_max_radius + 1.0:
+				return rich_table
+	return poi_table
 
 
 func _place_spots() -> void:
@@ -232,7 +242,7 @@ func _probe(space: PhysicsDirectSpaceState3D, field: IslandHeightfield, at: Vect
 func _spawn(index: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([loot_seed, index, _refills[index]])
-	var found: Array[Dictionary] = poi_table.roll(rng)
+	var found: Array[Dictionary] = table_at(spots[index].origin).roll(rng)
 	_refills[index] += 1
 	if found.is_empty():
 		_refill_at[index] = _clock + poi_respawn_seconds

@@ -71,7 +71,8 @@ extends Node3D
 @export_range(0.0, 1.0) var spawn_along_highway: float = 0.14
 
 @export_group("Abandoned Wrecks")
-@export_range(0, 100, 1) var wreck_count: int = 34
+## Wrecks along the roads and in the open; each point of interest adds one more.
+@export_range(0, 100, 1) var wreck_count: int = 44
 @export_range(0, 100, 0.5) var paved_wreck_weight: float = 75
 @export_range(0, 100, 0.5) var dirt_wreck_weight: float = 23
 @export_range(0, 100, 0.5) var sand_wreck_weight: float = 2
@@ -102,6 +103,7 @@ var _road_index: IslandRoadIndex
 var _props: IslandProps
 var _atmosphere: IslandAtmosphere
 var _landmarks: IslandLandmarks
+var _pois: IslandPois
 var _highway: IslandHighway
 
 
@@ -194,6 +196,7 @@ func _generate() -> void:
 	_road_index = IslandRoadIndex.new()
 	_road_index.build(heightfield)
 	_build_landmarks()
+	_build_pois()
 	_build_spawn_anchor()
 	_build_props()
 	if scatter_enabled:
@@ -314,8 +317,19 @@ func _build_props() -> void:
 			_props.wreck_exclusions.append(Vector3(spot.x, spot.z, 6.0))
 	if _landmarks != null:
 		_props.exclusions = _landmarks.exclusions
+	if _pois != null:
+		_props.exclusions.append_array(_pois.exclusions)
 	add_child(_props)
 	_props.build(heightfield, _road_index)
+
+
+## Diner, motel, quarry, mine, radio relay, checkpoint and oil field on the
+## layout's POI sites.
+func _build_pois() -> void:
+	_pois = IslandPois.new()
+	_pois.name = "PointsOfInterest"
+	add_child(_pois)
+	_pois.build(heightfield, wreck_model_variations)
 
 
 ## The rock arch, water tower and lighthouse.

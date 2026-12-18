@@ -172,6 +172,35 @@ func run() -> void:
 		for spot: Transform3D in loot.spots:
 			gas_station = gas_station or spot.origin.distance_to((node as Node3D).global_position) < loot.site_max_radius + 1.0
 	check(gas_station, "a pickup lies at a gas station or ruin")
+	var pois: Array[Node] = get_nodes_in_group(IslandPois.GROUP)
+	var poi_spots: bool = pois.size() >= 6
+	var poi_clear: bool = true
+	var rich_spots: int = 0
+	for poi: Node in pois:
+		var at: Vector3 = (poi as Node3D).global_position
+		var local: Vector3 = loot.world.to_local(at)
+		poi_clear = poi_clear and not field.is_on_road(local.x, local.z)
+		for camp: Dictionary in field.camps:
+			poi_clear = poi_clear and Vector2(camp["x"], camp["z"]).distance_to(Vector2(local.x, local.z)) >= 600.0
+		for other: Node in pois:
+			if other != poi:
+				poi_clear = poi_clear and (other as Node3D).global_position.distance_to(at) >= 600.0
+		var here: int = 0
+		for spot: Transform3D in loot.spots:
+			if spot.origin.distance_to(at) <= loot.site_max_radius + 1.0:
+				here += 1
+				if poi.get_meta(&"loot_tier") == "rich" and loot.table_at(spot.origin) == loot.rich_table:
+					rich_spots += 1
+		poi_spots = poi_spots and here > 0
+	check(poi_spots, "every point of interest has loot spots (%d POIs)" % pois.size())
+	check(poi_clear, "points of interest are off roads, 600 m from camps and each other")
+	check(rich_spots > 0 and loot.table_at(Vector3(1e6, 0, 1e6)) == loot.poi_table, "checkpoint and oil field roll the rich table")
+	var near_camp: bool = false
+	for spot: Transform3D in loot.spots:
+		var local: Vector3 = loot.world.to_local(spot.origin)
+		for camp: Dictionary in field.camps:
+			near_camp = near_camp or Vector2(camp["x"], camp["z"]).distance_to(Vector2(local.x, local.z)) < float(camp["radius"]) + loot.site_max_radius
+	check(not near_camp, "no pickups in camps")
 	var filled: int = 0
 	for pickup: PartPickup in loot.pickups:
 		if pickup != null:

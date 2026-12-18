@@ -21,9 +21,14 @@ func run() -> void:
 	var flags: Vector3i
 	var on_road: int
 	var wrecks: Array[Node] = get_nodes_in_group(AbandonedWreck.GROUP)
-	assert(wrecks.size() == 34)
+	var poi_wrecks: int = 0
 	for node: Node in wrecks:
 		var wreck := node as AbandonedWreck
+		if wreck.has_meta("poi"):
+			# One per point of interest, on its pad and never on a road.
+			poi_wrecks += 1
+			assert(island._road_index.clearance(wreck.position.x, wreck.position.z) >= 8.0)
+			continue
 		var region: int = wreck.get_meta("wreck_region")
 		flags[region] += 1
 		var point: Vector3 = wreck.position
@@ -32,7 +37,9 @@ func run() -> void:
 			on_road += 1
 		assert(clearance >= 55.0 if region == 2 else clearance < 14.0)
 		assert(wreck.get_node("Shell").mesh != null and wreck.get_child_count() == 3)
-	assert(flags == Vector3i(25, 8, 1))
+	assert(flags == Vector3i(33, 10, 1))
+	assert(poi_wrecks == get_nodes_in_group(IslandPois.GROUP).size() and poi_wrecks >= 6)
+	assert(wrecks.size() >= 48 and wrecks.size() <= 52)
 	assert(on_road > 0 and on_road < 20)
 	await frames(485)
 	assert(manager._active.size() == manager.target_count)

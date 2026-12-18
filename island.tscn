@@ -26,6 +26,7 @@
 [ext_resource type="Script" path="res://scripts/loot/loot_service.gd" id="loot_service"]
 [ext_resource type="Resource" path="res://resources/loot/wreck_loot.tres" id="wreck_loot"]
 [ext_resource type="Resource" path="res://resources/loot/poi_loot.tres" id="poi_loot"]
+[ext_resource type="Resource" path="res://resources/loot/rich_loot.tres" id="rich_loot"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
@@ -204,3 +205,4 @@ script = ExtResource("loot_service")
 world = NodePath("../IslandWorld")
 wreck_table = ExtResource("wreck_loot")
 poi_table = ExtResource("poi_loot")
+rich_table = ExtResource("rich_loot")
