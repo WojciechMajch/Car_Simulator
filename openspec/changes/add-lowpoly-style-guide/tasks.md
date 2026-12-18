@@ -1,0 +1,3 @@
+- [x] ART_STYLE.md with palette, rules, light and fog
+- [x] ArtPalette, palette.png, lowpoly shader and material
+- [x] Preview render and perf baseline tool

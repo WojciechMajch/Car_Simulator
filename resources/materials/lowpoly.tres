@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://resources/shaders/lowpoly.gdshader" id="1_lowpoly"]
+[ext_resource type="Texture2D" path="res://resources/art/palette.png" id="2_palette"]
+
+[resource]
+shader = ExtResource("1_lowpoly")
+shader_parameter/palette = ExtResource("2_palette")
+shader_parameter/use_palette = false
+shader_parameter/tint = Color(1, 1, 1, 1)
+shader_parameter/face_variation = 0.05
+shader_parameter/rust_from_alpha = false
+shader_parameter/rust_light = Color(0.753, 0.427, 0.243, 1)
+shader_parameter/rust_dark = Color(0.561, 0.298, 0.192, 1)
+shader_parameter/roughness_value = 0.9
+shader_parameter/specular_value = 0.2
