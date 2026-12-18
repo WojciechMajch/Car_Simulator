@@ -51,6 +51,8 @@ Preview: `docs/art/style_preview.png` (render it with `tools/render_style_previe
 - Flat shading everywhere: one normal per triangle. Never smooth normals, except on wheels if they must look round.
 - No photo textures, normal maps or noise textures on models.
 - Colour comes from the palette only: as a vertex colour (procedural meshes), or by UV-mapping faces onto a palette cell (Blender models).
+- Palette UV and vertex colour are equal: the same palette, the same shader (`use_palette` on or off), and the same result on screen. Use whichever your tool makes easier.
+- `resources/art/palette.png.import` is committed on purpose, the only `.import` file in the repo: lossless, no mipmaps, no VRAM compression in 3D, so the colours stay exact. The shader samples it with nearest filtering as an sRGB colour (`source_color`). Do not change these settings.
 
 **Material**
 - Everything uses `resources/materials/lowpoly.tres` (shader `resources/shaders/lowpoly.gdshader`):
