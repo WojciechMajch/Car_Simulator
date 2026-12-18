@@ -107,6 +107,12 @@ var highland_color: Color = Color(0.66, 0.44, 0.34)
 var wall_rock_color: Color = Color(0.62, 0.5, 0.48)
 var rock_slope_min: float = 0.2
 var rock_slope_max: float = 0.46
+## Low-poly mountains (docs/ART_STYLE.md): steep ground is laid onto planes of
+## `facet_stride` cells, so slopes show large flat triangles. The heights
+## themselves change, so meshes, collision and props all agree.
+var facet_stride: int = 3
+var facet_slope_min: float = 0.12
+var facet_slope_full: float = 0.3
 
 var cols: int = 0
 var rows: int = 0
@@ -180,6 +186,7 @@ func build() -> void:
 	_sample_natural_heights()
 	_flatten_camps()
 	_flatten_sites()
+	_facet_mountains()
 	_build_and_carve_roads()
 	_fill_dry_lakes()
 
@@ -655,6 +662,40 @@ func _apply_mountain(height: float, x: float, z: float, mountain: Dictionary) ->
 
 func _wash_mask(x: float, z: float) -> float:
 	return smoothstep(0.55, 0.95, _wash_noise.get_noise_2d(x, z))
+
+
+## Lays steep ground onto planar triangles `facet_stride` cells wide, split on
+## the same diagonal as the chunk meshes. Flat ground, camps and sites keep
+## their heights; roads are carved afterwards, so they stay smooth.
+func _facet_mountains() -> void:
+	var k: int = maxi(1, facet_stride)
+	if k == 1:
+		return
+	var stride := cols + 1
+	var source := heights.duplicate()
+	var span := float(k) * cell_x
+	for cj in range(0, rows, k):
+		var j1: int = mini(cj + k, rows)
+		for ci in range(0, cols, k):
+			var i1: int = mini(ci + k, cols)
+			var ha := source[cj * stride + ci]
+			var hb := source[cj * stride + i1]
+			var hc := source[j1 * stride + ci]
+			var hd := source[j1 * stride + i1]
+			var rise := maxf(maxf(absf(hb - ha), absf(hc - ha)), maxf(absf(hd - hb), absf(hd - hc)))
+			var weight := smoothstep(facet_slope_min, facet_slope_full, rise / span)
+			if weight <= 0.0:
+				continue
+			for j in range(cj, j1 + 1):
+				var v := float(j - cj) / float(j1 - cj)
+				for i in range(ci, i1 + 1):
+					var index := j * stride + i
+					if camp_mask[index] != 0:
+						continue
+					var u := float(i - ci) / float(i1 - ci)
+					var planar := ha + (hb - ha) * u + (hc - ha) * v if u + v <= 1.0 \
+						else hd + (hc - hd) * (1.0 - u) + (hb - hd) * (1.0 - v)
+					heights[index] = lerpf(source[index], planar, weight)
 
 
 func _flatten_camps() -> void:

@@ -64,7 +64,7 @@ Preview: `docs/art/style_preview.png` (render it with `tools/render_style_previe
 **Polygon density**
 - Silhouette first. Readable from 30 m.
 - Prop: 50–500 triangles. Tree or cactus: 60–250. Rock: 20–120. Building: 300–2000. Car: 1500–4000.
-- Terrain: triangles of 4–8 m on flat ground and 8–20 m on mountains, so the facets are clearly visible. Driving surfaces stay smooth: no extra edges across roads.
+- Terrain: 12.5 m triangles on flat ground and about 37.5 m planes on slopes (`IslandHeightfield.facet_stride`), so the facets are clearly visible. Driving surfaces stay smooth: no extra edges across roads.
 - Round things: 5–8 sides small, 8–12 sides large. Never more than 16.
 
 **Shape language**
