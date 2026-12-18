@@ -2,22 +2,29 @@ shader_type spatial;
 render_mode cull_disabled;
 // Low-poly terrain (docs/ART_STYLE.md): every triangle is flat-shaded and gets
 // one palette colour. The vertex colour from IslandHeightfield (zone, rock,
-// salt) picks the nearest ground colour of the palette; steep faces become
-// rock in horizontal bands by the face's height; a few faces step one tone
-// lighter or darker so the ground reads as facets. Dry lakes (vertex alpha
-// below 1) are pale salt and wet sand.
+// salt) picks the nearest ground colour of the palette; a few faces step one
+// tone lighter or darker so the ground reads as facets. Steep ground is rock:
+// one tone per mountain facet (IslandHeightfield.facet_stride cells), so the
+// big planes read whole. Dry lakes (vertex alpha below 1) are salt and wet sand.
+//
+// The triangle a pixel lies in is found from its position on the height-field
+// grid (same diagonal as the meshes), not from a flat varying: indexed meshes
+// share the provoking vertex between the two triangles of a quad, which drew
+// squares instead of triangles.
 
 uniform sampler2D palette : source_color, filter_nearest;
 uniform float face_variation : hint_range(0.0, 0.2) = 0.04;
 uniform float alt_tone_share : hint_range(0.0, 1.0) = 0.22;
 uniform float rock_slope : hint_range(0.0, 1.0) = 0.3;
-uniform float cliff_slope : hint_range(0.0, 1.0) = 0.62;
-uniform float band_height = 14.0;
+uniform float cliff_slope : hint_range(0.0, 1.0) = 0.75;
+// Height-field grid: corner of the map, cell size, mountain facet size in cells.
+uniform vec2 grid_origin = vec2(-4000.0, -2500.0);
+uniform float cell_size = 12.5;
+uniform float facet_cells = 3.0;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.95;
 uniform float specular_value : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 world_pos;
-varying flat vec3 face_seed;
 varying flat vec4 face_color;
 // Ground normal at the provoking vertex: one value per face, so colour
 // choices never flicker between pixels.
@@ -69,7 +76,6 @@ void ground_tone(vec3 color, out int nearest, out int alternative) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	face_seed = world_pos;
 	face_color = COLOR;
 	face_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
@@ -83,23 +89,31 @@ void fragment() {
 		view_normal = -view_normal;
 	}
 	NORMAL = view_normal;
-	float slope = 1.0 - face_normal.y;
-	float h = hash13(floor(face_seed * 2.0));
+	// The drawn face's own slope: the same for every pixel of a facet plane.
+	float slope = 1.0 - n.y;
+	// Fine triangle and mountain facet under this pixel: (cell, upper half).
+	vec2 grid = (world_pos.xz - grid_origin) / cell_size;
+	vec2 cell = floor(grid);
+	vec3 face_id = vec3(cell, step(1.0, fract(grid.x) + fract(grid.y)));
+	vec2 coarse = grid / facet_cells;
+	vec3 facet_id = vec3(floor(coarse), step(1.0, fract(coarse.x) + fract(coarse.y)));
+	float h = hash13(face_id + 0.37);
+	float facet = hash13(facet_id + 11.3);
 
 	int nearest;
 	int alternative;
 	ground_tone(srgb_to_linear(face_color.rgb), nearest, alternative);
 	vec3 albedo = pal(h < alt_tone_share ? alternative : nearest);
 
-	if (slope > rock_slope) {
-		// Rock bands: one colour per band of face height.
-		float band = floor(face_seed.y / band_height);
-		float pick = hash13(vec3(band, 7.0, 3.0));
-		int rock = pick < 0.5 ? MESA : (pick < 0.8 ? MESA_LIGHT : (pick < 0.92 ? SAND_WARM : ROCK_RED));
-		if (slope > cliff_slope && h < 0.3) {
-			rock = ROCK_DARK;
+	// Per-facet threshold, so the sand-to-rock border runs along facet edges.
+	if (slope > rock_slope + (facet - 0.5) * 0.12) {
+		float pick = hash13(facet_id + 3.1);
+		int rock = pick < 0.55 ? MESA : (pick < 0.92 ? MESA_LIGHT : SAND_WARM);
+		if (slope > cliff_slope) {
+			rock = pick < 0.6 ? ROCK_RED : MESA;
 		}
 		albedo = pal(rock);
+		h = facet;
 	}
 
 	float pan = 1.0 - face_color.a;
