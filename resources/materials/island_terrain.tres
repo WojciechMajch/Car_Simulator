@@ -12,4 +12,4 @@ shader_parameter/rock_slope = 0.3
 shader_parameter/cliff_slope = 0.62
 shader_parameter/band_height = 14.0
 shader_parameter/roughness_value = 0.95
-shader_parameter/specular_value = 0.12
+shader_parameter/specular_value = 0.0

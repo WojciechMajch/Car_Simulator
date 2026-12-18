@@ -14,7 +14,7 @@ uniform float rock_slope : hint_range(0.0, 1.0) = 0.3;
 uniform float cliff_slope : hint_range(0.0, 1.0) = 0.62;
 uniform float band_height = 14.0;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.95;
-uniform float specular_value : hint_range(0.0, 1.0) = 0.12;
+uniform float specular_value : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 world_pos;
 varying flat vec3 face_seed;

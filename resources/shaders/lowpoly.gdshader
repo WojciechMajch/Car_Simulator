@@ -19,7 +19,7 @@ uniform vec4 tint : source_color = vec4(1.0);
 uniform float face_variation : hint_range(0.0, 0.2) = 0.05;
 uniform bool rust_from_alpha = false;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.9;
-uniform float specular_value : hint_range(0.0, 1.0) = 0.2;
+uniform float specular_value : hint_range(0.0, 1.0) = 0.0;
 // Wind sway for vegetation, growing with height above the instance origin.
 uniform float sway_strength : hint_range(0.0, 0.2) = 0.0;
 uniform float sway_speed : hint_range(0.0, 5.0) = 1.1;

@@ -58,5 +58,5 @@ void fragment() {
 	float asphalt = floor_face * (1.0 - smoothstep(0.1, 0.2, lum)) * (1.0 - step(0.12, red));
 	ALBEDO = mix(nearest_palette(base), dirt, step(0.5, asphalt));
 	ROUGHNESS = 0.95;
-	SPECULAR = 0.04;
+	SPECULAR = 0.0;
 }

@@ -14,5 +14,5 @@ shader_parameter/edge_blend = 0.9
 shader_parameter/edge_noise = 0.08
 shader_parameter/centre_dust = 0.35
 shader_parameter/dust_color = Color(0.72, 0.62, 0.48, 1)
-shader_parameter/roughness_value = 0.97
-shader_parameter/specular_value = 0.1
+shader_parameter/roughness_value = 1.0
+shader_parameter/specular_value = 0.0
