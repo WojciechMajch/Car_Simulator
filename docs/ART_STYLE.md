@@ -59,6 +59,9 @@ Preview: `docs/art/style_preview.png` (render it with `tools/render_style_previe
   - flat normals from screen derivatives, so meshes need no special normals;
   - `use_palette`: off takes the vertex colour, on takes the palette texture by UV;
   - `face_variation` (default 0.05): a small brightness change per face, so big areas still read as facets.
+  - `snap_to_palette`: vertex colour times `tint` is moved to the nearest palette colour. Older procedural meshes with free colours use it, so they land on the palette without being rebuilt.
+  - `sway_strength`: wind sway for vegetation (`foliage_wind.tres`).
+- Ready-made variants: `lowpoly.tres` (plain), `lowpoly_rust.tres` (snap + rust, for wrecks, scrap and sheet metal), `vegetation_toon.tres` (snap), `foliage_wind.tres` (snap + sway). In code, `IslandMaterials.prop(color, …)` gives a tinted, snapped copy.
 - Glass and lights may use their own simple materials (an unshaded colour or emission).
 
 **Polygon density**
@@ -82,6 +85,7 @@ Preview: `docs/art/style_preview.png` (render it with `tools/render_style_previe
 
 **Water**
 - Flat, slightly faceted planes: `WATER_SHALLOW` near the shore, `WATER` / `WATER_DEEP` further out, `BEACH_WET` sand at the edge.
+- The island map has no open water today (the "coast" zone is a dune sea, the lakes are dry pans). The rule is for when water is added.
 
 **Text and signs**
 - `Label3D` on `PAINT_CREAM` boards, dark brown or near-black letters, no real brand names.
@@ -93,7 +97,7 @@ Preview: `docs/art/style_preview.png` (render it with `tools/render_style_previe
 | Sun colour | `#fff1dc`, energy 1.25, about 40° high |
 | Sun shadows | on, blur 1.5 (soft edges) |
 | Sky | gradient `SKY_TOP` → `SKY` → `SKY_HORIZON`; ground horizon `SAND_LIGHT`. Clouds are low-poly meshes in `CLOUD`, drifting slowly |
-| Ambient light | from the sky, energy 0.6 |
+| Ambient light | warm `#f5e6d1`, 35 % from the sky, energy 0.75 (a blue ambient turns shaded sand olive) |
 | Tonemap | Filmic, exposure 0.92 |
 | SSAO | on, radius 1.2, intensity 1.5 |
 | Fog | colour `SAND_LIGHT`, density 0.0015 (exponential), sky affect 0.15 |

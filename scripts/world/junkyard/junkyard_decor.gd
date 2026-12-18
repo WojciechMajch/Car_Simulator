@@ -113,8 +113,7 @@ func _ready() -> void:
 
 func build(yard: Junkyard) -> void:
 	_rng.seed = resolved_seed + SEED_SALT
-	_sheet_material = ShaderMaterial.new()
-	_sheet_material.shader = preload("res://scripts/world/junkyard/sheet_metal.gdshader")
+	_sheet_material = SalvageMeshes.material()
 	_palette = PALETTES[_rng.randi() % PALETTES.size()]
 	var north := _rng.randf() < 0.5
 	crane_corner = &"north" if north else &"south"
@@ -140,6 +139,8 @@ func build(yard: Junkyard) -> void:
 	_wreck_rows(NORTH_STRIP, true)
 	_wreck_rows(SOUTH_STRIP, false)
 	_build_shack(sheets, props)
+	_build_scrap_heap(props, Vector3(-22.0, FLOOR_Y, -23.5), 8.0, 7.0)
+	_build_scrap_heap(props, Vector3(-21.0, FLOOR_Y, 29.0), 5.0, 4.5)
 	_build_lamps(props)
 	_scatter_tires()
 	_scatter_barrels()
@@ -207,6 +208,7 @@ func _dress_floor(yard: Junkyard) -> void:
 	if original != null:
 		material.set_shader_parameter(&"base_texture", original.albedo_texture)
 	material.set_shader_parameter(&"seed", float(resolved_seed % 97))
+	material.set_shader_parameter(&"palette", load(ArtPalette.PNG_PATH))
 	floor_mesh.set_surface_override_material(0, material)
 
 
@@ -577,6 +579,48 @@ func _shelf(props: SurfaceTool, shelf: Vector3) -> void:
 	_collide_box(shelf + Vector3(0, 0.9, 0), Vector3(2.9, 1.8, 0.42))
 
 
+## A big faceted heap of crushed metal: a rusty mound with wrecks, sheets,
+## tyres and parts sticking out of it, where the old building stood.
+func _build_scrap_heap(props: SurfaceTool, base: Vector3, radius: float, height: float) -> void:
+	var dark := Color(JunkyardMeshes.IRON, 0.85)
+	var light := Color(_palette[1], 0.7)
+	IslandMeshes.add_blob(props, _rng, base + Vector3(0, height * 0.25, 0), Vector3(radius * 0.8, height * 0.75, radius * 0.7), 0.45, dark, light)
+	for i in 9:
+		var angle := _rng.randf_range(0.0, TAU)
+		var spot := base + Vector3(cos(angle), 0, sin(angle)) * radius * _rng.randf_range(0.3, 0.75)
+		var size := _rng.randf_range(0.25, 0.45)
+		var tone := Color(_palette[_rng.randi() % _palette.size()], 0.75) if _rng.randf() < 0.4 else dark
+		IslandMeshes.add_blob(props, _rng, spot + Vector3(0, height * size * 0.4, 0),
+			Vector3(radius * size, height * size * 1.1, radius * size), 0.5, tone, light)
+	var surface := func(at: Vector2) -> float:
+		var r := minf(Vector2(at.x - base.x, at.y - base.z).length() / radius, 1.0)
+		return base.y + height * pow(1.0 - r, 0.9)
+	# Wrecks half buried, tipped at odd angles.
+	for i in 6:
+		var angle := TAU * i / 6.0 + _rng.randf_range(-0.4, 0.4)
+		var flat := Vector2(base.x, base.z) + Vector2(cos(angle), sin(angle)) * radius * _rng.randf_range(0.35, 0.6)
+		var key: Vector3i = _wreck_keys[_rng.randi() % _wreck_keys.size()]
+		var tilt := Basis(Vector3.UP, angle + PI * 0.5) * Basis(Vector3.RIGHT, _rng.randf_range(-0.6, 0.6)) * Basis(Vector3.BACK, _rng.randf_range(-0.5, 0.5))
+		_add_instance(_wreck_name(key), SalvageMeshes.wreck(key.x, key.y, key.z),
+			Transform3D(tilt, Vector3(flat.x, surface.call(flat) - 0.3, flat.y)), wreck_range)
+	# Sheets, tyres and parts on the slopes.
+	for i in int(radius * 5.0):
+		var angle := _rng.randf_range(0.0, TAU)
+		var flat := Vector2(base.x, base.z) + Vector2(cos(angle), sin(angle)) * radius * _rng.randf_range(0.2, 0.85)
+		var at := Vector3(flat.x, surface.call(flat), flat.y)
+		match i % 3:
+			0:
+				var u := Vector3(cos(angle + 1.2), _rng.randf_range(-0.3, 0.3), sin(angle + 1.2)).normalized()
+				var v := Vector3(cos(angle) * 0.4, 1.0, sin(angle) * 0.4).normalized()
+				JunkyardMeshes.sheet(props, at - v * 0.4, u, v, u.cross(v), _rng.randf_range(1.0, 2.2), _rng.randf_range(0.8, 1.6), _sheet_color())
+			1:
+				_add_instance("Tires", JunkyardMeshes.tire(), Transform3D(Basis(Vector3(cos(angle), 0, sin(angle)), _rng.randf_range(0.6, 1.4)), at), prop_range)
+			_:
+				var variant := _rng.randi() % 6
+				_add_instance("Junk%d" % variant, JunkyardMeshes.junk_part(variant), Transform3D(Basis(Vector3.UP, angle).scaled(Vector3.ONE * 1.6), at), detail_range)
+	_collide_cylinder(base, radius * 0.85, height * 0.75)
+
+
 ## A lean-to carport on the north side with a rusty car under it.
 func _build_carport(sheets: SurfaceTool, props: SurfaceTool) -> void:
 	var z0 := SHACK.end.y
@@ -903,7 +947,6 @@ func _flush_instances() -> void:
 		node.multimesh = multimesh
 		var wreck := key.begins_with("Wreck")
 		node.material_override = entry["material"] if entry["material"] != null else (SalvageMeshes.material() if wreck else _sheet_material)
-		node.set_instance_shader_parameter(&"corrosion_seed", float((resolved_seed + key.hash()) % 17))
 		node.visibility_range_end = entry["range"]
 		node.visibility_range_end_margin = float(entry["range"]) * 0.1
 		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

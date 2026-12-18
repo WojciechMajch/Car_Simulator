@@ -1,0 +1,6 @@
+- [x] Palette snapping and wind sway in the low-poly shader
+- [x] Switch vegetation, props, POIs, wrecks and junkyard metal to it
+- [x] Low-poly junkyard floor and scrap heaps
+- [x] Umbrella acacias
+- [x] Warm ambient light
+- [x] Tests, screenshots, FPS and load time

@@ -12,10 +12,11 @@ static var _scrap_meshes: Dictionary = {}
 static var _wreck_meshes: Dictionary = {}
 
 
+## The shared low-poly material with rust faces from vertex alpha
+## (docs/ART_STYLE.md), for wrecks, scrap and sheet metal.
 static func material() -> ShaderMaterial:
 	if _material == null:
-		_material = ShaderMaterial.new()
-		_material.shader = preload("res://scripts/world/salvage/salvage_metal.gdshader")
+		_material = IslandMaterials.load_or(IslandMaterials.LOWPOLY_RUST, ShaderMaterial.new()) as ShaderMaterial
 	return _material
 
 

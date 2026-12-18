@@ -46,8 +46,7 @@ var _material: ShaderMaterial
 func build(field: IslandHeightfield, wrecks: Array[PackedScene]) -> void:
 	heightfield = field
 	wreck_variations = wrecks
-	_material = ShaderMaterial.new()
-	_material.shader = preload("res://scripts/world/junkyard/sheet_metal.gdshader")
+	_material = SalvageMeshes.material()
 	for site: Dictionary in field.sites:
 		var kind := String(site.get("kind", ""))
 		if kind.is_empty():
@@ -89,7 +88,6 @@ func _finish_site() -> void:
 	mesh.name = "Mesh"
 	mesh.mesh = _st.commit()
 	mesh.material_override = _material
-	mesh.set_instance_shader_parameter(&"corrosion_seed", float(_rng.randi() % 17))
 	mesh.visibility_range_end = VIEW_RANGE
 	_site.add_child(mesh)
 
