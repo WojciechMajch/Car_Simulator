@@ -84,6 +84,8 @@ var _hold_progress: ProgressBar
 var _parts_panel: VehiclePartsPanel
 var _parts_rig: VehiclePartsRig
 var _offered_interactable: Node3D
+## A character under the crosshair with talk(); E talks to them on foot.
+var _offered_talker: Node
 var _equipment: PlayerEquipment
 var _interact_requested: bool
 var _held_recovery_seat: DriverSeat
@@ -162,8 +164,10 @@ func _update_offered_seat() -> void:
 	_nearest_seat = null
 	_offered_pickup = null
 	_offered_interactable = null
+	_offered_talker = null
 	var hold: Node = null
 	if _occupied_seat == null and not _trunk_open():
+		_offered_talker = _find_aimed_talker()
 		if not is_instance_valid(_held_recovery_seat):
 			hold = _find_aimed_hold_target()
 			if hold == null:
@@ -206,10 +210,16 @@ func _update_interaction_prompt() -> void:
 				prompts.append(enter_prompt)
 		var hood: VehicleHood = _find_nearest_hood()
 		var fuel_target: Node3D = _fuel_target if is_instance_valid(_fuel_target) else _find_nearest_fuel_target()
+		if is_instance_valid(_offered_talker):
+			# E talks; hood, fuel and trunk wait until the player looks away.
+			prompts.append(String(_offered_talker.call(&"get_interaction_prompt", self)))
+			hood = null
+			fuel_target = null
 		if fuel_target != null and hood == null:
 			prompts.append("Hold E to fill Jerry Can" if fuel_target is FuelCache else "Hold E to refuel car")
 		if _find_nearest_trunk() != null:
-			prompts.append("Shift + E for trunk" if fuel_target != null or hood != null else "Press E to open trunk")
+			prompts.append("Shift + E for trunk" if fuel_target != null or hood != null or is_instance_valid(_offered_talker)
+				else "Press E to open trunk")
 		if hood != null:
 			prompts.append("Press E to close hood" if hood.is_open else "Press E to open hood")
 	prompt_label.text = "    ·    ".join(prompts)
@@ -264,6 +274,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_equipment.close_shop()
 			return
 		var prefer_trunk: bool = event is InputEventWithModifiers and event.shift_pressed
+		var talker: Node = _find_aimed_talker()
+		if not prefer_trunk and talker != null:
+			talker.call(&"talk", self)
+			return
 		var hood: VehicleHood = _find_nearest_hood()
 		if not prefer_trunk and hood != null:
 			hood.toggle()
@@ -312,6 +326,25 @@ func _interact_on_foot() -> void:
 		_recovery_progress.show()
 	elif not _nearest_seat.needs_recovery():
 		_enter(_nearest_seat)
+
+
+## A character under the crosshair within its talk_range: a collider whose
+## "talker" meta has talk(). Walls and the counter block the view.
+func _find_aimed_talker() -> Node:
+	if _equipment == null or not player.active:
+		return null
+	var origin: Vector3 = walking_camera.global_position
+	var ray := PhysicsRayQueryParameters3D.create(origin, origin - walking_camera.global_basis.z * 8.0,
+		player.collision_mask | ItemPickup.QUERY_LAYER, [player.get_rid()])
+	ray.collide_with_areas = true
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
+	var collider: Object = hit.get("collider")
+	if collider == null or not collider.has_meta(&"talker"):
+		return null
+	var talker := collider.get_meta(&"talker") as Node3D
+	if talker == null or not talker.has_method(&"talk") or origin.distance_to(hit["position"]) > float(talker.get(&"talk_range")):
+		return null
+	return talker
 
 
 ## A hold target under the crosshair: an area or body on the query layer that

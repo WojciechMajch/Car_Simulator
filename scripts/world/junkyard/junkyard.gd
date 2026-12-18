@@ -510,6 +510,9 @@ func _is_towed(vehicle: Node3D) -> bool:
 
 ## Static trimesh collision for the yard floor, walls, office and pillars, built
 ## from the model so it always matches what is drawn. The sign text has none.
+const REPLACED_MODEL_NODES: Array[String] = ["Building", "Text", "pillar_1", "pillar_2"]
+
+
 func _build_collision() -> void:
 	var model: Node = get_node_or_null(^"Model")
 	if model == null:
@@ -519,6 +522,11 @@ func _build_collision() -> void:
 	body.collision_layer = WORLD_MASK
 	body.collision_mask = 0
 	add_child(body)
+	# The orange building and its sign are replaced by JunkyardDecor's corrugated hall.
+	for old_name: String in REPLACED_MODEL_NODES:
+		var old := model.find_child(old_name, true, false)
+		if old != null:
+			old.free()
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := node as MeshInstance3D
 		if mesh_instance.mesh == null or mesh_instance.name == "Text":

@@ -1,0 +1,4 @@
+- [x] Remove orange building nodes
+- [x] Hall, awning, signs, carport, forklift, water tower, front props
+- [x] Counter into the hall
+- [x] Tests in test_junkyard.gd

@@ -136,12 +136,44 @@ func run() -> void:
 	check(yard.sell_item(wallet, inventory, plug_slot) != "", "selling an empty slot refused")
 
 	# --- Shop panel -----------------------------------------------------------
+	var vendor := yard.get_node(^"Counter/Vendor") as JunkyardVendor
+	var camera := scene.get_node(^"PlayerCamera") as PlayerCamera
 	player.teleport_to(yard.get_node(^"Counter").global_position + Vector3(1.2, 0.3, 0.0))
 	await frames(3)
+	camera.set_process(false)
+	var face: Vector3 = vendor.global_position + Vector3.UP * 1.45
+	camera.global_position = yard.get_node(^"Counter").global_position + yard.global_basis.x * 1.4 + Vector3.UP * 1.6
+	camera.look_at(face)
+	await frames(2)
 	interaction._update_offered_seat()
-	check(interaction.prompt_label.text.contains("Press F to trade"), "counter offers trading")
+	check(interaction.prompt_label.text.contains("[E] Talk"), "looking at the vendor offers a talk (%s)" % interaction.prompt_label.text)
+	check(not interaction.prompt_label.text.contains("trade"), "the old counter prompt is gone")
 	interaction._interact_on_foot()
-	check(kit.is_shop_open(), "counter opens the shop panel")
+	check(not kit.is_shop_open(), "F does not open the shop")
+	var press_e := InputEventAction.new()
+	press_e.action = &"trunk_interact"
+	press_e.pressed = true
+	interaction._unhandled_input(press_e)
+	check(kit.is_shop_open() and kit._shop_panel != null, "E at the vendor opens the shop panel")
+	check((vendor.get_node(^"SpeechBubble") as Label3D).visible, "vendor says hello")
+	interaction._unhandled_input(press_e)
+	check(not kit.is_shop_open(), "E closes the shop again")
+	interaction._unhandled_input(press_e)
+	check(kit.is_shop_open(), "E reopens the shop")
+	var other: Junkyard = yards[1]
+	var other_vendor := other.get_node(^"Counter/Vendor") as JunkyardVendor
+	check(other_vendor.resolved_seed != vendor.resolved_seed, "each yard has its own vendor look")
+	camera.look_at(face + yard.global_basis.z * 6.0)
+	await frames(1)
+	interaction._update_offered_seat()
+	check(not interaction.prompt_label.text.contains("[E] Talk"), "looking away drops the talk prompt")
+	camera.set_process(true)
+	# Head turns to a near player and idles otherwise.
+	vendor.pose = &"rest"
+	for i in 40:
+		await process_frame
+	var head := vendor.get_node(^"Torso/Head") as Node3D
+	check(absf(head.rotation.y) > 0.05 or absf(head.rotation.x) > 0.05, "vendor head turns towards the player (%s)" % head.rotation)
 	await process_frame
 	var panel: JunkyardShopPanel = kit._shop_panel
 	wallet.balance = 500
@@ -443,16 +475,29 @@ func check_decor(scene: Node, yards: Array[Junkyard]) -> void:
 				if hit["collider"] == body:
 					blocked.append(str(zone))
 		check(blocked.is_empty(), "%s clear zones free of dressing colliders %s" % [yard.display_name, blocked])
-		# The counter stands in the shack, the doorway is open.
+		# The counter and vendor stand in the hall, the doorway is open and the
+		# vendor is in plain view through the big window.
 		var counter := yard.get_node(^"Counter") as Node3D
-		check(JunkyardDecor.SHACK.has_point(Vector2(counter.position.x, counter.position.z)), "%s counter inside the office shack" % yard.display_name)
+		var vendor_at := (yard.get_node(^"Counter/Vendor") as Node3D).global_position
+		var local_vendor: Vector3 = yard.global_transform.affine_inverse() * vendor_at
+		check(JunkyardDecor.SHACK.has_point(Vector2(counter.position.x, counter.position.z))
+			and JunkyardDecor.SHACK.has_point(Vector2(local_vendor.x, local_vendor.z)), "%s counter and vendor inside the hall" % yard.display_name)
 		var door := PhysicsShapeQueryParameters3D.new()
 		var door_box := BoxShape3D.new()
-		door_box.size = Vector3(1.1, 1.8, 1.4)
+		door_box.size = Vector3(1.4, 1.8, 1.1)
 		door.shape = door_box
 		door.transform = yard.global_transform * Transform3D(Basis.IDENTITY,
-			Vector3((JunkyardDecor.SHACK_DOOR.x + JunkyardDecor.SHACK_DOOR.y) * 0.5, 1.2, JunkyardDecor.SHACK.position.y))
+			Vector3(JunkyardDecor.SHACK.end.x, 1.2, (JunkyardDecor.SHACK_DOOR.x + JunkyardDecor.SHACK_DOOR.y) * 0.5))
 		check(space.intersect_shape(door, 4).is_empty(), "%s office doorway open" % yard.display_name)
+		var sight := PhysicsRayQueryParameters3D.create(yard.global_transform * Vector3(-5.0, 1.8, local_vendor.z),
+			vendor_at + Vector3.UP * 1.5)
+		check(space.intersect_ray(sight).is_empty(), "%s vendor visible through the window from the yard" % yard.display_name)
+		check(yard.get_node(^"Model").find_child("Building", true, false) == null, "%s old orange building removed" % yard.display_name)
+		var title := decor.get_node(^"RoofTitle") as Label3D
+		check(title.text.begins_with("JUNKYARD") and (decor.get_node(^"RoofName") as Label3D).text == yard.display_name.to_upper(),
+			"%s roof sign with the yard's name" % yard.display_name)
+		check(decor.get_node_or_null(^"RouteSign") != null and decor.get_node_or_null(^"StopSign") != null, "%s route and stop signs" % yard.display_name)
+		check(int(decor.instance_counts.get("Crate", 0)) >= 4 and int(decor.instance_counts.get("Pallet", 0)) == 2, "%s crates on pallets are multimeshes" % yard.display_name)
 		# Gate sign, walls, piles, details with visibility ranges, dirt floor.
 		check((decor.get_node(^"GateTitle") as Label3D).text == "JUNKYARD", "%s gate says JUNKYARD" % yard.display_name)
 		check((decor.get_node(^"GateName") as Label3D).text == yard.display_name.to_upper(), "%s gate shows its name" % yard.display_name)
