@@ -13,7 +13,9 @@ const ROAD_GRAVEL := "res://resources/materials/road_gravel.tres"
 const ROAD_DIRT := "res://resources/materials/road_dirt.tres"
 const ROAD_RUT := "res://resources/materials/road_rut.tres"
 const ROAD_SHOULDER := "res://resources/materials/road_shoulder.tres"
-const PROP_TOON := "res://resources/materials/prop_toon.tres"
+const LOWPOLY := "res://resources/materials/lowpoly.tres"
+## Low-poly material with rust faces from vertex alpha, for sheet metal and wrecks.
+const LOWPOLY_RUST := "res://resources/materials/lowpoly_rust.tres"
 
 static var _cache: Dictionary = {}
 
@@ -32,22 +34,26 @@ static func load_or(path: String, fallback: Material) -> Material:
 	return fallback
 
 
-## A prop material with the subtle toon shading of `prop_toon.tres`, in the given
-## colour. Without the template it is a plain `StandardMaterial3D`.
-static func prop(color: Color, roughness: float, metallic: float = 0.0) -> StandardMaterial3D:
-	var template := load_or(PROP_TOON, null) as StandardMaterial3D
-	var material: StandardMaterial3D
+## A prop material in the given colour: the shared low-poly material
+## (`lowpoly.tres`) tinted and snapped to the palette (docs/ART_STYLE.md).
+## Without it, a plain `StandardMaterial3D`. Roughness and metallic only apply
+## to that fallback: the low-poly look has no shiny metal.
+static func prop(color: Color, roughness: float, metallic: float = 0.0) -> Material:
+	var key := "prop:%s" % color.to_html()
+	if _cache.has(key):
+		return _cache[key]
+	var template := load_or(LOWPOLY, null) as ShaderMaterial
+	var material: Material
 	if template != null:
-		material = template.duplicate() as StandardMaterial3D
-		# The toon band edge is as soft as the roughness; below about 0.5 the
-		# shading turns into a hard cel line, which is more than this look wants.
-		material.roughness = maxf(roughness, template.roughness)
+		var shaded := template.duplicate() as ShaderMaterial
+		shaded.set_shader_parameter(&"tint", color)
+		shaded.set_shader_parameter(&"snap_to_palette", true)
+		material = shaded
 	else:
-		material = StandardMaterial3D.new()
-		material.roughness = roughness
-	material.albedo_color = color
-	if metallic > 0.0:
-		material.metallic = metallic
-		material.metallic_specular = 0.35
-
+		var plain := StandardMaterial3D.new()
+		plain.albedo_color = color
+		plain.roughness = roughness
+		plain.metallic = metallic
+		material = plain
+	_cache[key] = material
 	return material

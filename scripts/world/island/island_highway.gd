@@ -61,13 +61,13 @@ var _rng := RandomNumberGenerator.new()
 var _road: Dictionary = {}
 var prop_exclusions: Array[Vector3] = []
 
-var _marking: StandardMaterial3D
-var _rail: StandardMaterial3D
-var _concrete: StandardMaterial3D
-var _rusty: StandardMaterial3D
-var _dark: StandardMaterial3D
-var _warning: StandardMaterial3D
-var _rock: StandardMaterial3D
+var _marking: Material
+var _rail: Material
+var _concrete: Material
+var _rusty: Material
+var _dark: Material
+var _warning: Material
+var _rock: Material
 
 
 func build(field: IslandHeightfield) -> void:
@@ -113,7 +113,7 @@ func _init_materials() -> void:
 
 
 ## A toon-shaded prop material (see `IslandMaterials.prop`).
-func _make_material(color: Color, roughness: float, metallic: bool = false) -> StandardMaterial3D:
+func _make_material(color: Color, roughness: float, metallic: bool = false) -> Material:
 	return IslandMaterials.prop(color, roughness, 0.55 if metallic else 0.0)
 
 

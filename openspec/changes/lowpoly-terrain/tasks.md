@@ -1,0 +1,3 @@
+- [x] Facet steep ground in the height field
+- [x] Low-poly terrain shader, one palette colour per face
+- [x] Faster road ribbons, same output

@@ -203,6 +203,36 @@ static func joshua_tree(seed_value: int = 4) -> ArrayMesh:
 	return st.commit()
 
 
+## An umbrella acacia: a leaning trunk that forks into three or four arms
+## under a wide, flat canopy of two or three layers. About 5 m tall.
+static func acacia(seed_value: int = 44) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var st := _begin()
+	var bark := Color("#85573a")
+	var bark_dark := Color("#5b392d")
+	var leaf := Color("#7c7a44")
+	var leaf_light := Color("#a39a5b")
+	var fork := Vector3(0.35, 2.4, 0.1)
+	_prism(st, Vector3(0.0, -0.2, 0.0), fork, 0.24, 0.17, 5, bark, bark_dark)
+	var tops: Array[Vector3] = []
+	var arms := rng.randi_range(3, 4)
+	for index in arms:
+		var angle := TAU * float(index) / float(arms) + rng.randf_range(-0.4, 0.4)
+		var tip := fork + Vector3(cos(angle) * rng.randf_range(1.2, 1.8), rng.randf_range(1.4, 2.0), sin(angle) * rng.randf_range(1.2, 1.8))
+		_prism(st, fork, tip, 0.12, 0.07, 4, bark, bark_dark)
+		tops.append(tip)
+	var centre := Vector3.ZERO
+	for tip: Vector3 in tops:
+		centre += tip
+	centre /= float(tops.size())
+	_blob(st, rng, centre + Vector3(0.0, 0.45, 0.0), Vector3(3.4, 0.55, 3.0), 0.18, [leaf, leaf_light])
+	for tip: Vector3 in tops:
+		if rng.randf() < 0.6:
+			_blob(st, rng, tip + Vector3(0.0, 0.35, 0.0), Vector3(1.7, 0.45, 1.5), 0.2, [leaf, leaf_light])
+	return st.commit()
+
+
 ## A tumbleweed: a loose ball of tangled dry twigs, 1 m across, centred 0.5 m
 ## above its origin so it sits on the ground at scale 1.
 static func tumbleweed(seed_value: int = 12) -> ArrayMesh:

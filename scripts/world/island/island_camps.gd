@@ -9,10 +9,10 @@ extends Node3D
 
 var heightfield: IslandHeightfield
 
-var _pad_material: StandardMaterial3D
-var _post_material: StandardMaterial3D
-var _sign_material: StandardMaterial3D
-var _mast_material: StandardMaterial3D
+var _pad_material: Material
+var _post_material: Material
+var _sign_material: Material
+var _mast_material: Material
 
 @export_group("Look")
 var pad_color: Color = Color(0.76, 0.62, 0.44)
@@ -54,7 +54,7 @@ func _add_box_collider(parent: Node3D, size: Vector3, at: Vector3) -> void:
 
 
 ## A toon-shaded prop material (see `IslandMaterials.prop`).
-func _make_material(color: Color, roughness: float) -> StandardMaterial3D:
+func _make_material(color: Color, roughness: float) -> Material:
 	return IslandMaterials.prop(color, roughness)
 
 

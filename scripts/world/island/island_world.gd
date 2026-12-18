@@ -203,6 +203,7 @@ func _generate() -> void:
 		_build_scatter()
 	_build_details()
 	_build_atmosphere()
+	_build_clouds()
 
 	_build_bounds()
 
@@ -287,6 +288,14 @@ func _build_scatter() -> void:
 	scatter.road_index = _road_index
 	add_child(scatter)
 	scatter.build(heightfield)
+
+
+## Drifting low-poly clouds over the island.
+func _build_clouds() -> void:
+	var clouds := IslandClouds.new()
+	clouds.name = "Clouds"
+	add_child(clouds)
+	clouds.build(terrain_seed)
 
 
 ## Heat shimmer and blowing dust; only in the running game, not in the editor.

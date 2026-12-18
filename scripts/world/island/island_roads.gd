@@ -22,6 +22,9 @@ var _gravel: Material
 var _dirt: Material
 var _rut: Material
 var _shoulder: Material
+const PAVED_CELL := 40.0
+
+var _paved_grid: Dictionary = {}
 var _paved: Array[Dictionary] = []
 ## Width of the gravel strip beside paved and gravel roads, in metres.
 var shoulder_width: float = 1.8
@@ -47,6 +50,7 @@ func build(field: IslandHeightfield) -> void:
 	for road: Dictionary in field.roads:
 		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
 			_paved.append(road)
+	_index_paved()
 
 	for road: Dictionary in field.roads:
 		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
@@ -88,20 +92,40 @@ func _outside_paved(points: PackedVector3Array) -> Array[PackedVector3Array]:
 	return runs
 
 
-## Distance from a point to the edge of the nearest paved road plus a small
-## margin, negative inside it.
-func _paved_clearance(point: Vector3) -> float:
-	var best := INF
+## Paved segments by PAVED_CELL grid cell: [a, b, half width] for every cell
+## the segment's widened bounds touch.
+func _index_paved() -> void:
+	_paved_grid.clear()
 	for road: Dictionary in _paved:
 		var line: PackedVector3Array = road["points"]
 		var half := float(road["width"]) * 0.5 + 0.4
 		for index in range(line.size() - 1):
 			var a := Vector2(line[index].x, line[index].z)
 			var b := Vector2(line[index + 1].x, line[index + 1].z)
-			var p := Vector2(point.x, point.z)
-			var ab := b - a
-			var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
-			best = minf(best, p.distance_to(a + ab * t) - half)
+			var low := (a.min(b) - Vector2.ONE * half) / PAVED_CELL
+			var high := (a.max(b) + Vector2.ONE * half) / PAVED_CELL
+			for cx in range(floori(low.x), floori(high.x) + 1):
+				for cz in range(floori(low.y), floori(high.y) + 1):
+					var key := Vector2i(cx, cz)
+					if not _paved_grid.has(key):
+						_paved_grid[key] = []
+					(_paved_grid[key] as Array).append([a, b, half])
+
+
+## Distance from a point to the edge of the nearest paved road plus a small
+## margin, negative inside it. Only the sign is used, so roads farther than one
+## grid cell away count as INF.
+func _paved_clearance(point: Vector3) -> float:
+	var best := INF
+	var p := Vector2(point.x, point.z)
+	var key := Vector2i(floori(p.x / PAVED_CELL), floori(p.y / PAVED_CELL))
+	if not _paved_grid.has(key):
+		return best
+	for segment: Array in _paved_grid[key]:
+		var a: Vector2 = segment[0]
+		var ab: Vector2 = segment[1] - a
+		var t := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t) - float(segment[2]))
 	return best
 
 
@@ -200,29 +224,36 @@ func _add_ribbon(
 	# One grid of vertices, rows along the road and columns across it.
 	var grid := PackedVector3Array()
 	grid.resize(count * (columns + 1))
+	# The terrain colour per grid vertex, computed once: each vertex is used by
+	# up to six triangles.
+	var colors := PackedColorArray()
+	colors.resize(grid.size())
 	for row in count:
 		for column in columns + 1:
 			var across := offset - half + width * float(column) / float(columns)
 			var vertex := centres[row] + laterals[row] * across
 			vertex.y = _ground_under(vertex, laterals[row]) + lift
 			grid[row * (columns + 1) + column] = vertex
+			colors[row * (columns + 1) + column] = _ground_color(vertex)
 
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	for row in count - 1:
 		for column in columns:
-			var a := grid[row * (columns + 1) + column]
-			var b := grid[row * (columns + 1) + column + 1]
-			var c := grid[(row + 1) * (columns + 1) + column]
-			var d := grid[(row + 1) * (columns + 1) + column + 1]
+			var ia := row * (columns + 1) + column
+			var ic := ia + columns + 1
+			var a := grid[ia]
+			var b := grid[ia + 1]
+			var c := grid[ic]
+			var d := grid[ic + 1]
 			var u0 := float(column) / float(columns)
 			var u1 := float(column + 1) / float(columns)
 			var uv_a := Vector2(u0, along[row])
 			var uv_b := Vector2(u1, along[row])
 			var uv_c := Vector2(u0, along[row + 1])
 			var uv_d := Vector2(u1, along[row + 1])
-			_add_quad(surface, [a, b, c, d], [uv_a, uv_b, uv_c, uv_d])
+			_add_quad(surface, [a, b, c, d], [uv_a, uv_b, uv_c, uv_d], [colors[ia], colors[ia + 1], colors[ic], colors[ic + 1]])
 
 	var mesh := surface.commit()
 	if mesh == null:
@@ -318,7 +349,7 @@ func _lateral(points: PackedVector3Array, index: int) -> Vector3:
 
 ## `corners` and `uvs` are `[a, b, c, d]`: `a`/`b` the left/right edge at one
 ## end of the segment, `c`/`d` at the other.
-func _add_quad(surface: SurfaceTool, corners: Array, uvs: Array) -> void:
+func _add_quad(surface: SurfaceTool, corners: Array, uvs: Array, colors: Array) -> void:
 	var a: Vector3 = corners[0]
 	var b: Vector3 = corners[1]
 	var c: Vector3 = corners[2]
@@ -331,18 +362,18 @@ func _add_quad(surface: SurfaceTool, corners: Array, uvs: Array) -> void:
 	if normal.y < 0.0:
 		normal = -normal
 
-	_add_vertex(surface, a, normal, uvs[0])
-	_add_vertex(surface, b, normal, uvs[1])
-	_add_vertex(surface, c, normal, uvs[2])
-	_add_vertex(surface, b, normal, uvs[1])
-	_add_vertex(surface, d, normal, uvs[3])
-	_add_vertex(surface, c, normal, uvs[2])
+	_add_vertex(surface, a, normal, uvs[0], colors[0])
+	_add_vertex(surface, b, normal, uvs[1], colors[1])
+	_add_vertex(surface, c, normal, uvs[2], colors[2])
+	_add_vertex(surface, b, normal, uvs[1], colors[1])
+	_add_vertex(surface, d, normal, uvs[3], colors[3])
+	_add_vertex(surface, c, normal, uvs[2], colors[2])
 
 
-func _add_vertex(surface: SurfaceTool, vertex: Vector3, normal: Vector3, uv: Vector2) -> void:
+func _add_vertex(surface: SurfaceTool, vertex: Vector3, normal: Vector3, uv: Vector2, color: Color) -> void:
 	surface.set_normal(normal)
 	surface.set_uv(uv)
-	surface.set_color(_ground_color(vertex))
+	surface.set_color(color)
 	surface.add_vertex(vertex)
 
 

@@ -1,17 +1,17 @@
 [gd_resource type="ShaderMaterial" format=3]
 
-[ext_resource type="Shader" path="res://resources/shaders/stylized_terrain.gdshader" id="1_terrain"]
+[ext_resource type="Shader" path="res://resources/shaders/lowpoly_terrain.gdshader" id="1_terrain"]
+[ext_resource type="Texture2D" path="res://resources/art/palette.png" id="2_palette"]
 
 [resource]
 shader = ExtResource("1_terrain")
-shader_parameter/patch_strength = 0.12
-shader_parameter/patch_scale = 0.006
-shader_parameter/warm_tint = Color(1, 0.92, 0.8, 1)
-shader_parameter/cool_tint = Color(0.86, 0.9, 1, 1)
-shader_parameter/tint_strength = 0.25
-shader_parameter/grain_strength = 0.07
-shader_parameter/grain_scale = 0.9
-shader_parameter/grain_fade_distance = 120.0
-shader_parameter/slope_darken = 0.18
+shader_parameter/palette = ExtResource("2_palette")
+shader_parameter/face_variation = 0.015
+shader_parameter/alt_tone_share = 0.0
+shader_parameter/rock_slope = 0.3
+shader_parameter/cliff_slope = 0.75
+shader_parameter/grid_origin = Vector2(-4000, -2500)
+shader_parameter/cell_size = 12.5
+shader_parameter/facet_cells = 3.0
 shader_parameter/roughness_value = 0.95
-shader_parameter/specular_value = 0.15
+shader_parameter/specular_value = 0.0

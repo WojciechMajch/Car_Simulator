@@ -13,12 +13,11 @@ func _ready() -> void:
 		configure(0, 0, 0.0)
 
 
-func configure(damage: int, paint: int, rust: float) -> void:
+func configure(damage: int, paint: int, _rust: float) -> void:
 	var shell := MeshInstance3D.new()
 	shell.name = "Shell"
 	shell.mesh = SalvageMeshes.wreck(body_profile, damage, paint)
 	shell.material_override = SalvageMeshes.material()
-	shell.set_instance_shader_parameter(&"corrosion_seed", rust)
 	shell.visibility_range_end = 950.0
 	add_child(shell)
 	var bounds: AABB = shell.get_aabb()

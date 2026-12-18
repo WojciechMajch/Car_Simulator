@@ -26,7 +26,7 @@ uniform float edge_noise : hint_range(0.0, 0.5) = 0.08;
 uniform float centre_dust : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 dust_color : source_color = vec3(0.72, 0.62, 0.48);
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.9;
-uniform float specular_value : hint_range(0.0, 1.0) = 0.25;
+uniform float specular_value : hint_range(0.0, 1.0) = 0.0;
 
 varying vec3 world_pos;
 

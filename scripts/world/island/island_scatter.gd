@@ -207,7 +207,10 @@ func _build_trees() -> void:
 		Vector4(1.0, 0.8, 0.3, 0.1), 10, 6.0)
 	_shade(joshua, 0.88, 1.1)
 	_jitter(joshua, 0.05)
-	_emit("JoshuaTrees", IslandMeshes.joshua_tree(43), joshua, _foliage_material, tree_distance, true)
+	# Half of them umbrella acacias (docs/ART_STYLE.md: desert trees, no pines).
+	var trees := _split(joshua, 2)
+	_emit("JoshuaTrees", IslandMeshes.joshua_tree(43), trees[0], _foliage_material, tree_distance, true)
+	_emit("Acacias", IslandMeshes.acacia(44), trees[1], _foliage_material, tree_distance, true)
 
 
 ## Same placement as before the restyle; only the shape and tint changed.

@@ -37,6 +37,9 @@ extends Camera3D
 @export_range(40.0, 350.0, 1.0, "suffix:km/h") var full_fov_speed: float = 240.0
 @export_range(0.0, 2.0) var camera_movement_intensity: float = 1.0
 
+## How far the camera stays off the ground or a wall it would sink into, in m.
+const GROUND_CLEARANCE := 0.4
+
 ## False while the player is on foot and the walking camera is current.
 var active: bool = true
 
@@ -124,8 +127,29 @@ func _physics_process(delta: float) -> void:
 	else:
 		global_position = global_position.lerp(desired_position, 1.0 - exp(-follow_speed * delta))
 
+	_keep_above_ground()
+
 	# Look slightly above the car's center
 	look_at(target.global_position + look_ahead, Vector3.UP)
+
+
+## Pulls the camera in front of the ground (or a wall) between it and the car,
+## so a low orbit never looks from under the map.
+func _keep_above_ground() -> void:
+	# From the car's centre of mass: some car origins sit below the ground.
+	var from: Vector3 = target.global_position + look_ahead
+	var body := target as RigidBody3D
+	if body != null:
+		from = target.global_position + PhysicsServer3D.body_get_direct_state(body.get_rid()).center_of_mass
+	var query := PhysicsRayQueryParameters3D.create(from, global_position)
+	if body != null:
+		query.exclude = [body.get_rid()]
+		# Only what the car itself drives on and hits, not surface proxies.
+		query.collision_mask = body.collision_mask
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		global_position = (hit["position"] as Vector3) + (hit["normal"] as Vector3) * GROUND_CLEARANCE
+
 
 ## Called by VehicleInteraction when the player takes or leaves the seat.
 func set_active(value: bool) -> void:
