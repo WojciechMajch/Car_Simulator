@@ -67,7 +67,7 @@ Preview: `docs/art/style_preview.png` (render it with `tools/render_style_previe
 **Polygon density**
 - Silhouette first. Readable from 30 m.
 - Prop: 50–500 triangles. Tree or cactus: 60–250. Rock: 20–120. Building: 300–2000. Car: 1500–4000.
-- Terrain: 12.5 m triangles on flat ground and about 37.5 m planes on slopes (`IslandHeightfield.facet_stride`), so the facets are clearly visible. Driving surfaces stay smooth: no extra edges across roads. Rock is one tone per mountain facet (`MESA`, `MESA_LIGHT`, a little `SAND_WARM`, `ROCK_RED` on cliffs), no stripes or bands.
+- Terrain: 12.5 m triangles on flat ground and about 37.5 m planes on slopes (`IslandHeightfield.facet_stride`), so the facets are clearly visible. Driving surfaces stay smooth: no extra edges across roads. Rock is one colour (`MESA`, `ROCK_RED` on cliffs) and the ground a few sand tones: the facets read through the light, not through colour noise.
 - Round things: 5–8 sides small, 8–12 sides large. Never more than 16.
 
 **Shape language**
@@ -97,7 +97,7 @@ Preview: `docs/art/style_preview.png` (render it with `tools/render_style_previe
 | Sun colour | `#fff1dc`, energy 1.25, about 40° high |
 | Sun shadows | on, blur 1.5 (soft edges) |
 | Sky | gradient `SKY_TOP` → `SKY` → `SKY_HORIZON`; ground horizon `SAND_LIGHT`. Clouds are low-poly meshes in `CLOUD`, drifting slowly |
-| Ambient light | warm `#f5e6d1`, 35 % from the sky, energy 0.75 (a blue ambient turns shaded sand olive) |
+| Ambient light | warm `#f5e6d1`, 35 % from the sky, energy 0.45 (a blue ambient turns shaded sand olive) |
 | Tonemap | Filmic, exposure 0.92 |
 | SSAO | on, radius 1.2, intensity 1.5 |
 | Fog | colour `SAND_LIGHT`, density 0.0015 (exponential), sky affect 0.15 |

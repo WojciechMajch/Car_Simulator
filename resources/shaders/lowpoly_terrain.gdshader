@@ -58,13 +58,15 @@ vec3 srgb_to_linear(vec3 c) {
 
 // Nearest ground colour of the palette, and the tone a few faces swap to.
 void ground_tone(vec3 color, out int nearest, out int alternative) {
-	int ground[8] = int[](SAND_LIGHT, SAND, SAND_WARM, SAND_SHADOW, MESA_LIGHT, MESA, BEACH_WET, DRY_GRASS);
-	int swap[8] = int[](SAND, SAND_LIGHT, SAND, SAND_WARM, MESA_LIGHT, MESA_LIGHT, SAND_LIGHT, SAND);
+	// Few ground tones, so the floor reads as one clean surface.
+	int ground[8] = int[](SAND_LIGHT, SAND, SAND_WARM, SAND_WARM, SAND_WARM, SAND_WARM, SAND_LIGHT, SAND);
+	int swap[8] = int[](SAND, SAND_LIGHT, SAND, SAND, SAND, SAND, SAND, SAND_LIGHT);
 	float best = 1e9;
 	nearest = SAND;
 	alternative = SAND_LIGHT;
+	int match_by[8] = int[](SAND_LIGHT, SAND, SAND_WARM, SAND_SHADOW, MESA_LIGHT, MESA, BEACH_WET, DRY_GRASS);
 	for (int i = 0; i < 8; i++) {
-		vec3 d = pal(ground[i]) - color;
+		vec3 d = pal(match_by[i]) - color;
 		float distance = dot(d, d);
 		if (distance < best) {
 			best = distance;
@@ -105,14 +107,10 @@ void fragment() {
 	ground_tone(srgb_to_linear(face_color.rgb), nearest, alternative);
 	vec3 albedo = pal(h < alt_tone_share ? alternative : nearest);
 
-	// Per-facet threshold, so the sand-to-rock border runs along facet edges.
+	// Rock is one colour; the facets read through the light alone, as in the
+	// references. Only cliffs are a step darker.
 	if (slope > rock_slope + (facet - 0.5) * 0.12) {
-		float pick = hash13(facet_id + 3.1);
-		int rock = pick < 0.55 ? MESA : (pick < 0.92 ? MESA_LIGHT : SAND_WARM);
-		if (slope > cliff_slope) {
-			rock = pick < 0.6 ? ROCK_RED : MESA;
-		}
-		albedo = pal(rock);
+		albedo = pal(slope > cliff_slope ? ROCK_RED : MESA);
 		h = facet;
 	}
 

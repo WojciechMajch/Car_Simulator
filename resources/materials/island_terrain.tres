@@ -6,8 +6,8 @@
 [resource]
 shader = ExtResource("1_terrain")
 shader_parameter/palette = ExtResource("2_palette")
-shader_parameter/face_variation = 0.04
-shader_parameter/alt_tone_share = 0.15
+shader_parameter/face_variation = 0.015
+shader_parameter/alt_tone_share = 0.0
 shader_parameter/rock_slope = 0.3
 shader_parameter/cliff_slope = 0.75
 shader_parameter/grid_origin = Vector2(-4000, -2500)
