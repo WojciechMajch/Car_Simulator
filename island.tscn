@@ -87,9 +87,9 @@ environment = ExtResource("21_env")
 script = ExtResource("1_atm")
 sun = NodePath("../DirectionalLight3D")
 use_assigned_environment = true
-sun_elevation_degrees = 30.0
+sun_elevation_degrees = 38.0
 sun_azimuth_degrees = 130.0
-sun_color = Color(1, 0.86, 0.68, 1)
+sun_color = Color(1, 0.945, 0.863, 1)
 sun_energy = 2.1
 shadow_max_distance = 300.0
 

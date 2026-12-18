@@ -1,0 +1,3 @@
+- [x] Sky gradient, sun, fog in palette
+- [x] IslandClouds
+- [x] SDFGI off, perf measured
