@@ -4,18 +4,10 @@
 
 [resource]
 script = ExtResource("1")
-slow_build_seconds = 60.0
-fast_build_seconds = 20.0
+steam_start = 0.85
+rise_seconds = 6.0
 fade_seconds = 30.0
-wear_threshold = 0.15
-steam_start = 0.7
-radiator_steam = 0.35
 hiss_level = 0.6
-soot_idle = 0.25
 steam_particles = 40
-oil_particles = 32
-soot_particles = 28
 visibility_range = 140.0
 steam_color = Color(0.956863, 0.945098, 0.917647, 0.8)
-oil_color = Color(0.490196, 0.529412, 0.588235, 0.721569)
-soot_color = Color(0.164706, 0.145098, 0.133333, 0.784314)

@@ -7,7 +7,8 @@ extends Resource
 @export var id: StringName
 @export var item: ItemDefinition
 ## Engine model mesh names that show this part (matched case-insensitively,
-## `*` wildcards). Empty: the part gets a generated box (e.g. the battery).
+## `*` wildcards). No match: the part gets a generated box as a fallback.
+## The engine models name their battery "Cube.001" (Godot: "Cube_001").
 @export var mesh_patterns: PackedStringArray = []
 ## Size of the generated box when no mesh matches, in m.
 @export var box_size: Vector3 = Vector3(0.3, 0.22, 0.2)
