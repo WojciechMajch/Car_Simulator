@@ -14,9 +14,11 @@ signal start_refused(reason: String, sound: StringName)
 const NODE_NAME: StringName = &"PartsState"
 const SOUND_CLICK: StringName = &"click"
 const SOUND_CRANK: StringName = &"crank"
+const DIESEL_IGNITION_PARTS: Array[StringName] = [&"spark_plugs", &"ignition_coils", &"ignition_cable"]
+const DIESEL_WEAR_RATE_MULTIPLIER: float = 1.5
 const DEFAULT_EFFECTS: VehiclePartsEffects = preload("res://resources/vehicle_parts/missing_effects.tres")
 
-## The engine will not start without any of these (spark plugs: all of them).
+## The engine will not start without these spark-ignition parts (plugs: all).
 const NO_START_WITHOUT: Array[StringName] = [&"ignition_coils", &"fuel_injectors", &"ignition_cable"]
 const IGNITION: Array[StringName] = [&"spark_plugs", &"ignition_coils", &"ignition_cable"]
 
@@ -36,6 +38,8 @@ const DEFAULT_AGING: VehiclePartsAging = preload("res://resources/vehicle_parts/
 const DEFAULT_SMOKE: VehiclePartsSmokeSettings = preload("res://resources/vehicle_parts/smoke.tres")
 
 var layout: VehiclePartsLayout
+var is_diesel: bool = false
+var wear_rate_multiplier: float = 1.0
 var effects: VehiclePartsEffects = DEFAULT_EFFECTS
 var smoke_settings: VehiclePartsSmokeSettings = DEFAULT_SMOKE
 var aging: VehiclePartsAging = DEFAULT_AGING
@@ -70,15 +74,24 @@ static func of(vehicle: Node) -> VehiclePartsState:
 
 ## Starts with every slot fitted at full condition. Per-cylinder slots become
 ## one slot per cylinder.
-func setup(value: VehiclePartsLayout, seed_value: int, cylinder_count: int = 0) -> void:
+func setup(
+	value: VehiclePartsLayout,
+	seed_value: int,
+	cylinder_count: int = 0,
+	diesel_engine: bool = false
+) -> void:
 	layout = value
 	parts_seed = seed_value
+	is_diesel = diesel_engine
+	wear_rate_multiplier = DIESEL_WEAR_RATE_MULTIPLIER if is_diesel else 1.0
 	cylinders = cylinder_count if cylinder_count > 0 else (layout.default_cylinders if layout != null else 4)
 	_slots.clear()
 	_conditions.clear()
 	if layout == null:
 		return
 	for slot: VehiclePartSlot in layout.slots:
+		if is_diesel and DIESEL_IGNITION_PARTS.has(slot.id):
+			continue
 		for each: VehiclePartSlot in slot.expand(cylinders):
 			_slots.append(each)
 			_conditions[each.id] = 100.0
@@ -383,7 +396,10 @@ func book_wear() -> void:
 		if hours <= 0.0 or not has_part(slot.id):
 			continue
 		var heat: float = float(aging.heat_factors.get(slot.get_group(), aging.default_heat_factor))
-		var loss: float = 100.0 / (hours * 3600.0) * (_wear_seconds + (heat - 1.0) * _hot_seconds)
+		var loss: float = (
+			100.0 / (hours * 3600.0) * (_wear_seconds + (heat - 1.0) * _hot_seconds)
+			* wear_rate_multiplier
+		)
 		if loss > 0.0:
 			set_condition(slot.id, get_condition(slot.id) - loss)
 	_wear_seconds = 0.0

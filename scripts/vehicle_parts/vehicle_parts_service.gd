@@ -68,8 +68,12 @@ func attach(vehicle: Node, seed_value: int = 0) -> VehiclePartsState:
 	var state := VehiclePartsState.new()
 	state.name = VehiclePartsState.NODE_NAME
 	var layout: VehiclePartsLayout = layout_for(vehicle)
-	state.setup(layout, seed_value if seed_value != 0 else hash("%d:%s" % [world_seed, vehicle.get_path()]),
-		count_cylinders(vehicle, layout))
+	state.setup(
+		layout,
+		seed_value if seed_value != 0 else hash("%d:%s" % [world_seed, vehicle.get_path()]),
+		count_cylinders(vehicle, layout),
+		_uses_diesel_engine(vehicle)
+	)
 	vehicle.add_child(state)
 	state.apply_wear(wear_for(vehicle), state.parts_seed)
 	state.start_refused.connect(_on_start_refused.bind(vehicle))
@@ -124,6 +128,16 @@ func layout_for(vehicle: Node) -> VehiclePartsLayout:
 		if layout != null and layout.is_for(vehicle.scene_file_path):
 			return layout
 	return default_layout
+
+
+func _uses_diesel_engine(vehicle: Node) -> bool:
+	var mount: VehicleEngineMount = (
+		vehicle.find_child("EngineMount", true, false) as VehicleEngineMount
+	)
+	if mount == null or mount.engine_model == null:
+		return false
+	var model_path: String = mount.engine_model.resource_path
+	return model_path.contains("/V6_Engine/") or model_path.contains("/V8_Engine/")
 
 
 # --- Rules -------------------------------------------------------------------
