@@ -494,42 +494,42 @@
 		{
 			"mimeType":"image/png",
 			"name":"bumper_front Base Color",
-			"uri":"textures/bumper_front%20Base%20Color.png"
+			"uri":"bumper_front%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"bumper_rear Base Color",
-			"uri":"textures/bumper_rear%20Base%20Color.png"
+			"uri":"bumper_rear%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"body Base Color",
-			"uri":"textures/body%20Base%20Color.png"
+			"uri":"body%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"logo Base Color",
-			"uri":"textures/logo%20Base%20Color.png"
+			"uri":"logo%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"rear_light Base Color",
-			"uri":"textures/rear_light%20Base%20Color.png"
+			"uri":"rear_light%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"handle Base Color",
-			"uri":"textures/handle%20Base%20Color.png"
+			"uri":"handle%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"grill Base Color",
-			"uri":"textures/grill%20Base%20Color.png"
+			"uri":"grill%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"wheel Base Color",
-			"uri":"textures/wheel%20Base%20Color.png"
+			"uri":"wheel%20Base%20Color.png"
 		}
 	],
 	"accessors":[
@@ -774,7 +774,7 @@
 		{
 			"bufferView":28,
 			"componentType":5126,
-			"count":6,
+			"count":32,
 			"max":[
 				2.9957773685455322,
 				0,
@@ -782,7 +782,7 @@
 			],
 			"min":[
 				1,
-				0,
+				-0.019999999552965164,
 				-1.2749707698822021
 			],
 			"type":"VEC3"
@@ -790,19 +790,19 @@
 		{
 			"bufferView":29,
 			"componentType":5126,
-			"count":6,
+			"count":32,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":30,
 			"componentType":5126,
-			"count":6,
+			"count":32,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":31,
 			"componentType":5123,
-			"count":12,
+			"count":60,
 			"type":"SCALAR"
 		},
 		{
@@ -1011,50 +1011,50 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":72,
+			"byteLength":384,
 			"byteOffset":91876,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":72,
-			"byteOffset":91948,
+			"byteLength":384,
+			"byteOffset":92260,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":48,
-			"byteOffset":92020,
+			"byteLength":256,
+			"byteOffset":92644,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":24,
-			"byteOffset":92068,
+			"byteLength":120,
+			"byteOffset":92900,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":39936,
-			"byteOffset":92092,
+			"byteOffset":93020,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":39936,
-			"byteOffset":132028,
+			"byteOffset":132956,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":26624,
-			"byteOffset":171964,
+			"byteOffset":172892,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":11496,
-			"byteOffset":198588,
+			"byteOffset":199516,
 			"target":34963
 		}
 	],
@@ -1066,7 +1066,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":210084,
+			"byteLength":211012,
 			"uri":"Chevelle_Outrider.bin"
 		}
 	]

@@ -554,37 +554,37 @@
 		{
 			"mimeType":"image/png",
 			"name":"body base",
-			"uri":"textures/body%20base.png"
+			"uri":"body%20base.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"logo base",
-			"uri":"textures/logo%20base.png"
+			"uri":"logo%20base.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"rearlight base",
-			"uri":"textures/rearlight%20base.png"
+			"uri":"rearlight%20base.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"light base",
-			"uri":"textures/light%20base.png"
+			"uri":"light%20base.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"door handle Base Color",
-			"uri":"textures/door%20handle%20Base%20Color.png"
+			"uri":"door%20handle%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"grill Base Color",
-			"uri":"textures/grill%20Base%20Color.png"
+			"uri":"grill%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"wheel base",
-			"uri":"textures/wheel%20base.png"
+			"uri":"wheel%20base.png"
 		}
 	],
 	"accessors":[
@@ -897,7 +897,7 @@
 		{
 			"bufferView":36,
 			"componentType":5126,
-			"count":13,
+			"count":60,
 			"max":[
 				2.7549209594726562,
 				0.01876123994588852,
@@ -905,7 +905,7 @@
 			],
 			"min":[
 				1,
-				0.01876123994588852,
+				-0.001238759607076645,
 				-1.1073476076126099
 			],
 			"type":"VEC3"
@@ -913,19 +913,19 @@
 		{
 			"bufferView":37,
 			"componentType":5126,
-			"count":13,
+			"count":60,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":38,
 			"componentType":5126,
-			"count":13,
+			"count":60,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":39,
 			"componentType":5123,
-			"count":33,
+			"count":144,
 			"type":"SCALAR"
 		},
 		{
@@ -1182,50 +1182,50 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":156,
+			"byteLength":720,
 			"byteOffset":435728,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":156,
-			"byteOffset":435884,
+			"byteLength":720,
+			"byteOffset":436448,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":104,
-			"byteOffset":436040,
+			"byteLength":480,
+			"byteOffset":437168,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":66,
-			"byteOffset":436144,
+			"byteLength":288,
+			"byteOffset":437648,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":45888,
-			"byteOffset":436212,
+			"byteOffset":437936,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":45888,
-			"byteOffset":482100,
+			"byteOffset":483824,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":30592,
-			"byteOffset":527988,
+			"byteOffset":529712,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":14088,
-			"byteOffset":558580,
+			"byteOffset":560304,
 			"target":34963
 		}
 	],
@@ -1237,7 +1237,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":572668,
+			"byteLength":574392,
 			"uri":"Crawford_Rancher.bin"
 		}
 	]

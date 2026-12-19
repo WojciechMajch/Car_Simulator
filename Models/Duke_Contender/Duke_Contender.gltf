@@ -594,52 +594,52 @@
 		{
 			"mimeType":"image/png",
 			"name":"bumper_front Base Color",
-			"uri":"textures/bumper_front%20Base%20Color.png"
+			"uri":"bumper_front%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"bumper_rear Base Color",
-			"uri":"textures/bumper_rear%20Base%20Color.png"
+			"uri":"bumper_rear%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"bodyBase Color",
-			"uri":"textures/bodyBase%20Color.png"
+			"uri":"bodyBase%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"rear_light Base Color",
-			"uri":"textures/rear_light%20Base%20Color.png"
+			"uri":"rear_light%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"logo Base Color",
-			"uri":"textures/logo%20Base%20Color.png"
+			"uri":"logo%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"handle Base Color",
-			"uri":"textures/handle%20Base%20Color.png"
+			"uri":"handle%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"Cylinder.004 Base Color",
-			"uri":"textures/Cylinder.004%20Base%20Color.png"
+			"uri":"Cylinder.004%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"Cylinder.005 Base Color",
-			"uri":"textures/Cylinder.005%20Base%20Color.png"
+			"uri":"Cylinder.005%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"grill Base Color",
-			"uri":"textures/grill%20Base%20Color.png"
+			"uri":"grill%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"Wheel Base Color",
-			"uri":"textures/Wheel%20Base%20Color.png"
+			"uri":"Wheel%20Base%20Color.png"
 		}
 	],
 	"accessors":[
@@ -946,15 +946,15 @@
 		{
 			"bufferView":35,
 			"componentType":5126,
-			"count":58,
+			"count":220,
 			"max":[
 				3.175462484359741,
 				0.08985661715269089,
 				1.4462343454360962
 			],
 			"min":[
-				1,
-				0.0011087157763540745,
+				0.999417781829834,
+				-0.018882807344198227,
 				-1.4462343454360962
 			],
 			"type":"VEC3"
@@ -962,19 +962,19 @@
 		{
 			"bufferView":36,
 			"componentType":5126,
-			"count":58,
+			"count":220,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":37,
 			"componentType":5126,
-			"count":58,
+			"count":220,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":38,
 			"componentType":5123,
-			"count":102,
+			"count":360,
 			"type":"SCALAR"
 		},
 		{
@@ -1225,50 +1225,50 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":696,
+			"byteLength":2640,
 			"byteOffset":102964,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":696,
-			"byteOffset":103660,
+			"byteLength":2640,
+			"byteOffset":105604,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":464,
-			"byteOffset":104356,
+			"byteLength":1760,
+			"byteOffset":108244,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":204,
-			"byteOffset":104820,
+			"byteLength":720,
+			"byteOffset":110004,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":30336,
-			"byteOffset":105024,
+			"byteOffset":110724,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":30336,
-			"byteOffset":135360,
+			"byteOffset":141060,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":20224,
-			"byteOffset":165696,
+			"byteOffset":171396,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":9576,
-			"byteOffset":185920,
+			"byteOffset":191620,
 			"target":34963
 		}
 	],
@@ -1280,7 +1280,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":195496,
+			"byteLength":201196,
 			"uri":"Duke_Contender.bin"
 		}
 	]
