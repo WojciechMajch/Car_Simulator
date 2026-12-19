@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/engine_audio.gd" id="1_audio"]
+[ext_resource type="AudioStream" path="res://Sounds/car_sounds_crank1.mp3" id="2_crank"]
+[ext_resource type="AudioStream" path="res://Sounds/V8_Ignition.mp3" id="3_ignition"]
+[ext_resource type="AudioStream" path="res://Sounds/V8_Idle.mp3" id="4_idle"]
+[ext_resource type="AudioStream" path="res://Sounds/V8_Engine_Off.mp3" id="5_stop"]
+
+[node name="EngineAudio" type="Node" node_paths=PackedStringArray("crank_player", "ignition_player", "idle_player", "stop_player")]
+script = ExtResource("1_audio")
+crank_player = NodePath("Crank")
+ignition_player = NodePath("Ignition")
+idle_player = NodePath("Idle")
+stop_player = NodePath("Stop")
+
+[node name="Crank" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("2_crank")
+
+[node name="Ignition" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3_ignition")
+
+[node name="Idle" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4_idle")
+
+[node name="Stop" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("5_stop")

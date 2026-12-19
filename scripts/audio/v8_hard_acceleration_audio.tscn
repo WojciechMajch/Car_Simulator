@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/audio/acceleration_audio.gd" id="1_audio"]
+[ext_resource type="AudioStream" path="res://Sounds/V8_Accelerate_Hard.mp3" id="2_attack"]
+[ext_resource type="AudioStream" path="res://Sounds/V8_Acceleration_Hard_Loop.mp3" id="3_loop"]
+[ext_resource type="AudioStream" path="res://Sounds/V8_Acceleration_Hard_Release.mp3" id="4_release"]
+
+[node name="HardAccelerationAudio" type="Node" node_paths=PackedStringArray("attack_player", "loop_player", "release_player")]
+script = ExtResource("1_audio")
+attack_player = NodePath("Attack")
+loop_player = NodePath("Loop")
+release_player = NodePath("Release")
+
+[node name="Attack" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("2_attack")
+
+[node name="Loop" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("3_loop")
+
+[node name="Release" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("4_release")
