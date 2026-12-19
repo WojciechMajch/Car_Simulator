@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" uid="uid://blmgg83nsp7ai" path="res://vehicles/crawford_homestead.tscn" id="24_homestead"]
 [ext_resource type="PackedScene" path="res://vehicles/duke_contender.tscn" id="25_duke"]
 [ext_resource type="PackedScene" path="res://vehicles/chevelle_outrider.tscn" id="26_chevelle"]
+[ext_resource type="PackedScene" path="res://vehicles/chevelle_impaler.tscn" id="31_impaler"]
 [ext_resource type="PackedScene" path="res://scenes/salvage/scrap_spawn_manager.tscn" id="scrap_spawns"]
 [ext_resource type="PackedScene" path="res://scenes/junkyard/junkyard.tscn" id="27_junkyard"]
 [ext_resource type="Resource" path="res://resources/economy/pricing/dry_wash_salvage.tres" id="28_price_dry"]
@@ -97,7 +98,7 @@ shadow_max_distance = 300.0
 script = ExtResource("1_isl")
 vehicle = NodePath("../Car")
 player = NodePath("../Player")
-parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath(""), NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender"), NodePath("../ChevelleOutrider")]
+parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath(""), NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender"), NodePath("../ChevelleOutrider"), NodePath("../ChevelleImpaler")]
 scrap_spawns = NodePath("ScrapSpawns")
 junkyards = [NodePath("../JunkyardDryWash"), NodePath("../JunkyardRoute9"), NodePath("../JunkyardRidgePass")]
 
@@ -181,6 +182,9 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3117, 35, 44)
 
 [node name="ChevelleOutrider" parent="." unique_id=443691498 instance=ExtResource("26_chevelle")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3107, 35, 66)
+
+[node name="ChevelleImpaler" parent="." instance=ExtResource("31_impaler")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3097, 35, 44)
 
 [node name="JunkyardDryWash" parent="." unique_id=1730452101 instance=ExtResource("27_junkyard")]
 pricing = ExtResource("28_price_dry")
