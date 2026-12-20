@@ -1,3 +1,12 @@
 # Godot 4+ specific ignores
 .godot/
 /android/
+
+# Generated import metadata
+*.import
+
+# Temporary files
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
