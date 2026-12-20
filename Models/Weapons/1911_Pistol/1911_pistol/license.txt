@@ -1,0 +1,11 @@
+Model Information:
+* title:	1911 Pistol | High Poly | PBR | FBX
+* source:	https://sketchfab.com/3d-models/1911-pistol-high-poly-pbr-fbx-2c21e2dba1054dba970416f169f9c638
+* author:	Stein Games (https://sketchfab.com/steingames)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "1911 Pistol | High Poly | PBR | FBX" (https://sketchfab.com/3d-models/1911-pistol-high-poly-pbr-fbx-2c21e2dba1054dba970416f169f9c638) by Stein Games (https://sketchfab.com/steingames) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -1,0 +1,11 @@
+Model Information:
+* title:	Colt Navy 1851
+* source:	https://sketchfab.com/3d-models/colt-navy-1851-136f1fe4ea6248c7960247c22b6175c0
+* author:	iedalton (https://sketchfab.com/iedalton)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Colt Navy 1851" (https://sketchfab.com/3d-models/colt-navy-1851-136f1fe4ea6248c7960247c22b6175c0) by iedalton (https://sketchfab.com/iedalton) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

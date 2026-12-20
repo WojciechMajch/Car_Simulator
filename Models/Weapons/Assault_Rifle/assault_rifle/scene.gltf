@@ -1,0 +1,863 @@
+{
+  "accessors": [
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 7919,
+      "max": [
+        2.1961958408355713,
+        47.20017623901367,
+        9.996658325195313
+      ],
+      "min": [
+        -2.1961958408355713,
+        -47.200172424316406,
+        -9.996658325195313
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 95028,
+      "componentType": 5126,
+      "count": 7919,
+      "max": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 7919,
+      "max": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 7919,
+      "max": [
+        0.99365234375,
+        0.9900436401367188
+      ],
+      "min": [
+        0.00904083251953125,
+        0.0126953125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 63352,
+      "componentType": 5126,
+      "count": 7919,
+      "max": [
+        0.99365234375,
+        0.9900436401367188
+      ],
+      "min": [
+        0.00904083251953125,
+        0.0126953125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 126704,
+      "componentType": 5126,
+      "count": 7919,
+      "max": [
+        0.99365234375,
+        0.9900436401367188
+      ],
+      "min": [
+        0.00904083251953125,
+        0.0126953125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 190056,
+      "componentType": 5126,
+      "count": 7919,
+      "max": [
+        0.99365234375,
+        0.9900436401367188
+      ],
+      "min": [
+        0.00904083251953125,
+        0.0126953125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "componentType": 5125,
+      "count": 23316,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 190056,
+      "componentType": 5126,
+      "count": 169,
+      "max": [
+        2.170041084289551,
+        4.953151702880859,
+        2.0513229370117188
+      ],
+      "min": [
+        -2.170041561126709,
+        -4.953153610229492,
+        -2.0513229370117188
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 192084,
+      "componentType": 5126,
+      "count": 169,
+      "max": [
+        1.0,
+        0.9999985098838806,
+        0.9999985098838806
+      ],
+      "min": [
+        -1.0,
+        -0.9999988675117493,
+        -0.9999985694885254
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 126704,
+      "componentType": 5126,
+      "count": 169,
+      "max": [
+        1.0,
+        0.9999995231628418,
+        0.999998927116394,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -0.9999985694885254,
+        -0.9999983310699463,
+        1.0
+      ],
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 253408,
+      "componentType": 5126,
+      "count": 169,
+      "max": [
+        0.97314453125,
+        0.982025146484375
+      ],
+      "min": [
+        0.05181884765625,
+        0.044921875
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 254760,
+      "componentType": 5126,
+      "count": 169,
+      "max": [
+        0.97314453125,
+        0.982025146484375
+      ],
+      "min": [
+        0.05181884765625,
+        0.044921875
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 256112,
+      "componentType": 5126,
+      "count": 169,
+      "max": [
+        0.97314453125,
+        0.982025146484375
+      ],
+      "min": [
+        0.05181884765625,
+        0.044921875
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 257464,
+      "componentType": 5126,
+      "count": 169,
+      "max": [
+        0.97314453125,
+        0.982025146484375
+      ],
+      "min": [
+        0.05181884765625,
+        0.044921875
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 93264,
+      "componentType": 5125,
+      "count": 405,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 194112,
+      "componentType": 5126,
+      "count": 1034,
+      "max": [
+        1.4897079467773438,
+        6.324184417724609,
+        9.02081298828125
+      ],
+      "min": [
+        -1.4897079467773438,
+        -6.324184417724609,
+        -9.020811080932617
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 206520,
+      "componentType": 5126,
+      "count": 1034,
+      "max": [
+        1.0,
+        0.9999982714653015,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -0.9997254014015198,
+        -0.9999984502792358
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 129408,
+      "componentType": 5126,
+      "count": 1034,
+      "max": [
+        1.0,
+        1.0,
+        0.9999997615814209,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -1.0,
+        -0.9998657703399658,
+        -1.0
+      ],
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 258816,
+      "componentType": 5126,
+      "count": 1034,
+      "max": [
+        0.9931640625,
+        0.9900436401367188
+      ],
+      "min": [
+        0.00904083251953125,
+        0.01025390625
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 267088,
+      "componentType": 5126,
+      "count": 1034,
+      "max": [
+        0.9931640625,
+        0.9900436401367188
+      ],
+      "min": [
+        0.00904083251953125,
+        0.01025390625
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 275360,
+      "componentType": 5126,
+      "count": 1034,
+      "max": [
+        0.9931640625,
+        0.9900436401367188
+      ],
+      "min": [
+        0.00904083251953125,
+        0.01025390625
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 283632,
+      "componentType": 5126,
+      "count": 1034,
+      "max": [
+        0.9931640625,
+        0.9900436401367188
+      ],
+      "min": [
+        0.00904083251953125,
+        0.01025390625
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 94884,
+      "componentType": 5125,
+      "count": 2376,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 218928,
+      "componentType": 5126,
+      "count": 968,
+      "max": [
+        1.0235073566436768,
+        3.223125457763672,
+        1.1905856132507324
+      ],
+      "min": [
+        -1.0235073566436768,
+        -3.223125696182251,
+        -1.190584659576416
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 230544,
+      "componentType": 5126,
+      "count": 968,
+      "max": [
+        0.9848072528839111,
+        0.9989712834358215,
+        0.999987781047821
+      ],
+      "min": [
+        -0.9848072528839111,
+        -0.9989734888076782,
+        -0.9989708065986633
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "byteOffset": 145952,
+      "componentType": 5126,
+      "count": 968,
+      "max": [
+        1.0,
+        0.9974703788757324,
+        0.9989713430404663,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -0.730107843875885,
+        -0.9989712834358215,
+        1.0
+      ],
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 291904,
+      "componentType": 5126,
+      "count": 968,
+      "max": [
+        0.9796566367149353,
+        0.03002873621881008
+      ],
+      "min": [
+        0.01019415631890297,
+        -1.4839226007461548
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 299648,
+      "componentType": 5126,
+      "count": 968,
+      "max": [
+        0.9796566367149353,
+        0.03002873621881008
+      ],
+      "min": [
+        0.01019415631890297,
+        -1.4839226007461548
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 307392,
+      "componentType": 5126,
+      "count": 968,
+      "max": [
+        0.9796566367149353,
+        0.03002873621881008
+      ],
+      "min": [
+        0.01019415631890297,
+        -1.4839226007461548
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 315136,
+      "componentType": 5126,
+      "count": 968,
+      "max": [
+        0.9796566367149353,
+        0.03002873621881008
+      ],
+      "min": [
+        0.01019415631890297,
+        -1.4839226007461548
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 104388,
+      "componentType": 5125,
+      "count": 2976,
+      "type": "SCALAR"
+    }
+  ],
+  "asset": {
+    "extras": {
+      "author": "MaX3Dd (https://sketchfab.com/MaX3Dd)",
+      "license": "SKETCHFAB Standard (https://sketchfab.com/licenses)",
+      "source": "https://sketchfab.com/3d-models/ak-47-assault-rifle-b59e17423c06416bb92b8e31d9ad5e8f",
+      "title": "AK 47 Assault Rifle"
+    },
+    "generator": "Sketchfab-0.13.0",
+    "version": "2.0"
+  },
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 116292,
+      "name": "floatBufferViews",
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 322880,
+      "byteOffset": 116292,
+      "byteStride": 8,
+      "name": "floatBufferViews",
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 242160,
+      "byteOffset": 439172,
+      "byteStride": 12,
+      "name": "floatBufferViews",
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 161440,
+      "byteOffset": 681332,
+      "byteStride": 16,
+      "name": "floatBufferViews",
+      "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 842772,
+      "uri": "scene.bin"
+    }
+  ],
+  "images": [
+    {
+      "uri": "textures/ak47_baseColor.png"
+    },
+    {
+      "uri": "textures/ak47_metallicRoughness.png"
+    },
+    {
+      "uri": "textures/ak47_normal.png"
+    }
+  ],
+  "materials": [
+    {
+      "doubleSided": true,
+      "name": "ak47",
+      "normalTexture": {
+        "index": 2
+      },
+      "occlusionTexture": {
+        "index": 1
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 1
+        }
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "ak47_ak47_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 1,
+            "POSITION": 0,
+            "TANGENT": 2,
+            "TEXCOORD_0": 3,
+            "TEXCOORD_1": 4,
+            "TEXCOORD_2": 5,
+            "TEXCOORD_3": 6
+          },
+          "indices": 7,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "bolt_ak47_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 9,
+            "POSITION": 8,
+            "TANGENT": 10,
+            "TEXCOORD_0": 11,
+            "TEXCOORD_1": 12,
+            "TEXCOORD_2": 13,
+            "TEXCOORD_3": 14
+          },
+          "indices": 15,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "mag_ak47_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 17,
+            "POSITION": 16,
+            "TANGENT": 18,
+            "TEXCOORD_0": 19,
+            "TEXCOORD_1": 20,
+            "TEXCOORD_2": 21,
+            "TEXCOORD_3": 22
+          },
+          "indices": 23,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "bullets_ak47_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 25,
+            "POSITION": 24,
+            "TANGENT": 26,
+            "TEXCOORD_0": 27,
+            "TEXCOORD_1": 28,
+            "TEXCOORD_2": 29,
+            "TEXCOORD_3": 30
+          },
+          "indices": 31,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "children": [
+        1
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.220446049250313e-16,
+        -1.0,
+        0.0,
+        0.0,
+        1.0,
+        2.220446049250313e-16,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Sketchfab_model"
+    },
+    {
+      "children": [
+        2
+      ],
+      "matrix": [
+        0.009999999776482582,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.009999999776482582,
+        0.0,
+        0.0,
+        -0.009999999776482582,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "ak47.fbx"
+    },
+    {
+      "children": [
+        3
+      ],
+      "name": "RootNode"
+    },
+    {
+      "children": [
+        4,
+        6,
+        8,
+        10
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.220446049250313e-16,
+        -1.0,
+        0.0,
+        0.0,
+        1.0,
+        2.220446049250313e-16,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "ak47"
+    },
+    {
+      "children": [
+        5
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        -0.25930219888687134,
+        -0.8876533508300781,
+        13.71394157409668,
+        1.0
+      ],
+      "name": "ak47"
+    },
+    {
+      "mesh": 0,
+      "name": "ak47_ak47_0"
+    },
+    {
+      "children": [
+        7
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        -2.082927703857422,
+        2.790768623352051,
+        19.934593200683594,
+        1.0
+      ],
+      "name": "bolt"
+    },
+    {
+      "mesh": 1,
+      "name": "bolt_ak47_0"
+    },
+    {
+      "children": [
+        9
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.028861045837402344,
+        0.5938644409179688,
+        9.029699325561523,
+        1.0
+      ],
+      "name": "mag"
+    },
+    {
+      "mesh": 2,
+      "name": "mag_ak47_0"
+    },
+    {
+      "children": [
+        11
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0712231993675232,
+        2.7676033973693848,
+        16.694419860839844,
+        1.0
+      ],
+      "name": "bullets"
+    },
+    {
+      "mesh": 3,
+      "name": "bullets_ak47_0"
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Sketchfab_Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "source": 0
+    },
+    {
+      "sampler": 0,
+      "source": 1
+    },
+    {
+      "sampler": 0,
+      "source": 2
+    }
+  ]
+}

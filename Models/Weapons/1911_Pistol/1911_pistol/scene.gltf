@@ -1,0 +1,391 @@
+{
+  "accessors": [
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 2383,
+      "max": [
+        1.9909989833831787,
+        5.29840612411499,
+        8.960509300231934
+      ],
+      "min": [
+        -1.73060941696167,
+        -18.144941329956055,
+        -7.045959949493408
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 28596,
+      "componentType": 5126,
+      "count": 2383,
+      "max": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -1.0,
+        -1.0
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5126,
+      "count": 2383,
+      "max": [
+        1.0,
+        1.0,
+        0.9969143271446228,
+        1.0
+      ],
+      "min": [
+        -1.0,
+        -1.0,
+        -0.9984844326972961,
+        -1.0
+      ],
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 2383,
+      "max": [
+        2.0,
+        -0.998046875
+      ],
+      "min": [
+        0.0012197494506835938,
+        -1.998046875
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 19064,
+      "componentType": 5126,
+      "count": 2383,
+      "max": [
+        3.765625,
+        -0.998046875
+      ],
+      "min": [
+        -0.99560546875,
+        -1.998046875
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "componentType": 5125,
+      "count": 6708,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 57192,
+      "componentType": 5126,
+      "count": 105,
+      "max": [
+        0.5911424160003662,
+        -0.4352872967720032,
+        6.162990093231201
+      ],
+      "min": [
+        -0.6109404563903809,
+        -3.5565807819366455,
+        4.604962348937988
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 58452,
+      "componentType": 5126,
+      "count": 105,
+      "max": [
+        0.9885470867156982,
+        0.9888209104537964,
+        0.9883341193199158
+      ],
+      "min": [
+        -0.9998760223388672,
+        -0.9888209104537964,
+        -0.9946886301040649
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 38128,
+      "componentType": 5126,
+      "count": 105,
+      "max": [
+        0.958984375,
+        -1.0
+      ],
+      "min": [
+        0.0008420944213867188,
+        -2.005859375
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 38968,
+      "componentType": 5126,
+      "count": 105,
+      "max": [
+        0.958984375,
+        -1.0
+      ],
+      "min": [
+        0.0008420944213867188,
+        -2.005859375
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 26832,
+      "componentType": 5125,
+      "count": 279,
+      "type": "SCALAR"
+    }
+  ],
+  "asset": {
+    "extras": {
+      "author": "Stein Games (https://sketchfab.com/steingames)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/1911-pistol-high-poly-pbr-fbx-2c21e2dba1054dba970416f169f9c638",
+      "title": "1911 Pistol | High Poly | PBR | FBX"
+    },
+    "generator": "Sketchfab-0.32.0",
+    "version": "2.0"
+  },
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 27948,
+      "name": "floatBufferViews",
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 39808,
+      "byteOffset": 27948,
+      "byteStride": 8,
+      "name": "floatBufferViews",
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 59712,
+      "byteOffset": 67756,
+      "byteStride": 12,
+      "name": "floatBufferViews",
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 38128,
+      "byteOffset": 127468,
+      "byteStride": 16,
+      "name": "floatBufferViews",
+      "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 165596,
+      "uri": "scene.bin"
+    }
+  ],
+  "images": [
+    {
+      "uri": "textures/T_1911_C_Mat_baseColor.png"
+    },
+    {
+      "uri": "textures/T_1911_C_Mat_metallicRoughness.png"
+    },
+    {
+      "uri": "textures/T_1911_C_Mat_normal.png"
+    }
+  ],
+  "materials": [
+    {
+      "doubleSided": true,
+      "name": "T_1911_C_Mat",
+      "normalTexture": {
+        "index": 2
+      },
+      "occlusionTexture": {
+        "index": 1
+      },
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicRoughnessTexture": {
+          "index": 1
+        }
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "T_1911_C_Mat_1",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.8,
+          0.8,
+          0.8,
+          1.0
+        ],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.9577051494623774
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "SM_1911_T_1911_C_Mat_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 1,
+            "POSITION": 0,
+            "TANGENT": 2,
+            "TEXCOORD_0": 3,
+            "TEXCOORD_1": 4
+          },
+          "indices": 5,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "SM_1911_T_1911_C_Mat_1_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 7,
+            "POSITION": 6,
+            "TEXCOORD_0": 8,
+            "TEXCOORD_1": 9
+          },
+          "indices": 10,
+          "material": 1,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "children": [
+        1
+      ],
+      "matrix": [
+        4.440892098500626e-16,
+        0.0,
+        -1.0,
+        0.0,
+        1.0,
+        -1.6081226229577301e-16,
+        4.4408920985006257e-16,
+        0.0,
+        -1.6081226229577292e-16,
+        -1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Sketchfab_model"
+    },
+    {
+      "children": [
+        2
+      ],
+      "matrix": [
+        0.009999999776482582,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -0.009999999776482582,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        -0.009999999776482582,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "05d9e0b5541c4ae39b35f087852a03b1.fbx"
+    },
+    {
+      "children": [
+        3
+      ],
+      "name": "RootNode"
+    },
+    {
+      "children": [
+        4,
+        5
+      ],
+      "name": "SM_1911"
+    },
+    {
+      "mesh": 0,
+      "name": "SM_1911_T_1911_C_Mat_0"
+    },
+    {
+      "mesh": 1,
+      "name": "SM_1911_T_1911_C_Mat_1_0"
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Sketchfab_Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "source": 0
+    },
+    {
+      "sampler": 0,
+      "source": 1
+    },
+    {
+      "sampler": 0,
+      "source": 2
+    }
+  ]
+}

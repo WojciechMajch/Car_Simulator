@@ -1,0 +1,8 @@
+Model Information:
+* title:	AK 47 Assault Rifle
+* source:	https://sketchfab.com/3d-models/ak-47-assault-rifle-b59e17423c06416bb92b8e31d9ad5e8f
+* author:	MaX3Dd (https://sketchfab.com/MaX3Dd)
+
+Model License:
+* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
+* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works

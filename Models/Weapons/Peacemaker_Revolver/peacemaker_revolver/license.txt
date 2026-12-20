@@ -1,0 +1,11 @@
+Model Information:
+* title:	Colt Peacemaker
+* source:	https://sketchfab.com/3d-models/colt-peacemaker-c5b9f236c0d14038993d461a27be17de
+* author:	Wilbruh (https://sketchfab.com/mirz1911)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Colt Peacemaker" (https://sketchfab.com/3d-models/colt-peacemaker-c5b9f236c0d14038993d461a27be17de) by Wilbruh (https://sketchfab.com/mirz1911) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
