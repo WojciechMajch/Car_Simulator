@@ -228,8 +228,8 @@ func run() -> void:
 	builder.interaction._try_exit()
 	await frames(5)
 	builder.camera.set_process(false)
-	builder.camera.global_position = shop.to_global(Vector3(2, 1.6, 5.3))
-	builder.camera.look_at(shop.to_global(Vector3(3.9, 1.1, 5.3)))
+	builder.camera.global_position = shop.to_global(Vector3(2, 1.6, 5.3) * ConstructionSite.BAY_SCALE)
+	builder.camera.look_at(shop.to_global(Vector3(3.9, 1.1, 5.3) * ConstructionSite.BAY_SCALE))
 	var rig := VehiclePartsRig.of(car)
 	if not rig.is_open():
 		rig.access.toggle()

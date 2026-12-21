@@ -6,6 +6,8 @@ const DELIVERY_TIME := 0.35
 const REACH := 3.8
 
 @export var persistence := true
+@export var attachment_rules := AttachmentRules.new()
+var outfitting := AttachmentService.new()
 @onready var player: PlayerController = $"../Player"
 @onready var camera: PlayerCamera = $"../PlayerCamera"
 @onready var equipment: PlayerEquipment = $"../PlayerCamera/Equipment"
@@ -50,6 +52,7 @@ func _ready() -> void:
 	panel.selected.connect(begin)
 	panel.dismissed.connect(close)
 	panel.service_requested.connect(service)
+	outfitting.setup(self, attachment_rules)
 	save_path = "user://construction_%d.bin" % $"../IslandWorld".terrain_seed
 	if persistence:
 		restore()
@@ -93,6 +96,9 @@ func _input(event: InputEvent) -> void:
 			else:
 				interaction.show_message(error)
 		elif event.is_action_pressed("trunk_interact") and not event.shift_pressed:
+			if outfitting.start_delivery():
+				get_viewport().set_input_as_handled()
+				return
 			var site := aimed()
 			if site == null or (site.complete() and site.kind == Piece.WALL):
 				return
@@ -101,6 +107,9 @@ func _input(event: InputEvent) -> void:
 			return
 	elif event.is_action_released("trunk_interact"):
 		holding = null
+		if outfitting.delivering:
+			dirty = true
+		outfitting.delivering = false
 		return
 	elif preview and event.is_action_pressed("weapon_fire"):
 		requested = true
@@ -157,6 +166,7 @@ func aimed() -> ConstructionSite:
 
 
 func _physics_process(delta: float) -> void:
+	outfitting.update_driver(delta)
 	for pump in pumps:
 		if pump.produce(delta):
 			dirty = true
@@ -178,6 +188,10 @@ func _physics_process(delta: float) -> void:
 		return
 	if preview:
 		update_preview()
+		return
+	if outfitting.update_on_foot(delta):
+		holding = null
+		target = null
 		return
 	target = aimed()
 	if holding != target or not Input.is_action_pressed("trunk_interact"):
@@ -318,6 +332,7 @@ func save() -> void:
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file:
 		file.store_var(records)
+		file.store_var(outfitting.snapshot())
 		file.flush()
 		var result := file.get_error()
 		file.close()
@@ -343,6 +358,10 @@ func restore() -> void:
 	var records = file.get_var(false)
 	if not records is Array:
 		return
+	if file.get_position() < file.get_length():
+		var mounts = file.get_var(false)
+		if mounts is Dictionary:
+			outfitting.restore(mounts)
 	for record in records:
 		if not record is Array or record.size() != 6 or not record[0] is int or record[0] < 0 or record[0] >= ConstructionSite.NAMES.size():
 			continue
@@ -364,5 +383,5 @@ func restore() -> void:
 
 
 func _exit_tree() -> void:
-	if persistence and (dirty or not pumps.is_empty()):
+	if persistence and (dirty or not pumps.is_empty() or outfitting.pending_save or not outfitting.rigs.is_empty()):
 		save()

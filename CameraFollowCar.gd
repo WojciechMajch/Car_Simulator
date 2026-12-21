@@ -121,6 +121,13 @@ func _physics_process(delta: float) -> void:
 		+ behind * (_distance * cos(_pitch)) \
 		+ Vector3.UP * (_distance * sin(_pitch)) + _acceleration_offset
 
+	var focus := target.global_position + look_ahead
+	# Keep the aiming point beyond the roof, including cars with low model origins.
+	var mounts := target.get_node_or_null(^"Attachments")
+	if mounts and mounts.has_weapons():
+		focus = target.to_global(mounts.bounds.get_center()) + Vector3.UP * 0.6
+		var pitch := clampf(_pitch - _rest_pitch + 0.41, -0.3, 1.3)
+		desired_position = focus + (behind * cos(pitch) + Vector3.UP * sin(pitch)) * 8.6 + _acceleration_offset
 	if _snap:
 		global_position = desired_position
 		_snap = false
@@ -130,7 +137,7 @@ func _physics_process(delta: float) -> void:
 	_keep_above_ground()
 
 	# Look slightly above the car's center
-	look_at(target.global_position + look_ahead, Vector3.UP)
+	look_at(focus, Vector3.UP)
 
 
 ## Pulls the camera in front of the ground (or a wall) between it and the car,

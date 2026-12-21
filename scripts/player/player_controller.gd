@@ -31,9 +31,26 @@ extends CharacterBody3D
 ## motion and no visible body. Set by VehicleInteraction.
 var active: bool = true
 var controls_locked: bool = false
+@export var max_health := 100.0
+@onready var health := max_health
+var _respawn: Vector3
+
+
+func apply_damage(amount: float) -> void:
+	if not active or amount <= 0:
+		return
+	health = maxf(0, health - amount)
+	if health <= 0:
+		health = max_health
+		teleport_to(_respawn)
+
+
+func _capture_respawn() -> void:
+	_respawn = global_position
 
 
 func _ready() -> void:
+	_capture_respawn.call_deferred()
 	if camera == null:
 		push_error("PlayerController: no camera assigned on %s." % name)
 	if collision_shape == null:

@@ -3,6 +3,9 @@ extends CenterContainer
 
 signal selected(index: int)
 signal dismissed
+signal attachments_requested
+signal mount_requested(id: int)
+signal return_requested
 signal service_requested(slot: StringName)
 
 var rows := VBoxContainer.new()
@@ -98,6 +101,9 @@ func garage(car: Node3D, message: String) -> void:
 		notice.text = message
 		return
 	status.text = "%s   ·   Stop engine and open hood to service" % car.name
+	var mounts := _button("Vehicle attachments   ›")
+	mounts.pressed.connect(attachments_requested.emit)
+	rows.add_child(mounts)
 	var state := VehiclePartsState.of(car)
 	for slot in state.get_slots():
 		var fitted := state.has_part(slot.id)
@@ -106,3 +112,33 @@ func garage(car: Node3D, message: String) -> void:
 		button.pressed.connect(service_requested.emit.bind(slot.id))
 		rows.add_child(button)
 	notice.text = message
+
+
+func attachments(rig: VehicleAttachments) -> void:
+	reset("WORKSHOP   /   ATTACHMENTS", "Parked   ·   %s" % rig.car.name)
+	var titles := ["Armor Plates", "Mounted Flamethrower", "Explosive Spears", "Front Ram"]
+	var ids := [0, VehicleAttachments.Mount.BURNER, VehicleAttachments.Mount.RACK, VehicleAttachments.Mount.RAM]
+	var detail := ["Only missing plates   ·   %d / 6 fitted" % rig.armor.size(), "Fill with a Jerry Can after assembly",
+		"Rack includes five spears", "Extra knockback at speed"]
+	for i in ids.size():
+		var id: int = ids[i]
+		var unavailable := rig.models.has(id)
+		if i == 0:
+			unavailable = true
+			for plate in VehicleAttachments.Mount.BURNER:
+				if not rig.models.has(plate):
+					unavailable = false
+		elif i == 2 and rig.fitted(id):
+			id = VehicleAttachments.Mount.RELOAD
+			detail[i] = "Build one replacement   ·   %d / 5 loaded" % rig.spears.size()
+			unavailable = rig.models.has(id) or rig.spears.size() == VehicleAttachments.MAX_SPEARS
+		var price := "%d Metal Scrap%s" % [rig.cost(id), " per plate" if i == 0 else ""]
+		var button := _button("%s   ·   %s\n%s" % [titles[i], price, detail[i]])
+		button.icon = load("res://resources/building/%s.svg" % titles[i].to_snake_case())
+		button.disabled = unavailable
+		button.pressed.connect(mount_requested.emit.bind(id))
+		rows.add_child(button)
+	var back := _button("‹   Vehicle parts")
+	back.pressed.connect(return_requested.emit)
+	rows.add_child(back)
+	notice.text = "Hold E nearby to build. Moving cancels unfinished work."

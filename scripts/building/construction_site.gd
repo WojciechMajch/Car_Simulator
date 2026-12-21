@@ -11,7 +11,8 @@ const DESCRIPTIONS := [
 	"Twin sliding doors in a reinforced frame."
 ]
 const COST := [5, 25, 20, 3, 4]
-const SIZE := [Vector3(2, 1.52, 0.9), Vector3(9, 4.6, 12), Vector3(9.6, 7.3, 2.4),
+const BAY_SCALE := Vector3(0.9, 1, 0.875)
+const SIZE := [Vector3(2, 1.52, 0.9), Vector3(9, 4.6, 12) * BAY_SCALE, Vector3(9.6, 7.3, 2.4),
 	Vector3(3, 2.3, 0.2), Vector3(3, 2.3, 0.2)]
 const PLAN := 1 << 22
 const SCRAP = preload("res://resources/items/metal_scrap.tres")
@@ -39,6 +40,8 @@ func setup(value: Piece) -> void:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	model = ConstructionArt.model(kind, material)
+	if kind == Piece.SHOP:
+		model.scale = BAY_SCALE
 	add_child(model)
 
 
@@ -108,6 +111,9 @@ func cancel(bag: PlayerInventory) -> String:
 
 
 func _box(size: Vector3, center: Vector3) -> CollisionShape3D:
+	if kind == Piece.SHOP and reservation != null:
+		size *= BAY_SCALE
+		center *= BAY_SCALE
 	var shape := BoxShape3D.new()
 	shape.size = size
 	var collider := CollisionShape3D.new()
@@ -139,7 +145,7 @@ func _finish() -> void:
 			for side in [-1, 1]:
 				_box(Vector3(0.25, 4.4, 12), Vector3(side * 4.375, 2.2, 0))
 				var lamp := OmniLight3D.new()
-				lamp.position = Vector3(0, 3.93, side * 3)
+				lamp.position = Vector3(0, 3.93, side * 3) * BAY_SCALE
 				lamp.light_color = Color("ffe6af")
 				lamp.omni_range = 6.5
 				lamp.distance_fade_enabled = true
@@ -216,4 +222,4 @@ func contains_vehicle(car: Node3D) -> bool:
 		return false
 	var bounds := body.shape.get_debug_mesh().get_aabb()
 	var local := global_transform.affine_inverse() * body.global_transform * bounds
-	return AABB(Vector3(-4.25, -0.45, -5.8), Vector3(8.5, 4.65, 11.8)).encloses(local)
+	return AABB(Vector3(-4.25, -0.45, -5.8) * BAY_SCALE, Vector3(8.5, 4.65, 11.8) * BAY_SCALE).encloses(local)
