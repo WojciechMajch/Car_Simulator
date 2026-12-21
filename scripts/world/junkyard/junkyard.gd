@@ -63,6 +63,8 @@ var _bay_markers: Array[Marker3D] = []
 var _refill: PackedFloat32Array = PackedFloat32Array()
 var _rng := RandomNumberGenerator.new()
 var _started: bool = false
+## Used engines on offer: [{"item": EngineDefinition, "state": Dictionary}].
+var engine_stock: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -82,6 +84,8 @@ func _ready() -> void:
 		_rng.seed = display_seed
 	else:
 		_rng.randomize()
+	for item: EngineDefinition in catalog.engines_for_sale:
+		engine_stock.append({"item": item, "state": item.used_state(_rng)})
 	var sign_label := get_node_or_null(^"Landmark/Board/Name") as Label3D
 	if sign_label != null:
 		sign_label.text = display_name.to_upper()
@@ -187,12 +191,21 @@ func sell_item(wallet: PlayerWallet, inventory: PlayerInventory, slot: int, amou
 		return "Nothing to sell"
 	if inventory.count_at(slot) < amount:
 		return "You only have %d" % inventory.count_at(slot)
-	var price: int = item_sell_price(item)
+	var price: int = slot_sell_price(inventory, slot)
 	if price <= 0:
 		return "The junkyard does not buy %s" % item.item_name
 	inventory.remove(slot, amount)
 	wallet.add(price * amount)
 	return ""
+
+
+## What this yard pays for one item from `slot`, by its state (an engine's
+## part conditions).
+func slot_sell_price(inventory: PlayerInventory, slot: int) -> int:
+	var item: ItemDefinition = inventory.item_at(slot)
+	if item == null:
+		return 0
+	return roundi(item_sell_price(item) * item.price_factor(inventory.state_at(slot)))
 
 
 ## Buys `amount` of `item` from the player, taken from any of their stacks
@@ -203,15 +216,18 @@ func sell_items(wallet: PlayerWallet, inventory: PlayerInventory, item: ItemDefi
 	var held: int = inventory.count_of(item)
 	if held < amount:
 		return "You only have %d" % held
-	var price: int = item_sell_price(item)
-	if price <= 0:
+	if item_sell_price(item) <= 0:
 		return "The junkyard does not buy %s" % item.item_name
 	var left: int = amount
+	var pays: int = 0
 	for slot: int in _slots_smallest_first(inventory, item):
-		left -= inventory.remove(slot, left)
+		var price: int = slot_sell_price(inventory, slot)
+		var taken: int = inventory.remove(slot, left)
+		pays += price * taken
+		left -= taken
 		if left == 0:
 			break
-	wallet.add(price * amount)
+	wallet.add(pays)
 	return ""
 
 
@@ -251,6 +267,46 @@ func sell_all_scrap(wallet: PlayerWallet, inventory: PlayerInventory) -> String:
 		if not problem.is_empty():
 			return problem
 	return ""
+
+
+# --- Engines ----------------------------------------------------------------
+
+## What the used engine at `index` in `engine_stock` costs, by its parts.
+func engine_price(index: int) -> int:
+	if index < 0 or index >= engine_stock.size():
+		return 0
+	var offer: Dictionary = engine_stock[index]
+	var item: EngineDefinition = offer["item"]
+	return roundi(item_buy_price(item) * item.price_factor(offer["state"]))
+
+
+## Sells the used engine at `index`. It goes into the inventory, or, when that
+## is full, onto the ground in the red zone. Another used engine of the same
+## type takes its place on offer.
+func buy_engine(wallet: PlayerWallet, inventory: PlayerInventory, index: int) -> String:
+	if wallet == null or inventory == null or index < 0 or index >= engine_stock.size():
+		return "Nothing to buy"
+	var offer: Dictionary = engine_stock[index]
+	var item: EngineDefinition = offer["item"]
+	if not wallet.try_spend(engine_price(index)):
+		return ERR_FUNDS
+	if not inventory.try_add(item, 1, offer["state"]):
+		drop_in_transaction_zone(item, offer["state"])
+	engine_stock[index] = {"item": item, "state": item.used_state(_rng)}
+	return ""
+
+
+## Puts `item` down as a pickup at the handover spot in the red zone.
+func drop_in_transaction_zone(item: ItemDefinition, state: Dictionary) -> PartPickup:
+	var pickup := PartPickup.new()
+	pickup.item = item
+	pickup.state = state
+	pickup.name = "Bought%s" % item.resource_path.get_file().get_basename().to_pascal_case()
+	add_child(pickup, true)
+	var spot: Transform3D = get_handover_transform()
+	# Beside the handover spot, so a car delivered there does not land on it.
+	pickup.global_position = spot.origin + spot.basis.x.normalized() * 3.0 + Vector3.UP * 0.1
+	return pickup
 
 
 func _slots_smallest_first(inventory: PlayerInventory, item: ItemDefinition) -> Array[int]:

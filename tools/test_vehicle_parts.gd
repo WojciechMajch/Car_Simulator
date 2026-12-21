@@ -43,8 +43,6 @@ func run() -> void:
 	check(service != null, "parts service in the scene")
 
 	# --- Every vehicle is wired ---------------------------------------------------
-	var hooded: Array[String] = ["res://vehicles/kingsley_eldoro.tscn", "res://vehicles/volkswerk_passant.tscn",
-		"res://vehicles/crawford_homestead.tscn"]
 	for vehicle: Node in scene.find_children("*", "RigidBody3D", true, false):
 		var drivetrain := vehicle.get("drivetrain") as Drivetrain
 		if drivetrain == null:
@@ -54,11 +52,15 @@ func run() -> void:
 		check(state != null and rig != null and drivetrain.modifiers == state, "%s has parts wired into its drivetrain" % vehicle.name)
 		if state == null:
 			continue
-		var expected_cylinders: int = 6 if vehicle.scene_file_path.ends_with("eldoro.tscn") or vehicle.scene_file_path.ends_with("homestead.tscn") else 4
-		check(state.cylinders == expected_cylinders and state.get_slots().size() == 8 + expected_cylinders,
-			"%s has %d cylinders: one spark plug slot each, 8 other slots" % [vehicle.name, expected_cylinders])
+		# Cylinders and slots come from the fitted engine (diesels have no ignition parts).
+		var mount := VehiclePartsService.mount_of(vehicle)
+		var engine: EngineDefinition = mount.engine_item if mount != null else null
+		var expected_cylinders: int = engine.cylinders if engine != null else 4
+		var expected_slots: int = engine.part_ids().size() if engine != null else 8 + expected_cylinders
+		check(state.cylinders == expected_cylinders and state.get_slots().size() == expected_slots,
+			"%s has %d cylinders and %d slots" % [vehicle.name, expected_cylinders, expected_slots])
 		if true:
-			var real_hood: bool = hooded.has(vehicle.scene_file_path)
+			var real_hood: bool = vehicle.get_node_or_null(^"Hood") is VehicleHood
 			check((rig.access is VehicleServicePoint) != real_hood and rig.uses_engine_model == real_hood,
 				"%s uses %s" % [vehicle.name, "its hood and engine model" if real_hood else "a service point"])
 		var wear: VehiclePartsWear = service.wear_for(vehicle)
@@ -67,7 +69,7 @@ func run() -> void:
 		else:
 			check(state.overall_condition() < 1.0, "%s starts with worn or missing parts" % vehicle.name)
 			var again := VehiclePartsState.new()
-			again.setup(state.layout, 1, state.cylinders)
+			again.setup(state.layout, 1, state.cylinders, state.is_diesel)
 			again.apply_wear(wear, state.parts_seed)
 			var same: bool = true
 			for slot: VehiclePartSlot in state.get_slots():
@@ -241,7 +243,8 @@ func run() -> void:
 		and inventory.count_at(4) == 1, "part goes to the free slot as a single item")
 
 	# --- Service point on a car without a hood ------------------------------------
-	var billiard := scene.get_node(^"Billiard") as RigidBody3D
+	# The sedan is the one car without a hood: it gets a service point.
+	var billiard := scene.get_node(^"Car") as RigidBody3D
 	VehicleOwnership.set_owner_id(billiard, me)
 	billiard.freeze = true
 	var point_rig := VehiclePartsRig.of(billiard)
@@ -667,7 +670,8 @@ func run() -> void:
 
 	# --- Battery uses the engine model's mesh ---------------------------------------
 	var battery_meshes: int = 0
-	for path: String in hooded:
+	for path: String in ["res://vehicles/kingsley_eldoro.tscn", "res://vehicles/volkswerk_passant.tscn",
+			"res://vehicles/crawford_homestead.tscn"]:
 		var bay_car: Node = null
 		for node: Node in scene.find_children("*", "RigidBody3D", true, false):
 			if node.scene_file_path == path:

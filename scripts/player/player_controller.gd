@@ -31,6 +31,9 @@ extends CharacterBody3D
 ## motion and no visible body. Set by VehicleInteraction.
 var active: bool = true
 var controls_locked: bool = false
+## Scales walking and running while the player carries something heavy
+## (set by PlayerEquipment from the inventory).
+var carry_speed_factor: float = 1.0
 
 
 func _ready() -> void:
@@ -56,7 +59,7 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and Input.is_action_just_pressed("foot_jump"):
 		velocity.y = jump_speed
 
-	var speed_limit: float = run_speed if Input.is_action_pressed("foot_run") else walk_speed
+	var speed_limit: float = (run_speed if Input.is_action_pressed("foot_run") else walk_speed) * carry_speed_factor
 	var direction: Vector3 = _get_camera_relative_direction()
 	var horizontal: Vector3 = Vector3(velocity.x, 0.0, velocity.z)
 	var blend: float = clampf(acceleration * delta, 0.0, 1.0)

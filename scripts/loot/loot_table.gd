@@ -29,8 +29,8 @@ func roll(rng: RandomNumberGenerator) -> Array[Dictionary]:
 		found.append({
 			"item": entry.item,
 			"count": rng.randi_range(entry.min_count, maxi(entry.min_count, entry.max_count)),
-			# Stackable finds carry no state; parts keep their condition.
-			"state": {"condition": condition} if entry.item.max_stack == 1 else {},
+			# Stackable finds carry no state; parts keep their condition, engines their parts.
+			"state": entry.item.loot_state(condition, rng),
 		})
 	return found
 

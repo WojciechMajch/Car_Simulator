@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EngineDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory/engine_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://resources/engines/inline_4.tres" id="2_specs"]
+[ext_resource type="PackedScene" path="res://Models/Inline_4_Engine/Inline_4_Engine.gltf" id="3_model"]
+[ext_resource type="Texture2D" path="res://resources/items/icons/engine_i4.png" id="7_icon"]
+[ext_resource type="PackedScene" path="res://scripts/audio/engine_audio.tscn" id="4_engine_audio"]
+[ext_resource type="PackedScene" path="res://scripts/audio/acceleration_audio.tscn" id="5_acceleration_audio"]
+[ext_resource type="PackedScene" path="res://scripts/audio/hard_acceleration_audio.tscn" id="6_hard_acceleration_audio"]
+
+[resource]
+script = ExtResource("1")
+item_name = "Inline 4 Engine"
+icon = ExtResource("7_icon")
+max_stack = 1
+buy_price = 1300
+sell_price = 585
+carry_speed_factor = 0.6
+engine_type = &"i4"
+engine_specs = ExtResource("2_specs")
+engine_model = ExtResource("3_model")
+cylinders = 4
+diesel = false
+engine_audio = ExtResource("4_engine_audio")
+acceleration_audio = ExtResource("5_acceleration_audio")
+hard_acceleration_audio = ExtResource("6_hard_acceleration_audio")
+metadata/model = "res://Models/Inline_4_Engine/Inline_4_Engine.gltf"

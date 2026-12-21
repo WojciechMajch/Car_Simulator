@@ -38,7 +38,21 @@ func _ready() -> void:
 	for slot: int in mini(inventory.slot_count, starting_items.size()):
 		inventory.put(slot, starting_items[slot])
 	inventory.selection_changed.connect(_equip_selected)
+	inventory.slots_changed.connect(_update_carry_speed)
 	_equip_selected()
+	_update_carry_speed()
+
+
+## The heaviest item carried sets the walking speed (an engine slows you down).
+func _update_carry_speed() -> void:
+	if _player_controller == null:
+		return
+	var factor: float = 1.0
+	for slot: int in inventory.slot_count:
+		var item: ItemDefinition = inventory.item_at(slot)
+		if item != null:
+			factor = minf(factor, item.carry_speed_factor)
+	_player_controller.carry_speed_factor = factor
 
 
 func set_on_foot(value: bool) -> void:

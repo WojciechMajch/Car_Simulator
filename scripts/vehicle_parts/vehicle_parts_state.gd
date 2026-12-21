@@ -52,6 +52,8 @@ var _wear_seconds: float = 0.0
 var _hot_seconds: float = 0.0
 var _wear_clock: float = 0.0
 var cylinders: int = 4
+## False after the engine was pulled: no slots, and the car will not start.
+var has_engine: bool = true
 ## Seed for this vehicle's random effects, so they replay the same everywhere.
 var parts_seed: int = 0
 ## Engine temperature in °C.
@@ -85,16 +87,56 @@ func setup(
 	is_diesel = diesel_engine
 	wear_rate_multiplier = DIESEL_WEAR_RATE_MULTIPLIER if is_diesel else 1.0
 	cylinders = cylinder_count if cylinder_count > 0 else (layout.default_cylinders if layout != null else 4)
+	has_engine = true
+	_slots = expand_layout(layout, cylinders, is_diesel)
+	_conditions.clear()
+	for slot: VehiclePartSlot in _slots:
+		_conditions[slot.id] = 100.0
+
+
+## The slots `layout` makes on an engine with `cylinder_count` cylinders
+## (per-cylinder slots become one each; diesels have no ignition parts).
+static func expand_layout(value: VehiclePartsLayout, cylinder_count: int, diesel_engine: bool) -> Array[VehiclePartSlot]:
+	var out: Array[VehiclePartSlot] = []
+	if value == null:
+		return out
+	for slot: VehiclePartSlot in value.slots:
+		if diesel_engine and DIESEL_IGNITION_PARTS.has(slot.id):
+			continue
+		out.append_array(slot.expand(cylinder_count))
+	return out
+
+
+# --- Whole engine -----------------------------------------------------------------
+
+## Takes the engine out with all its parts: returns their conditions
+## ({slot_id: %}, missing parts left out) and leaves the car with no slots.
+func remove_engine() -> Dictionary:
+	var parts: Dictionary = _conditions.duplicate()
+	has_engine = false
 	_slots.clear()
 	_conditions.clear()
-	if layout == null:
-		return
-	for slot: VehiclePartSlot in layout.slots:
-		if is_diesel and DIESEL_IGNITION_PARTS.has(slot.id):
-			continue
-		for each: VehiclePartSlot in slot.expand(cylinders):
-			_slots.append(each)
-			_conditions[each.id] = 100.0
+	temperature = AMBIENT_TEMP
+	_overheat_lock = false
+	_misfiring = false
+	clear_smoke()
+	changed.emit(&"")
+	return parts
+
+
+## Puts an engine in: its slots (from the cylinder count and fuel) and the
+## conditions it carried. Slots without a condition are missing parts.
+func install_engine(cylinder_count: int, diesel_engine: bool, parts: Dictionary) -> void:
+	is_diesel = diesel_engine
+	wear_rate_multiplier = DIESEL_WEAR_RATE_MULTIPLIER if is_diesel else 1.0
+	cylinders = maxi(cylinder_count, 1)
+	has_engine = true
+	_slots = expand_layout(layout, cylinders, is_diesel)
+	_conditions.clear()
+	for slot: VehiclePartSlot in _slots:
+		if parts.has(slot.id):
+			_conditions[slot.id] = clampf(float(parts[slot.id]), 0.0, 100.0)
+	changed.emit(&"")
 
 
 func get_slots() -> Array[VehiclePartSlot]:
@@ -190,8 +232,11 @@ func fitted_wear(group: StringName) -> float:
 	return worst
 
 
-## Average condition as 0..1, missing parts counting as 0. 1 for a perfect car.
+## Average condition as 0..1, missing parts counting as 0. 1 for a perfect car,
+## 0 without an engine.
 func overall_condition() -> float:
+	if not has_engine:
+		return 0.0
 	if _slots.is_empty():
 		return 1.0
 	var total: float = 0.0
@@ -207,6 +252,8 @@ func value_factor() -> float:
 
 ## Short state for a price sign: "Condition 63% · Battery missing".
 func summary() -> String:
+	if not has_engine:
+		return "No engine"
 	var missing: Array[String] = []
 	var groups: Array[StringName] = []
 	for slot: VehiclePartSlot in _slots:
@@ -230,6 +277,8 @@ func summary() -> String:
 
 ## Why the engine will not start ("" when it will).
 func start_problem() -> String:
+	if not has_engine:
+		return "No engine"
 	if not has_part(&"battery"):
 		return "Battery missing"
 	if get_condition(&"battery") < effects.dead_battery:
@@ -330,6 +379,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var engine: CarEngine = drivetrain.engine
 	var running: bool = drivetrain.is_engine_running()
+	if running and not has_engine:
+		engine.stall()
 	simulate(delta, running, clampf(engine.get_rpm() / maxf(engine.redline_rpm, 1.0), 0.0, 1.0))
 	if running and not _stall_reason.is_empty():
 		engine.stall()

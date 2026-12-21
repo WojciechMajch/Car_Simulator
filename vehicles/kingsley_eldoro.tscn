@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_car"]
 [ext_resource type="PackedScene" uid="uid://1ibgntnb0nyf" path="res://Models/Kingsley_Eldoro/Kingsley_Eldoro.gltf" id="2_model"]
@@ -15,6 +15,9 @@
 [ext_resource type="Script" uid="uid://dorwkkjv0mjpk" path="res://scripts/vehicle/driver_seat.gd" id="10_seat"]
 [ext_resource type="Script" path="res://scripts/vehicle/vehicle_trunk.gd" id="11_trunk"]
 [ext_resource type="Script" path="res://scripts/fuel/vehicle_fuel.gd" id="12_fuel"]
+[ext_resource type="Resource" path="res://resources/items/engines/engine_i6.tres" id="engine_item"]
+[ext_resource type="Resource" path="res://resources/vehicles/engine_fits/kingsley_eldoro.tres" id="engine_fit"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_engine_bay.gd" id="engine_bay"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_body"]
 friction = 0.35
@@ -41,11 +44,17 @@ wheels = [NodePath("car_model/Wheel_1"), NodePath("car_model/Wheel_2"), NodePath
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 1.054, 0)
 
 [node name="EngineMount" type="Marker3D" parent="car_model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.85, -0.4, -0.08)
 script = ExtResource("15_engine_mount")
 engine_model = ExtResource("14_engine_model")
-engine_model_transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, -1.16, 0.1, 1.438)
+engine_item = ExtResource("engine_item")
+fit = ExtResource("engine_fit")
+engine_model_transform = Transform3D(0.9288938, 0, 0, 0, 0.9288938, 0, 0, 0, 0.9288938, 0.41652203, -0.14846833, 2.0575233)
 cast_engine_shadows = false
+
+[node name="EngineBay" type="Marker3D" parent="car_model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.847, -0.430, -0.072)
+script = ExtResource("engine_bay")
+size = Vector3(2.679, 0.578, 1.661)
 
 [node name="MountPoints" type="Node3D" parent="."]
 [node name="FuelTank" type="Marker3D" parent="."]
