@@ -16,9 +16,25 @@ extends Resource
 ## Scrap is priced by each junkyard's scrap multiplier.
 @export var is_scrap: bool = false
 
+@export_group("Carrying")
+## Walking speed while this item is in the player's inventory (1 = no effect).
+## Heavy items such as whole engines slow the carrier down.
+@export_range(0.2, 1.0, 0.05) var carry_speed_factor: float = 1.0
+
 
 func create_state() -> Dictionary:
 	return {}
+
+
+## Scales the buy and sell price for one item by its state (1 = list price).
+func price_factor(_state: Dictionary) -> float:
+	return 1.0
+
+
+## Item state for a find in condition `condition` (%). Single items keep their
+## condition; stackable ones carry no state.
+func loot_state(condition: float, _rng: RandomNumberGenerator) -> Dictionary:
+	return {"condition": condition} if max_stack == 1 else {}
 
 
 func equip(

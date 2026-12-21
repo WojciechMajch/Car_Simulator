@@ -37,6 +37,11 @@ const ITEMS: Dictionary = {
 	"res://resources/items/parts/piston.tres": "model",
 	"res://resources/items/parts/battery.tres": "model",
 	"res://resources/items/parts/radiator.tres": "model",
+	"res://resources/items/engines/engine_i3.tres": "model",
+	"res://resources/items/engines/engine_i4.tres": "model",
+	"res://resources/items/engines/engine_i6.tres": "model",
+	"res://resources/items/engines/engine_v6.tres": "model",
+	"res://resources/items/engines/engine_v8.tres": "model",
 }
 
 var _viewport: SubViewport

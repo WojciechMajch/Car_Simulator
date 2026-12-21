@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="EngineDefinition" format=3]
+
+[ext_resource type="Script" path="res://scripts/inventory/engine_definition.gd" id="1"]
+[ext_resource type="Resource" path="res://resources/engines/v8.tres" id="2_specs"]
+[ext_resource type="PackedScene" path="res://Models/V8_Engine/V8_Engine.gltf" id="3_model"]
+[ext_resource type="Texture2D" path="res://resources/items/icons/engine_v8.png" id="7_icon"]
+[ext_resource type="PackedScene" path="res://scripts/audio/v8_engine_audio.tscn" id="4_engine_audio"]
+[ext_resource type="PackedScene" path="res://scripts/audio/v8_acceleration_audio.tscn" id="5_acceleration_audio"]
+[ext_resource type="PackedScene" path="res://scripts/audio/v8_hard_acceleration_audio.tscn" id="6_hard_acceleration_audio"]
+
+[resource]
+script = ExtResource("1")
+item_name = "V8 Diesel Engine"
+icon = ExtResource("7_icon")
+max_stack = 1
+buy_price = 3600
+sell_price = 1620
+carry_speed_factor = 0.6
+engine_type = &"v8"
+engine_specs = ExtResource("2_specs")
+engine_model = ExtResource("3_model")
+cylinders = 8
+diesel = true
+engine_audio = ExtResource("4_engine_audio")
+acceleration_audio = ExtResource("5_acceleration_audio")
+hard_acceleration_audio = ExtResource("6_hard_acceleration_audio")
+metadata/model = "res://Models/V8_Engine/V8_Engine.gltf"
