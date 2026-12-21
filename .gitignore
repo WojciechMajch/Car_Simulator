@@ -3,10 +3,10 @@
 /android/
 
 # Generated import metadata
-.import
+*.import
 
 # Temporary files
-.tmp
-.bak
+*.tmp
+*.bak
 .DS_Store
 Thumbs.db
