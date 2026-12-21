@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene format=3 uid="uid://cqudf52g21y1h"]
 
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_car"]
 [ext_resource type="PackedScene" uid="uid://d0c2cld6itg7i" path="res://Models/Car_model.glb" id="2_model"]
@@ -10,59 +10,59 @@
 [ext_resource type="PackedScene" uid="uid://bdq4hm2xk8rta" path="res://scripts/audio/hard_acceleration_audio.tscn" id="8_hard"]
 [ext_resource type="Script" uid="uid://rw0irfl17gdc" path="res://CameraFollowCar.gd" id="9_cam"]
 [ext_resource type="Script" uid="uid://dorwkkjv0mjpk" path="res://scripts/vehicle/driver_seat.gd" id="10_seat"]
-[ext_resource type="Script" path="res://scripts/vehicle/vehicle_trunk.gd" id="11_trunk"]
-[ext_resource type="Script" path="res://scripts/fuel/vehicle_fuel.gd" id="12_fuel"]
+[ext_resource type="Script" uid="uid://na3gpa0pykvc" path="res://scripts/vehicle/vehicle_trunk.gd" id="11_trunk"]
+[ext_resource type="Script" uid="uid://taqb1mtljcaj" path="res://scripts/fuel/vehicle_fuel.gd" id="12_fuel"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_body"]
 friction = 0.29
 bounce = 0.24
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_chassis"]
-points = PackedVector3Array(-0.66, -0.87, -1.482, -0.5214, -0.87, -2.054, -1.0, -0.4785, -1.482, -0.79, -0.4785, -2.6, -1.0, 0.1914, -1.482, -0.79, 0.1914, -2.6, -0.76, 0.6699, -1.482, -0.6004, 0.6699, -2.054, -0.4, 0.87, -1.482, -0.316, 0.87, -2.054, -0.66, -0.87, 1.482, -0.5214, -0.87, 2.054, -1.0, -0.4785, 1.482, -0.79, -0.4785, 2.6, -1.0, 0.1914, 1.482, -0.79, 0.1914, 2.6, -0.76, 0.6699, 1.482, -0.6004, 0.6699, 2.054, -0.4, 0.87, 1.482, -0.316, 0.87, 2.054, 0.66, -0.87, -1.482, 0.5214, -0.87, -2.054, 1.0, -0.4785, -1.482, 0.79, -0.4785, -2.6, 1.0, 0.1914, -1.482, 0.79, 0.1914, -2.6, 0.76, 0.6699, -1.482, 0.6004, 0.6699, -2.054, 0.4, 0.87, -1.482, 0.316, 0.87, -2.054, 0.66, -0.87, 1.482, 0.5214, -0.87, 2.054, 1.0, -0.4785, 1.482, 0.79, -0.4785, 2.6, 1.0, 0.1914, 1.482, 0.79, 0.1914, 2.6, 0.76, 0.6699, 1.482, 0.6004, 0.6699, 2.054, 0.4, 0.87, 1.482, 0.316, 0.87, 2.054)
+points = PackedVector3Array(-0.66, -0.87, -1.482, -0.5214, -0.87, -2.054, -1, -0.4785, -1.482, -0.79, -0.4785, -2.6, -1, 0.1914, -1.482, -0.79, 0.1914, -2.6, -0.76, 0.6699, -1.482, -0.6004, 0.6699, -2.054, -0.4, 0.87, -1.482, -0.316, 0.87, -2.054, -0.66, -0.87, 1.482, -0.5214, -0.87, 2.054, -1, -0.4785, 1.482, -0.79, -0.4785, 2.6, -1, 0.1914, 1.482, -0.79, 0.1914, 2.6, -0.76, 0.6699, 1.482, -0.6004, 0.6699, 2.054, -0.4, 0.87, 1.482, -0.316, 0.87, 2.054, 0.66, -0.87, -1.482, 0.5214, -0.87, -2.054, 1, -0.4785, -1.482, 0.79, -0.4785, -2.6, 1, 0.1914, -1.482, 0.79, 0.1914, -2.6, 0.76, 0.6699, -1.482, 0.6004, 0.6699, -2.054, 0.4, 0.87, -1.482, 0.316, 0.87, -2.054, 0.66, -0.87, 1.482, 0.5214, -0.87, 2.054, 1, -0.4785, 1.482, 0.79, -0.4785, 2.6, 1, 0.1914, 1.482, 0.79, 0.1914, 2.6, 0.76, 0.6699, 1.482, 0.6004, 0.6699, 2.054, 0.4, 0.87, 1.482, 0.316, 0.87, 2.054)
 
-[node name="Sedan" type="RigidBody3D" node_paths=PackedStringArray("paired_wheel_source", "drivetrain", "engine_audio", "acceleration_audio", "hard_acceleration_audio")]
+[node name="Sedan" type="RigidBody3D" unique_id=1833400925 node_paths=PackedStringArray("drivetrain", "engine_audio", "acceleration_audio", "hard_acceleration_audio", "paired_wheel_source")]
 physics_material_override = SubResource("PhysicsMaterial_body")
-linear_damp_mode = 1
 continuous_cd = true
+linear_damp_mode = 1
 script = ExtResource("1_car")
 stats = ExtResource("3_stats")
 engine_specs = ExtResource("4_specs")
-front_axle = Vector3(0.86, 1.955, -1.53)
-rear_axle = Vector3(0.86, 1.955, 1.58)
-paired_wheel_source = NodePath("car_model/FBX_Root/Car/wheels")
 drivetrain = NodePath("Drivetrain")
 engine_audio = NodePath("EngineAudio")
 acceleration_audio = NodePath("AccelerationAudio")
 hard_acceleration_audio = NodePath("HardAccelerationAudio")
+paired_wheel_source = NodePath("car_model/FBX_Root/Car/wheels")
 
-[node name="car_model" parent="." instance=ExtResource("2_model")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2940884, 0)
+[node name="car_model" parent="." unique_id=2004015470 instance=ExtResource("2_model")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.27766466, 2.2054844, -0.20644188)
 
-[node name="MountPoints" type="Node3D" parent="."]
-[node name="FuelTank" type="Marker3D" parent="."]
+[node name="MountPoints" type="Node3D" parent="." unique_id=212687648]
+
+[node name="FuelTank" type="Marker3D" parent="." unique_id=751157144]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.1, -0.5)
 script = ExtResource("12_fuel")
-[node name="Trunk" type="Marker3D" parent="."]
+
+[node name="Trunk" type="Marker3D" parent="." unique_id=619023958]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 2.45)
 script = ExtResource("11_trunk")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=294764953]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.1, 0)
 shape = SubResource("ConvexPolygonShape3D_chassis")
 
-[node name="DriverSeat" type="Marker3D" parent="."]
+[node name="DriverSeat" type="Marker3D" parent="." unique_id=1686218020]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 2.6, -0.3)
 script = ExtResource("10_seat")
 
-[node name="Drivetrain" parent="." instance=ExtResource("5_dtrn")]
+[node name="Drivetrain" parent="." unique_id=1910016184 instance=ExtResource("5_dtrn")]
 
-[node name="EngineAudio" parent="." instance=ExtResource("6_eng")]
+[node name="EngineAudio" parent="." unique_id=1156636945 instance=ExtResource("6_eng")]
 
-[node name="AccelerationAudio" parent="." instance=ExtResource("7_acc")]
+[node name="AccelerationAudio" parent="." unique_id=1345866127 instance=ExtResource("7_acc")]
 
-[node name="HardAccelerationAudio" parent="." instance=ExtResource("8_hard")]
+[node name="HardAccelerationAudio" parent="." unique_id=1687047773 instance=ExtResource("8_hard")]
 
-[node name="DrivingCamera" type="Camera3D" parent="."]
+[node name="DrivingCamera" type="Camera3D" parent="." unique_id=1162045237]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 5)
 script = ExtResource("9_cam")
 offset = Vector3(0, 4, 5)
