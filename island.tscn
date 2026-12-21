@@ -29,6 +29,8 @@
 [ext_resource type="PackedScene" path="res://scenes/salvage/scrap_spawn_manager.tscn" id="scrap_spawns"]
 [ext_resource type="Resource" path="res://resources/loot/wreck_loot.tres" id="wreck_loot"]
 
+[ext_resource type="Script" path="res://scripts/building/construction.gd" id="construction"]
+
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
 height = 1.8
@@ -210,3 +212,6 @@ world = NodePath("../IslandWorld")
 wreck_table = ExtResource("wreck_loot")
 poi_table = ExtResource("poi_loot")
 rich_table = ExtResource("rich_loot")
+
+[node name="Construction" type="Node3D" parent="."]
+script = ExtResource("construction")
