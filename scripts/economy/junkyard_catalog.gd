@@ -6,6 +6,8 @@ extends Resource
 @export var vehicles: Array[JunkyardVehicleOffer] = []
 ## Items sold at the counter. Any inventory item with a sell price can be sold.
 @export var items_for_sale: Array[ItemDefinition] = []
+## Used engines sold at the counter, each with random part conditions.
+@export var engines_for_sale: Array[EngineDefinition] = []
 ## Paid for an owned car whose scene is not in `vehicles`.
 @export_range(0, 1000000, 10, "or_greater", "suffix:$") var default_vehicle_sell_price: int = 400
 ## Asked for such a car once it is on display.

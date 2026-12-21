@@ -11,6 +11,10 @@
 [ext_resource type="Resource" path="res://resources/items/parts/piston.tres" id="piston"]
 [ext_resource type="Resource" path="res://resources/items/parts/radiator.tres" id="radiator"]
 [ext_resource type="Resource" path="res://resources/items/parts/spark_plug.tres" id="spark_plug"]
+[ext_resource type="Resource" path="res://resources/items/engines/engine_i4.tres" id="engine_i4"]
+[ext_resource type="Resource" path="res://resources/items/engines/engine_i6.tres" id="engine_i6"]
+[ext_resource type="Resource" path="res://resources/items/engines/engine_v6.tres" id="engine_v6"]
+[ext_resource type="Resource" path="res://resources/items/engines/engine_v8.tres" id="engine_v8"]
 
 [sub_resource type="Resource" id="e_spark_plug"]
 script = ExtResource("2")
@@ -75,6 +79,34 @@ weight = 5.0
 min_condition = 35.0
 max_condition = 95.0
 
+[sub_resource type="Resource" id="e_engine_i4"]
+script = ExtResource("2")
+item = ExtResource("engine_i4")
+weight = 0.4
+min_condition = 35.0
+max_condition = 80.0
+
+[sub_resource type="Resource" id="e_engine_i6"]
+script = ExtResource("2")
+item = ExtResource("engine_i6")
+weight = 0.3
+min_condition = 35.0
+max_condition = 80.0
+
+[sub_resource type="Resource" id="e_engine_v6"]
+script = ExtResource("2")
+item = ExtResource("engine_v6")
+weight = 0.2
+min_condition = 35.0
+max_condition = 80.0
+
+[sub_resource type="Resource" id="e_engine_v8"]
+script = ExtResource("2")
+item = ExtResource("engine_v8")
+weight = 0.1
+min_condition = 35.0
+max_condition = 80.0
+
 [resource]
 script = ExtResource("1")
-entries = Array[ExtResource("2")]([SubResource("e_spark_plug"), SubResource("e_oil_filter"), SubResource("e_air_filter"), SubResource("e_cable"), SubResource("e_ignition_coil"), SubResource("e_battery"), SubResource("e_radiator"), SubResource("e_fuel_injector"), SubResource("e_piston")])
+entries = Array[ExtResource("2")]([SubResource("e_spark_plug"), SubResource("e_oil_filter"), SubResource("e_air_filter"), SubResource("e_cable"), SubResource("e_ignition_coil"), SubResource("e_battery"), SubResource("e_radiator"), SubResource("e_fuel_injector"), SubResource("e_piston"), SubResource("e_engine_i4"), SubResource("e_engine_i6"), SubResource("e_engine_v6"), SubResource("e_engine_v8")])

@@ -171,8 +171,26 @@ func buy(item: ItemDefinition) -> String:
 
 func sell(slot: int) -> String:
 	var item: ItemDefinition = inventory.item_at(slot)
-	var done: String = "Sold %s for %s" % [item.item_name, PlayerWallet.format(junkyard.item_sell_price(item))] if item != null else ""
+	var done: String = "Sold %s for %s" % [item.item_name, PlayerWallet.format(junkyard.slot_sell_price(inventory, slot))] if item != null else ""
 	return _report(junkyard.sell_item(wallet, inventory, slot), done)
+
+
+## Buys the used engine at `index` of the yard's engine stock.
+func buy_engine(index: int) -> String:
+	var item: ItemDefinition = junkyard.engine_stock[index]["item"]
+	var fits: bool = inventory.space_for(item) > 0
+	return _report(junkyard.buy_engine(wallet, inventory, index),
+		"Bought %s" % item.item_name if fits else "Bought %s · it waits in the red zone" % item.item_name)
+
+
+## Asks to sell the one item in `slot` (engines: each priced by its parts).
+func request_sell_slot(slot: int) -> String:
+	var item: ItemDefinition = inventory.item_at(slot)
+	var price: int = junkyard.slot_sell_price(inventory, slot)
+	if item == null or price <= 0:
+		return _report("Nothing to sell", "")
+	_pending = {"slot": slot, "item": item}
+	return _ask("Sell %s for %s?" % [item.item_name, PlayerWallet.format(price)])
 
 
 ## Asks to sell `amount` of `item` (clamped to what the player holds). Nothing
@@ -206,6 +224,8 @@ func request_sell_all_scrap() -> String:
 func pending_total() -> int:
 	if _pending.has("scrap"):
 		return junkyard.scrap_quote(inventory)
+	if _pending.has("slot"):
+		return junkyard.slot_sell_price(inventory, int(_pending["slot"]))
 	if _pending.has("item"):
 		return junkyard.sell_quote(_pending["item"], int(_pending["amount"]))
 	return 0
@@ -224,6 +244,11 @@ func confirm() -> String:
 	cancel()
 	if sale.has("scrap"):
 		return _report(junkyard.sell_all_scrap(wallet, inventory), "Sold all scrap for %s" % PlayerWallet.format(pays))
+	if sale.has("slot"):
+		if inventory.item_at(int(sale["slot"])) != sale["item"]:
+			return _report("Nothing to sell", "")
+		return _report(junkyard.sell_item(wallet, inventory, int(sale["slot"])),
+			"Sold %s for %s" % [(sale["item"] as ItemDefinition).item_name, PlayerWallet.format(pays)])
 	var item: ItemDefinition = sale["item"]
 	var amount: int = int(sale["amount"])
 	_amounts.erase(item)
@@ -288,6 +313,16 @@ func _rebuild() -> void:
 		var button := _row(_buy_list, item, PlayerWallet.format(cost), "Buy")
 		button.disabled = not wallet.can_afford(cost)
 		button.pressed.connect(buy.bind(item))
+	if not junkyard.engine_stock.is_empty():
+		_buy_list.add_child(_label("USED ENGINES", 15, Color("#d9a95b")))
+	for index in junkyard.engine_stock.size():
+		var engine: EngineDefinition = junkyard.engine_stock[index]["item"]
+		var cost: int = junkyard.engine_price(index)
+		var condition: int = roundi(engine.condition(junkyard.engine_stock[index]["state"]) * 100.0)
+		var button := _row(_buy_list, engine, PlayerWallet.format(cost), "Buy")
+		(button.get_parent().get_child(1) as Label).text = "%s (%d%%)" % [engine.item_name, condition]
+		button.disabled = not wallet.can_afford(cost)
+		button.pressed.connect(buy_engine.bind(index))
 	_rebuild_sell_list()
 	_rebuild_vehicle()
 
@@ -310,17 +345,31 @@ func _rebuild_sell_list() -> void:
 	var kinds: Array[ItemDefinition] = []
 	for slot in inventory.slot_count:
 		var item: ItemDefinition = inventory.item_at(slot)
-		if item != null and not kinds.has(item):
+		if item is EngineDefinition:
+			_engine_sell_row(slot)
+		elif item != null and not kinds.has(item):
 			kinds.append(item)
 	for item: ItemDefinition in kinds:
 		_sell_row(item, inventory.count_of(item))
-	if kinds.is_empty():
+	if _sell_list.get_child_count() == 1:
 		_sell_list.add_child(_label("Your inventory is empty.", 14, Color("#c5b99d")))
 	# Drop a waiting sale the inventory no longer covers.
-	if _pending.has("item") and inventory.count_of(_pending["item"]) < int(_pending["amount"]):
+	if _pending.has("slot"):
+		if inventory.item_at(int(_pending["slot"])) != _pending["item"]:
+			cancel()
+	elif _pending.has("item") and inventory.count_of(_pending["item"]) < int(_pending["amount"]):
 		cancel()
 	elif _pending.has("scrap") and scrap_count == 0:
 		cancel()
+
+
+## One row per engine: each is priced by the condition of its parts.
+func _engine_sell_row(slot: int) -> void:
+	var engine := inventory.item_at(slot) as EngineDefinition
+	var condition: int = roundi(engine.condition(inventory.state_at(slot)) * 100.0)
+	var button := _row(_sell_list, engine, PlayerWallet.format(junkyard.slot_sell_price(inventory, slot)), "Sell")
+	(button.get_parent().get_child(1) as Label).text = "%s (%d%%)" % [engine.item_name, condition]
+	button.pressed.connect(request_sell_slot.bind(slot))
 
 
 func _sell_row(item: ItemDefinition, held: int) -> void:
