@@ -6,13 +6,14 @@ extends SceneTree
 ## prints one "BAY <car> <centre> <size>" line per car for its EngineBay marker.
 ##
 ## The bay, in car_model space (+X is forward):
-## - length: from the hood's rear edge (firewall) to just behind the grille;
-## - width: between the front wheels' inner faces;
-## - height: from the front axle up to the underside of the closed hood,
-##   found by casting rays at the hood's triangles.
+## - length: from the firewall (the hood's rear edge) to just behind the grille;
+## - width: between the front wheels' inner faces, centred on the car's axis;
+## - height: from the front axle (frame and engine mounts) up to the underside
+##   of the closed hood, found by casting rays at the hood's triangles.
 ## Every engine type allowed in a car gets the same scale (the largest that
-## lets the biggest allowed engine fit), so smaller engines look smaller; it
-## sits centred, on the bay floor.
+## lets the biggest allowed engine fit), so smaller engines look smaller. Each
+## engine stands on the bay floor, its back FIREWALL_GAP in front of the
+## firewall, its block (the crankshaft) on the car's centre line.
 
 const FIT_DIR := "res://resources/vehicles/engine_fits/"
 const ENGINES := {
@@ -34,6 +35,8 @@ const CARS := {
 	"rancher": [&"v8", &"i6", &"v6"],
 }
 const MARGIN: float = 0.04
+## Engine back to firewall.
+const FIREWALL_GAP: float = 0.015
 const HOOD_CLEARANCE: float = 0.03
 const FILL: float = 0.97
 
@@ -45,18 +48,23 @@ func _initialize() -> void:
 		root.add_child(scene)
 		var model := scene.get_node(^"car_model") as Node3D
 		var bay: AABB = measure_bay(scene, model)
+		var axis: float = bay.get_center().z
 		var sizes: Dictionary = {}
+		var cranks: Dictionary = {}
 		var scale: float = INF
 		for type: StringName in CARS[car]:
 			var box: AABB = engine_bounds(ENGINES[type])
+			var crank: float = engine_bounds(ENGINES[type], "Engine_Block").get_center().z
 			sizes[type] = box
-			scale = minf(scale, minf(bay.size.x / box.size.x, minf(bay.size.y / box.size.y, bay.size.z / box.size.z)) * FILL)
+			cranks[type] = crank
+			# Centred on the block, the wider side of the engine sets the width.
+			var half: float = maxf(crank - box.position.z, box.end.z - crank)
+			scale = minf(scale, minf(minf(bay.size.x / box.size.x, bay.size.y / box.size.y), bay.size.z * 0.5 / half) * FILL)
 		var fit := VehicleEngineFit.new()
 		for type: StringName in CARS[car]:
 			var box: AABB = sizes[type]
-			var centre := box.get_center() * scale
-			var origin := Vector3(bay.get_center().x - centre.x, bay.position.y + 0.005 - box.position.y * scale,
-				bay.get_center().z - centre.z)
+			var origin := Vector3(bay.position.x + FIREWALL_GAP - box.position.x * scale,
+				bay.position.y + 0.005 - box.position.y * scale, axis - float(cranks[type]) * scale)
 			fit.mounts[type] = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), origin)
 		ResourceSaver.save(fit, FIT_DIR + car + ".tres")
 		print("BAY %s %s %s scale %.3f" % [car, _v(bay.get_center()), _v(bay.size), scale])
@@ -68,11 +76,14 @@ static func _v(v: Vector3) -> String:
 	return "%.3f,%.3f,%.3f" % [v.x, v.y, v.z]
 
 
-## Bounds of an engine model at scale 1, in its own space.
-static func engine_bounds(path: String) -> AABB:
+## Bounds of an engine model at scale 1, in its own space (only meshes named
+## `only`, if given).
+static func engine_bounds(path: String, only: String = "") -> AABB:
 	var engine := (load(path) as PackedScene).instantiate() as Node3D
 	var box := AABB()
 	for node: Node in engine.find_children("*", "MeshInstance3D", true, false):
+		if not only.is_empty() and String(node.name) != only:
+			continue
 		var mesh := node as MeshInstance3D
 		var local := Transform3D.IDENTITY
 		var walk: Node = mesh
@@ -97,20 +108,26 @@ static func measure_bay(scene: Node3D, model: Node3D) -> AABB:
 		front.append(_bounds_in(wheel, model))
 	front.sort_custom(func(a: AABB, b: AABB) -> bool: return a.get_center().x > b.get_center().x)
 	front = front.slice(0, 2)
+	var z_mid: float = (front[0].get_center().z + front[1].get_center().z) * 0.5
 	var inner: float = INF
 	for wheel: AABB in front:
-		inner = minf(inner, wheel.position.z if wheel.get_center().z > 0.0 else -wheel.end.z)
+		inner = minf(inner, wheel.position.z - z_mid if wheel.get_center().z > z_mid else z_mid - wheel.end.z)
 	var axle: float = (front[0].get_center().y + front[1].get_center().y) * 0.5
 	var nose: float = hood_box.end.x
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		if String(node.name).to_lower().begins_with("gril"):
 			nose = minf(nose, _bounds_in(node as Node3D, model).position.x)
-	var x0: float = hood_box.position.x + MARGIN * 2.0
+	# The bay starts at the firewall: the box's back face is the firewall.
+	var x0: float = firewall_x(hood_box)
 	var x1: float = nose - MARGIN
-	var half: float = minf(inner - MARGIN, hood_box.size.z * 0.5 * 0.85)
-	var z_mid: float = hood_box.get_center().z
+	var half: float = minf(inner - MARGIN, hood_box.size.z * 0.5 * 0.85 - absf(z_mid - hood_box.get_center().z))
 	var top: float = hood_underside(hood, to_model, Rect2(x0, z_mid - half, x1 - x0, half * 2.0)) - HOOD_CLEARANCE
 	return AABB(Vector3(x0, axle, z_mid - half), Vector3(x1 - x0, top - axle, half * 2.0))
+
+
+## The firewall's x: the rear edge of the closed hood.
+static func firewall_x(hood_box: AABB) -> float:
+	return hood_box.position.x
 
 
 ## Lowest point of the closed hood over `area` (x, z), by vertical rays.

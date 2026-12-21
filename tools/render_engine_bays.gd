@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders every hooded car with its hood open, from the front and above, to
-## docs/engine_swap/<car>.png (and <car>_<type>.png for each other engine type
-## that fits). Needs a display (not --headless):
+## docs/engine_swap/<car>.png, and from the side to <car>_side.png (and
+## <car>_<type>.png for each other engine type that fits). Needs a display (not --headless):
 ##   godot --path . --resolution 960x640 -s tools/render_engine_bays.gd
 
 const OUT_DIR := "res://docs/engine_swap/"
@@ -55,6 +55,12 @@ func _run() -> void:
 		for i in 40:
 			await process_frame
 		_save("%s%s.png" % [OUT_DIR, car])
+		var side: Vector3 = (bay.get_parent() as Node3D).global_basis.z.normalized()
+		camera.look_at_from_position(centre + side * 2.4 + forward * 0.4 + Vector3.UP * 1.5, centre, Vector3.UP)
+		for i in 4:
+			await process_frame
+		_save("%s%s_side.png" % [OUT_DIR, car])
+		camera.look_at_from_position(centre + forward * 2.6 + Vector3.UP * 2.3, centre, Vector3.UP)
 		var mount := vehicle.find_child("EngineMount", true, false) as VehicleEngineMount
 		var original: EngineDefinition = mount.engine_item
 		for type: StringName in mount.fit.mounts:

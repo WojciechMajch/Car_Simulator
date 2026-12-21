@@ -48,12 +48,12 @@ script = ExtResource("15_engine_mount")
 engine_model = ExtResource("14_engine_model")
 engine_item = ExtResource("engine_item")
 fit = ExtResource("engine_fit")
-engine_model_transform = Transform3D(1.0571829, 0, 0, 0, 1.0571829, 0, 0, 0, 1.0571829, -0.3675816, -0.03474958, 2.2432775)
+engine_model_transform = Transform3D(0.8599727, 0, 0, 0, 0.8599727, 0, 0, 0, 0.8599727, -0.33471918, -0.15780647, 1.9762883)
 
 [node name="EngineBay" type="Marker3D" parent="car_model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.953, -0.348, 0.015)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.913, -0.348, 0.014)
 script = ExtResource("engine_bay")
-size = Vector3(1.822, 0.702, 1.506)
+size = Vector3(1.902, 0.702, 1.534)
 
 [node name="MountPoints" type="Node3D" parent="."]
 [node name="FuelTank" type="Marker3D" parent="."]

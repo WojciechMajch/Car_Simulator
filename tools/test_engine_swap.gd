@@ -67,12 +67,24 @@ func _check_bays() -> void:
 		check(mount.fit.allows(mount.engine_item.engine_type), "%s ships with an engine that fits it" % car)
 		var box: AABB = bay.bounds()
 		var hood := (vehicle.get_node(^"Hood") as VehicleHood).hood_mesh as MeshInstance3D
+		var firewall: float = Fit.firewall_x(Fit._relative(hood, model) * hood.get_aabb())
+		var axis: float = _front_axle_centre(vehicle, model)
+		var grille: float = INF
+		for node: Node in model.find_children("*", "MeshInstance3D", true, false):
+			if String(node.name).to_lower().begins_with("gril"):
+				grille = minf(grille, Fit._bounds_in(node as Node3D, model).position.x)
 		for type: StringName in mount.fit.mounts:
 			mount.install_engine(load(ENGINES[type]) as EngineDefinition)
 			var engine: AABB = _engine_box(mount, model)
 			var inside: bool = box.grow(EPSILON).encloses(engine)
 			check(inside, "%s: %s inside the engine bay (%s in %s)" % [car, type, engine, box])
 			check(engine.position.y - box.position.y < 0.05, "%s: %s sits on the bay floor (not floating)" % [car, type])
+			var gap: float = engine.position.x - firewall
+			check(gap >= 0.0 and gap <= 0.02, "%s: %s back against the firewall (gap %.3f m)" % [car, type, gap])
+			check(engine.end.x < grille, "%s: %s clear of the grille" % [car, type])
+			if String(type).begins_with("v"):
+				var crank: float = _block_centre_z(mount, model)
+				check(absf(crank - axis) <= 0.01, "%s: %s crankshaft on the centre line (off %.3f m)" % [car, type, crank - axis])
 			check(engine.size.x > box.size.x * 0.3 and engine.size.z > box.size.z * 0.3,
 				"%s: %s is not tiny in its bay" % [car, type])
 			# The closed hood: every ray down over the engine hits the hood above it.
@@ -86,6 +98,21 @@ func _check_bays() -> void:
 	sedan.free()
 	stage.queue_free()
 	await frames(2)
+
+
+## The car's centre line: midway between the front wheels.
+func _front_axle_centre(vehicle: Node, model: Node3D) -> float:
+	var wheels: Array[AABB] = []
+	for wheel: Node3D in vehicle.get("wheels"):
+		wheels.append(Fit._bounds_in(wheel, model))
+	wheels.sort_custom(func(a: AABB, b: AABB) -> bool: return a.get_center().x > b.get_center().x)
+	return (wheels[0].get_center().z + wheels[1].get_center().z) * 0.5
+
+
+## Centre of the engine block across the car: where the crankshaft runs.
+func _block_centre_z(mount: VehicleEngineMount, model: Node3D) -> float:
+	var block := mount.get_model().find_child("Engine_Block", true, false) as MeshInstance3D
+	return (model.global_transform.affine_inverse() * block.global_transform * block.get_aabb()).get_center().z
 
 
 func _engine_box(mount: VehicleEngineMount, model: Node3D) -> AABB:
