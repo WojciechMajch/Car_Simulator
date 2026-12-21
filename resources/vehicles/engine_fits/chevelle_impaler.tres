@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="VehicleEngineFit" format=3]
+
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_engine_fit.gd" id="1_o2ifp"]
+
+[resource]
+script = ExtResource("1_o2ifp")
+mounts = Dictionary[StringName, Transform3D]({
+&"i6": Transform3D(1.1013561, 0, 0, 0, 1.1013561, 0, 0, 0, 1.1013561, -0.0070610046, -0.040858813, 2.4932368),
+&"v6": Transform3D(1.1013561, 0, 0, 0, 1.1013561, 0, 0, 0, 1.1013561, -0.36481047, -0.024066975, 2.3210096),
+&"v8": Transform3D(1.1013561, 0, 0, 0, 1.1013561, 0, 0, 0, 1.1013561, -0.29657698, -0.024066975, 2.3210096)
+})

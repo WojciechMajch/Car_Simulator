@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_car"]
 [ext_resource type="PackedScene" uid="uid://dhi303xec37qy" path="res://Models/Volkswerk_Billiard/Volkswerk_Billiard.gltf" id="2_model"]
@@ -15,6 +15,9 @@
 [ext_resource type="Script" path="res://scripts/vehicle/vehicle_hood.gd" id="13_hood"]
 [ext_resource type="PackedScene" path="res://Models/Inline_3_Engine/Inline_3_Engine.gltf" id="14_engine_model"]
 [ext_resource type="Script" path="res://scripts/vehicle/vehicle_engine_mount.gd" id="15_engine_mount"]
+[ext_resource type="Resource" path="res://resources/items/engines/engine_i3.tres" id="engine_item"]
+[ext_resource type="Resource" path="res://resources/vehicles/engine_fits/billiard.tres" id="engine_fit"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_engine_bay.gd" id="engine_bay"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_body"]
 friction = 0.29
@@ -42,10 +45,16 @@ wheels = [NodePath("car_model/wheel_1"), NodePath("car_model/wheel_2"), NodePath
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 1.016, 0)
 
 [node name="EngineMount" type="Marker3D" parent="car_model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, -0.15, -0.2)
 script = ExtResource("15_engine_mount")
 engine_model = ExtResource("14_engine_model")
-engine_model_transform = Transform3D(0.65, 0, 0, 0, 0.65, 0, 0, 0, 0.65, -1.17, 0.1, 1.105)
+engine_item = ExtResource("engine_item")
+fit = ExtResource("engine_fit")
+engine_model_transform = Transform3D(0.9525832, 0, 0, 0, 0.9525832, 0, 0, 0, 0.9525832, -0.24980843, -0.07502797, 2.156529)
+
+[node name="EngineBay" type="Marker3D" parent="car_model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.692, -0.345, 0.000)
+script = ExtResource("engine_bay")
+size = Vector3(1.224, 0.630, 1.050)
 
 [node name="MountPoints" type="Node3D" parent="."]
 [node name="FuelTank" type="Marker3D" parent="."]

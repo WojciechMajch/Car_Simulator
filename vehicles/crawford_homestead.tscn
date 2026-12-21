@@ -15,6 +15,9 @@
 [ext_resource type="Script" uid="uid://cyr2rkcemvuhm" path="res://scripts/vehicle/vehicle_hood.gd" id="13_hood"]
 [ext_resource type="PackedScene" uid="uid://dobprt88k4ncj" path="res://Models/Inline_6_Engine/Inline_6_Engine.gltf" id="14_engine_model"]
 [ext_resource type="Script" uid="uid://d12wwv0sxpryg" path="res://scripts/vehicle/vehicle_engine_mount.gd" id="15_engine_mount"]
+[ext_resource type="Resource" path="res://resources/items/engines/engine_i6.tres" id="engine_item"]
+[ext_resource type="Resource" path="res://resources/vehicles/engine_fits/crawford_homestead.tres" id="engine_fit"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_engine_bay.gd" id="engine_bay"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_body"]
 friction = 0.35
@@ -41,11 +44,17 @@ rear_axle = Vector3(1.172, 0, 2.17)
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 1.25, 0)
 
 [node name="EngineMount" type="Marker3D" parent="car_model" unique_id=1123246825]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5638343, -0.426332, -0.119137)
 script = ExtResource("15_engine_mount")
 engine_model = ExtResource("14_engine_model")
-engine_model_transform = Transform3D(1.138767, 0, 0, 0, 1.138767, 0, 0, 0, 1.138767, -1.896247, 0.425331, 2.61109)
+engine_item = ExtResource("engine_item")
+fit = ExtResource("engine_fit")
+engine_model_transform = Transform3D(1.218722, 0, 0, 0, 1.218722, 0, 0, 0, 1.218722, -0.21940064, -0.122623086, 2.774385)
 cast_engine_shadows = false
+
+[node name="EngineBay" type="Marker3D" parent="car_model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.136, -0.453, 0.015)
+script = ExtResource("engine_bay")
+size = Vector3(2.112, 0.834, 1.736)
 
 [node name="MountPoints" type="Node3D" parent="." unique_id=1145032240]
 

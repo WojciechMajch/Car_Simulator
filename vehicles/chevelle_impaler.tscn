@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_car"]
 [ext_resource type="PackedScene" path="res://Models/Chevelle_Impaler/Chevelle_Impaler.gltf" id="2_model"]
@@ -15,6 +15,9 @@
 [ext_resource type="Script" path="res://scripts/vehicle/vehicle_hood.gd" id="13_hood"]
 [ext_resource type="PackedScene" path="res://Models/V6_Engine/V6_Engine.gltf" id="14_engine_model"]
 [ext_resource type="Script" path="res://scripts/vehicle/vehicle_engine_mount.gd" id="15_engine_mount"]
+[ext_resource type="Resource" path="res://resources/items/engines/engine_v6.tres" id="engine_item"]
+[ext_resource type="Resource" path="res://resources/vehicles/engine_fits/chevelle_impaler.tres" id="engine_fit"]
+[ext_resource type="Script" path="res://scripts/vehicle/vehicle_engine_bay.gd" id="engine_bay"]
 
 [sub_resource type="PhysicsMaterial" id="PhysicsMaterial_body"]
 friction = 0.35
@@ -41,10 +44,16 @@ wheels = [NodePath("car_model/Wheel_1"), NodePath("car_model/Wheel_2"), NodePath
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 1.1, 0)
 
 [node name="EngineMount" type="Marker3D" parent="car_model"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.0, 0.0, 0.0)
 script = ExtResource("15_engine_mount")
 engine_model = ExtResource("14_engine_model")
-engine_model_transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, -1.08, 0.1, 1.02)
+engine_item = ExtResource("engine_item")
+fit = ExtResource("engine_fit")
+engine_model_transform = Transform3D(1.1013561, 0, 0, 0, 1.1013561, 0, 0, 0, 1.1013561, -0.36481047, -0.024066975, 2.3210096)
+
+[node name="EngineBay" type="Marker3D" parent="car_model"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.121, -0.373, -0.000)
+script = ExtResource("engine_bay")
+size = Vector3(2.204, 0.686, 1.592)
 
 [node name="MountPoints" type="Node3D" parent="."]
 
