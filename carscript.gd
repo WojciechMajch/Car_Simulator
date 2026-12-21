@@ -161,6 +161,10 @@ func _capture_spawn() -> void:
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if not _reset_requested:
+		if state.get_contact_count() > 0:
+			var mounts := get_node_or_null(^"Attachments")
+			if mounts:
+				mounts.ram_contact(state)
 		if _contact_dust != null:
 			_contact_dust.record_chassis(state, mass)
 		return
@@ -733,8 +737,8 @@ func set_being_towed(value: bool) -> void:
 	_is_being_towed = value
 
 
-func apply_damage(amount: float) -> void:
-	_damage.take(amount)
+func apply_damage(amount: float, point := Vector3.INF) -> void:
+	_damage.take(amount, point)
 
 
 func apply_bullet_damage(amount: float, point: Vector3, normal: Vector3) -> void:

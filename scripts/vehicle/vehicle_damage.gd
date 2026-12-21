@@ -24,9 +24,13 @@ func power_fraction() -> float:
 	return lerpf(settings.minimum_power, 1.0, smoothstep(0.0, settings.smoke_threshold, fraction))
 
 
-func take(amount: float) -> void:
+func take(amount: float, point := Vector3.INF) -> void:
 	if amount <= 0.0 or stage == Stage.DESTROYED:
 		return
+	if point.is_finite():
+		var mounts := body.get_node_or_null(^"Attachments")
+		if mounts:
+			amount = mounts.absorb(amount, point)
 	health = maxf(0.0, health - amount)
 	var fraction: float = health / settings.max_health
 	var next: Stage = Stage.MINOR
@@ -56,7 +60,7 @@ func bullet(amount: float, point: Vector3, normal: Vector3) -> void:
 			_marks.pop_front().queue_free()
 		_marks.append(VehicleDestructionFX.mark(body, point, normal))
 	VehicleDestructionFX.play_at(VehicleDestructionFX.METAL, point, -7.0, body)
-	take(amount)
+	take(amount, point)
 
 
 func _physics_process(delta: float) -> void:
@@ -101,7 +105,7 @@ func _detonate() -> void:
 		var direction: Vector3 = (distance_vector.normalized() + Vector3.UP * 0.32).normalized()
 		other.apply_central_impulse(direction * settings.blast_impulse * falloff)
 		if other.has_method("apply_damage"):
-			other.apply_damage(settings.blast_damage * falloff)
+			other.apply_damage(settings.blast_damage * falloff, point)
 	var ground_ray := PhysicsRayQueryParameters3D.create(
 		point, point + Vector3.DOWN * 5.0, body.collision_mask | TireSurface.QUERY_LAYER, [body.get_rid()]
 	)

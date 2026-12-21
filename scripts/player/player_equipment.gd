@@ -27,6 +27,7 @@ var _trunk_panel: TrunkInventoryPanel
 var _open_trunk: VehicleTrunk
 var _player_controller: PlayerController
 var _money_hud: MoneyHud
+var building := false
 var _shop_panel: JunkyardShopPanel
 
 
@@ -285,6 +286,15 @@ func is_shop_open() -> bool:
 	return _shop_panel != null and _shop_panel.visible
 
 
-## True while any panel that takes the mouse (trunk or junkyard counter) is up.
+## Gate weapon, seat and inventory controls while another interaction owns input.
 func is_menu_open() -> bool:
-	return is_trunk_open() or is_shop_open()
+	return building or is_trunk_open() or is_shop_open()
+
+
+func set_building(value: bool) -> void:
+	if building == value:
+		return
+	building = value
+	_container.visible = _active and not value
+	_hud.visible = _active and not value
+	_equip_selected()

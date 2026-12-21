@@ -42,3 +42,11 @@ func status_text() -> String:
 func _refresh_view() -> void:
 	if is_instance_valid(view):
 		view.set_fuel_liters(fuel_liters(), capacity)
+
+
+func draw_liters(requested: float) -> float:
+	var moved := clampf(requested, 0, fuel_liters())
+	if moved > 0:
+		state["fuel_liters"] = fuel_liters() - moved
+		_refresh_view()
+	return moved
