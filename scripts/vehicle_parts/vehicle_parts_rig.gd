@@ -40,6 +40,12 @@ var _outlines: Array[StandardMaterial3D] = []
 var _worn: StandardMaterial3D
 var _bad: StandardMaterial3D
 var _starter: AudioStreamPlayer3D
+var _vehicle: Node3D
+var _body: AABB
+## The whole engine as one hold target (pull it out, or put one in).
+var engine_target: VehicleEngineTarget
+## Nodes made for the current engine's slots, freed when the engine changes.
+var _slot_nodes: Array[Node] = []
 
 
 static func of(vehicle: Node) -> VehiclePartsRig:
@@ -49,18 +55,40 @@ static func of(vehicle: Node) -> VehiclePartsRig:
 func build(vehicle: Node3D, parts_state: VehiclePartsState, owner_service: VehiclePartsService) -> void:
 	state = parts_state
 	service = owner_service
+	_vehicle = vehicle
 	_make_materials()
 	var to_vehicle: Transform3D = vehicle.global_transform.affine_inverse()
-	var body: AABB = _body_bounds(vehicle, to_vehicle)
+	_body = _body_bounds(vehicle, to_vehicle)
 	access = _find_hood(vehicle)
 	if access == null:
 		var point := VehicleServicePoint.new()
 		point.name = "ServicePoint"
-		point.position = Vector3(body.get_center().x, body.position.y + body.size.y * 0.5, body.position.z - 0.5)
+		point.position = Vector3(_body.get_center().x, _body.position.y + _body.size.y * 0.5, _body.position.z - 0.5)
 		vehicle.add_child(point)
 		access = point
-	var engine_meshes: Array[MeshInstance3D] = _engine_meshes(vehicle)
-	uses_engine_model = not engine_meshes.is_empty()
+	var engine_bounds: AABB = build_slots()
+	_starter = AudioStreamPlayer3D.new()
+	_starter.name = "StarterSound"
+	_starter.position = access.position
+	_starter.max_distance = 30.0
+	add_child(_starter)
+	var smoke := VehiclePartsSmoke.new()
+	smoke.name = VehiclePartsSmoke.NODE_NAME
+	vehicle.add_child(smoke)
+	smoke.build(state, self, engine_bounds, _body)
+	state.changed.connect(_refresh)
+	_refresh(&"")
+	_set_open(false)
+
+
+## Makes the targets, labels and visuals of the current engine's slots and the
+## engine target; returns the engine's bounds (vehicle space). Called again by
+## VehiclePartsService after an engine was pulled or put in.
+func build_slots() -> AABB:
+	clear_slots()
+	var to_vehicle: Transform3D = _vehicle.global_transform.affine_inverse()
+	var engine_meshes: Array[MeshInstance3D] = _engine_meshes(_vehicle)
+	uses_engine_model = not engine_meshes.is_empty() or not state.has_engine
 	var engine_bounds := AABB()
 	for mesh: MeshInstance3D in engine_meshes:
 		var box: AABB = to_vehicle * mesh.global_transform * mesh.get_aabb()
@@ -93,24 +121,49 @@ func build(vehicle: Node3D, parts_state: VehiclePartsState, owner_service: Vehic
 				_original_overrides[made] = null
 				bounds = AABB(made.position - slot.box_size * 0.5, slot.box_size)
 		else:
-			var made: GeometryInstance3D = _make_icon(slot, _grid_spot(index, slots.size(), body))
+			var made: GeometryInstance3D = _make_icon(slot, _grid_spot(index, slots.size(), _body))
 			visuals.append(made)
 			bounds = AABB(made.position - Vector3.ONE * 0.15, Vector3.ONE * 0.3)
 		_visuals[slot.id] = visuals
 		targets[slot.id] = _make_target(slot, bounds)
 		labels[slot.id] = _make_label(slot, bounds, index)
-	_starter = AudioStreamPlayer3D.new()
-	_starter.name = "StarterSound"
-	_starter.position = access.position
-	_starter.max_distance = 30.0
-	add_child(_starter)
-	var smoke := VehiclePartsSmoke.new()
-	smoke.name = VehiclePartsSmoke.NODE_NAME
-	vehicle.add_child(smoke)
-	smoke.build(state, self, engine_bounds, body)
-	state.changed.connect(_refresh)
-	_refresh(&"")
-	_set_open(false)
+	var mount: VehicleEngineMount = VehiclePartsService.mount_of(_vehicle)
+	if mount != null:
+		var area: AABB = engine_bounds if engine_bounds.size != Vector3.ZERO else bay_bounds()
+		if area.size != Vector3.ZERO:
+			engine_target = _make_engine_target(area)
+	if _open:
+		_set_open(true)
+	return engine_bounds
+
+
+## Frees what build_slots made for the previous engine.
+func clear_slots() -> void:
+	for node: Node in _slot_nodes:
+		if is_instance_valid(node):
+			node.queue_free()
+	_slot_nodes.clear()
+	for id: StringName in _visuals:
+		for visual: GeometryInstance3D in _visuals[id]:
+			if is_instance_valid(visual) and visual.get_parent() != self:
+				visual.material_override = _original_overrides.get(visual)
+				visual.material_overlay = null
+	_visuals.clear()
+	_original_overrides.clear()
+	targets.clear()
+	labels.clear()
+	engine_target = null
+	_highlighted = &""
+	_focus = &""
+
+
+## The EngineBay box in vehicle space (zero size without a bay marker).
+func bay_bounds() -> AABB:
+	var bay := _vehicle.find_child("EngineBay", true, false) as VehicleEngineBay
+	if bay == null:
+		return AABB()
+	var to_vehicle: Transform3D = _vehicle.global_transform.affine_inverse()
+	return to_vehicle * (bay.get_parent() as Node3D).global_transform * bay.bounds()
 
 
 func is_open() -> bool:
@@ -124,6 +177,7 @@ func slot_position(id: StringName) -> Vector3:
 
 
 ## The slot the player aims at (glows).
+## `id` VehicleEngineTarget.SLOT_ID highlights the whole engine.
 func highlight(id: StringName) -> void:
 	if not is_open():
 		id = &""
@@ -192,6 +246,8 @@ func _set_open(value: bool) -> void:
 	set_process(value)
 	for target: VehiclePartTarget in targets.values():
 		target.collision_layer = TARGET_LAYER if value else 0
+	if is_instance_valid(engine_target):
+		engine_target.collision_layer = TARGET_LAYER if value else 0
 	if not value:
 		_highlighted = &""
 		_focus = &""
@@ -199,12 +255,16 @@ func _set_open(value: bool) -> void:
 
 
 func _refresh(_id: StringName) -> void:
+	if is_instance_valid(engine_target):
+		engine_target.refresh(_open and _highlighted == VehicleEngineTarget.SLOT_ID)
 	for id: StringName in _visuals:
 		var fitted: bool = state.has_part(id)
 		var marked: bool = _open and (id == _highlighted or id == _focus)
 		var condition: float = state.get_condition(id)
 		var tint: Tint = tint_of(id)
 		for visual: GeometryInstance3D in _visuals[id]:
+			if not is_instance_valid(visual):
+				continue
 			if visual is Sprite3D:
 				var sprite := visual as Sprite3D
 				sprite.visible = _open
@@ -291,6 +351,7 @@ func _make_label(slot: VehiclePartSlot, bounds: AABB, index: int) -> Label3D:
 		label.position = bounds.get_center() + Vector3(0, -0.2, 0)
 	label.visible = false
 	add_child(label)
+	_slot_nodes.append(label)
 	var icon := Sprite3D.new()
 	icon.texture = slot.item.icon if slot.item != null else null
 	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -319,6 +380,27 @@ func _make_target(slot: VehiclePartSlot, bounds: AABB) -> VehiclePartTarget:
 	collider.shape = shape
 	target.add_child(collider)
 	add_child(target)
+	_slot_nodes.append(target)
+	return target
+
+
+## One target over the whole engine (or the empty bay): pull or fit an engine.
+func _make_engine_target(area: AABB) -> VehicleEngineTarget:
+	var target := VehicleEngineTarget.new()
+	target.name = "EngineTarget"
+	target.rig = self
+	target.collision_layer = 0
+	target.collision_mask = 0
+	target.monitoring = false
+	target.position = area.get_center()
+	var shape := BoxShape3D.new()
+	shape.size = area.size.max(Vector3.ONE * MIN_TARGET_SIZE)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	target.add_child(collider)
+	add_child(target)
+	target.build_outline(shape.size, _fills[Tint.MISSING], _outlines[Tint.MISSING], _glow)
+	_slot_nodes.append(target)
 	return target
 
 
@@ -334,6 +416,7 @@ func _make_box(slot: VehiclePartSlot, at: Vector3) -> GeometryInstance3D:
 	node.mesh = mesh
 	node.position = at
 	add_child(node)
+	_slot_nodes.append(node)
 	# Terminals on top so it reads as a battery.
 	for side: float in [-1.0, 1.0]:
 		var post := MeshInstance3D.new()
@@ -359,6 +442,7 @@ func _make_icon(slot: VehiclePartSlot, at: Vector3) -> GeometryInstance3D:
 	sprite.no_depth_test = true
 	sprite.position = at
 	add_child(sprite)
+	_slot_nodes.append(sprite)
 	return sprite
 
 
@@ -406,10 +490,11 @@ func _find_hood(vehicle: Node) -> VehicleHood:
 
 func _engine_meshes(vehicle: Node) -> Array[MeshInstance3D]:
 	var meshes: Array[MeshInstance3D] = []
-	var mount: Node = vehicle.find_child("EngineMount", true, false)
-	if mount == null:
+	var mount: VehicleEngineMount = VehiclePartsService.mount_of(vehicle)
+	var model: Node3D = mount.get_model() if mount != null else null
+	if model == null:
 		return meshes
-	for node: Node in mount.find_children("*", "MeshInstance3D", true, false):
+	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		meshes.append(node as MeshInstance3D)
 	return meshes
 

@@ -375,6 +375,9 @@ func _find_aimed_hold_target() -> Node:
 			continue
 		var center: Vector3 = (collider as Node3D).global_position if collider is Node3D else hit["position"]
 		var offset: float = (center - origin).cross(direction).length()
+		# A whole-engine target encloses the part targets: any part on the ray wins.
+		if target.has_method(&"is_fallback_target"):
+			offset += 100.0
 		if offset < best_offset and not String(target.call(&"get_interaction_prompt", self)).is_empty():
 			best = target
 			best_offset = offset
