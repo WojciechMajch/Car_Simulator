@@ -120,7 +120,10 @@ func _on_start_refused(reason: String, sound: StringName, vehicle: Node) -> void
 ## Cylinders of the vehicle's engine model (meshes of the per-cylinder slots,
 ## e.g. spark plugs); the layout's default without an engine model.
 static func count_cylinders(vehicle: Node, layout: VehiclePartsLayout) -> int:
-	var mount: Node = vehicle.find_child("EngineMount", true, false)
+	var mount: VehicleEngineMount = mount_of(vehicle)
+	# Diesels have no spark plugs to count: the engine item knows its cylinders.
+	if mount != null and mount.engine_item != null:
+		return mount.engine_item.cylinders
 	if mount != null and layout != null:
 		for slot: VehiclePartSlot in layout.slots:
 			if not slot.per_cylinder:
