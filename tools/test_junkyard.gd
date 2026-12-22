@@ -515,14 +515,14 @@ func check_decor(scene: Node, yards: Array[Junkyard]) -> void:
 			vendor_at + Vector3.UP * 1.5)
 		check(space.intersect_ray(sight).is_empty(), "%s vendor visible through the window from the yard" % yard.display_name)
 		check(yard.get_node(^"Model").find_child("Building", true, false) == null, "%s old orange building removed" % yard.display_name)
-		var title := decor.get_node(^"RoofTitle") as Label3D
-		check(title.text.begins_with("JUNKYARD") and (decor.get_node(^"RoofName") as Label3D).text == yard.display_name.to_upper(),
-			"%s roof sign with the yard's name" % yard.display_name)
-		check(decor.get_node_or_null(^"RouteSign") != null and decor.get_node_or_null(^"StopSign") != null, "%s route and stop signs" % yard.display_name)
+		var texts: Array = decor.find_children("*", "Label3D", false, false).map(func(label: Label3D) -> String: return label.text)
+		check("AUTO SALVAGE" in texts and texts.count(yard.display_name.to_upper()) == 2,
+			"%s roof and gate signs with the yard's name" % yard.display_name)
+		check("ROUTE" in texts and decor.get_node_or_null(^"StopSign") != null, "%s route and stop signs" % yard.display_name)
 		check(int(decor.instance_counts.get("Crate", 0)) >= 4 and int(decor.instance_counts.get("Pallet", 0)) == 2, "%s crates on pallets are multimeshes" % yard.display_name)
 		# Gate sign, walls, piles, details with visibility ranges, dirt floor.
-		check((decor.get_node(^"GateTitle") as Label3D).text == "JUNKYARD", "%s gate says JUNKYARD" % yard.display_name)
-		check((decor.get_node(^"GateName") as Label3D).text == yard.display_name.to_upper(), "%s gate shows its name" % yard.display_name)
+		check(texts.count("JUNKYARD") == 2, "%s gate says JUNKYARD" % yard.display_name)
+		check(yard.display_name.to_upper() in texts, "%s gate shows its name" % yard.display_name)
 		var sheets := decor.get_node(^"Sheets") as MeshInstance3D
 		check(sheets.mesh.surface_get_array_len(0) / 3 > 5000, "%s walls clad in sheets" % yard.display_name)
 		var crane := decor.get_node(^"Crane") as MeshInstance3D

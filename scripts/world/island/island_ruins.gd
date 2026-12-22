@@ -116,7 +116,7 @@ func _gas_station(site: Node3D) -> void:
 	awning.size = Vector3(1.6, 0.12, 6.4)
 	var hang := _add_mesh(ruin, awning, _rusty, Vector3(-7.8, 2.9, 0.0))
 	hang.rotation = Vector3(deg_to_rad(6.0), 0.0, deg_to_rad(-14.0))
-	_add_label(ruin, "GAS  ·  FOOD", Vector3(-8.4, 3.6, 0.0), 96, 0.012, Color(0.98, 0.95, 0.88), PI * 0.5)
+	JunkyardMeshes.sign_board(ruin, Vector3(-8.36, 3.55, 0.0), Vector3(5.0, 0.8, 0.1), JunkyardMeshes.SIGN_RED, "GAS  ·  FOOD", "", PI * 0.5)
 
 	# Tall price sign at the road edge, leaning a little.
 	var sign_node := Node3D.new()
@@ -126,14 +126,7 @@ func _gas_station(site: Node3D) -> void:
 	var pole := BoxMesh.new()
 	pole.size = Vector3(0.35, 8.0, 0.35)
 	_add_mesh(sign_node, pole, _rusty, Vector3(0.0, 4.0, 0.0))
-	var board := BoxMesh.new()
-	board.size = Vector3(3.6, 2.4, 0.3)
-	_add_mesh(sign_node, board, red, Vector3(0.0, 8.6, 0.0))
-	var board_face := BoxMesh.new()
-	board_face.size = Vector3(3.2, 1.0, 0.32)
-	_add_mesh(sign_node, board_face, white, Vector3(0.0, 8.2, 0.0))
-	_add_label(sign_node, "FUEL", Vector3(0.0, 9.25, 0.17), 140, 0.01, Color(0.98, 0.95, 0.88))
-	_add_label(sign_node, "0.89", Vector3(0.0, 8.2, 0.17), 120, 0.01, Color(0.2, 0.16, 0.14))
+	JunkyardMeshes.sign_board(sign_node, Vector3(0.0, 8.6, 0.0), Vector3(3.6, 2.6, 0.45), JunkyardMeshes.SIGN_RED, "FUEL", "0.89", 0.0, true)
 
 	# The canopy is a solid roof the car can drive under, so the pillars under it
 	# are solid too.
@@ -238,20 +231,16 @@ func _sealed_tunnel(site: Node3D) -> void:
 
 	var sign_post := BoxMesh.new()
 	sign_post.size = Vector3(0.14, 2.6, 0.14)
-	_add_mesh(portal, sign_post, _rusty, Vector3(-11.0, 1.3, 9.0))
+	for x: float in [-1.6, 1.6]:
+		_add_mesh(portal, sign_post, _rusty, Vector3(x, 1.3, 11.18))
+	var closed := Vector3(4.2, 1.6, 0.12)
+	_add_box_collider(portal, closed, Vector3(0.0, 2.6, 11.3))
 
-	var sign_panel := BoxMesh.new()
-	sign_panel.size = Vector3(4.2, 1.6, 0.12)
-	_add_mesh(portal, sign_panel, _warning, Vector3(-8.4, 2.6, 9.0))
-	_add_box_collider(portal, sign_panel.size, Vector3(-8.4, 2.6, 9.0))
-
-	# The portal faces back down the road: its local -Z points into the mountain,
-	# so the concrete faces the driver at local +Z. A Label3D is read from its own
-	# +Z, so the text goes a couple of centimetres proud of those faces with no
-	# rotation and no mirroring.
-	_add_label(portal, "TUNNEL CLOSED", Vector3(-8.4, 2.72, 9.09), 52, 0.008, Color(0.1, 0.08, 0.06))
-	_add_label(portal, "CINDER PASS TUNNEL", Vector3(0.0, 12.2, 2.06), 96, 0.012, Color(0.88, 0.86, 0.8))
-	_add_label(portal, "ROUTE 9   EAST", Vector3(0.0, 10.6, 2.06), 56, 0.009, Color(0.76, 0.72, 0.64))
+	# The portal's local -Z points into the mountain, so the driver reads +Z.
+	JunkyardMeshes.sign_board(portal, Vector3(0.0, 2.6, 11.3), closed, JunkyardMeshes.DARK,
+		"TUNNEL CLOSED", "TURN BACK", 0.0, false, JunkyardMeshes.HAZARD)
+	JunkyardMeshes.sign_board(portal, Vector3(0.0, 11.6, 2.05), Vector3(11.0, 2.4, 0.12), IslandPois.TEAL,
+		"CINDER PASS TUNNEL", "ROUTE 9 EAST")
 
 	# Two work lamps still hanging under the header.
 	var lamp := BoxMesh.new()
@@ -304,18 +293,11 @@ func _cliff_end(site: Node3D) -> void:
 
 	var post := BoxMesh.new()
 	post.size = Vector3(0.14, 2.4, 0.14)
-	_add_mesh(node, post, _rusty, Vector3(-7.0, 1.2, -6.0))
-
-	var sign_panel := BoxMesh.new()
-	sign_panel.size = Vector3(4.4, 1.7, 0.12)
-	_add_mesh(node, sign_panel, _warning, Vector3(-4.4, 2.4, -6.0))
-
-	# This node's local +Z points off the cliff, away from the road, so the panel
-	# is mounted on its -Z side: the driver arrives from -Z and the readable face
-	# is the one turned back towards them. The labels are turned a half turn to
-	# match, which rotates the text plane rather than mirroring it.
-	_add_label(node, "END OF ROUTE 9", Vector3(-4.4, 2.55, -6.09), 54, 0.008, Color(0.12, 0.09, 0.06), PI)
-	_add_label(node, "CLIFF AHEAD", Vector3(-4.4, 2.2, -6.09), 40, 0.008, Color(0.45, 0.16, 0.1), PI)
+	for x: float in [-6.0, -2.8]:
+		_add_mesh(node, post, _rusty, Vector3(x, 1.2, -5.88))
+	# Local +Z points off the cliff: the driver arrives from -Z.
+	JunkyardMeshes.sign_board(node, Vector3(-4.4, 2.4, -6.0), Vector3(4.4, 1.7, 0.12), JunkyardMeshes.DARK,
+		"END OF ROUTE 9", "CLIFF AHEAD", PI, false, JunkyardMeshes.HAZARD)
 
 	var rubble := SphereMesh.new()
 	rubble.radius = 1.0
@@ -364,32 +346,3 @@ func _add_box_collider(parent: Node3D, size: Vector3, at: Vector3) -> void:
 	shape.position = at
 	body.add_child(shape)
 	parent.add_child(body)
-
-
-## A flat sign face, read from the parent's local +Z.
-##
-## `double_sided = false` is the fix for the mirrored text: a Label3D left
-## double-sided draws its text again on the back face, mirrored, which is what a
-## player saw after walking round a sign. A painted sign has one readable side.
-func _add_label(
-	parent: Node3D,
-	text: String,
-	position: Vector3,
-	font_size: int,
-	pixel_size: float,
-	color: Color,
-	yaw: float = 0.0
-) -> void:
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = font_size
-	label.pixel_size = pixel_size
-	label.modulate = color
-	label.shaded = false
-	label.double_sided = false
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.position = position
-	label.visibility_range_end = 320.0
-	label.rotation.y = yaw
-	parent.add_child(label)

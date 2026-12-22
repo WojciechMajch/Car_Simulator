@@ -423,21 +423,7 @@ func _starter_workshop(yard: Dictionary) -> void:
 	add_child(shop)
 	shop.reserve()
 	(shop.model as MeshInstance3D).material_override = IslandMaterials.prop(Color.WHITE, 0.9)
-	var trim := IslandMeshes.begin()
-	JunkyardMeshes.box(trim, Vector3(0, 4.52, 5.38), Vector3(8.35, 0.76, 0.26), IslandPois.RED)
-	for x in [-3.6, 3.6]:
-		JunkyardMeshes.box(trim, Vector3(x, 4.52, 5.53), Vector3(0.65, 0.18, 0.1), IslandPois.CREAM)
-	var fascia := MeshInstance3D.new()
-	fascia.mesh = trim.commit()
-	fascia.material_override = SalvageMeshes.material()
-	shop.add_child(fascia)
-	var sign := Label3D.new()
-	sign.text = "ROUTE 9   /   WORKSHOP"
-	sign.font_size = 60
-	sign.pixel_size = 0.007
-	sign.position = Vector3(0, 4.5, 5.53)
-	sign.visibility_range_end = 180.0
-	shop.add_child(sign)
+	JunkyardMeshes.sign_board(shop, Vector3(0, 4.52, 5.4), Vector3(8.1, 0.8, 0.26), JunkyardMeshes.SIGN_RED, "ROUTE 9 WORKSHOP")
 
 
 func _place_junkyards() -> void:

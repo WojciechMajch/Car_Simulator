@@ -91,9 +91,6 @@ func _ready() -> void:
 		_rng.randomize()
 	for item: EngineDefinition in catalog.engines_for_sale:
 		engine_stock.append({"item": item, "state": item.used_state(_rng)})
-	var sign_label := get_node_or_null(^"Landmark/Board/Name") as Label3D
-	if sign_label != null:
-		sign_label.text = display_name.to_upper()
 	if auto_start:
 		start.call_deferred()
 

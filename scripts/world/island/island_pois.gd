@@ -8,7 +8,6 @@ const GROUP: StringName = &"loot_sites"
 const RICH_KINDS: Array[String] = ["checkpoint", "oil_field", "bunker", "mine", "airstrip", "truck_stop"]
 ## Kinds that also draw metal scrap (ScrapSpawnManager) instead of only part pickups.
 const LANDMARK_KINDS: Array[String] = ["fuel", "gas_ruin", "shed_ruin"]
-const RUIN_KINDS: Array[String] = ["gas_ruin", "shed_ruin", "sealed_tunnel", "cliff_end"]
 const RUST := Color(0.62, 0.32, 0.18, 0.9)
 const LAMP := Color("ffcb83")
 const SOLAR := Color(0.12, 0.17, 0.32, 0.1)
@@ -136,9 +135,8 @@ func _build_diner() -> void:
 	for x: float in [-6.0, -2.5, 2.5, 6.0]:
 		_box(Vector3(x, 1.9, -3.45), Vector3(2.8, 1.8, 0.12), JunkyardMeshes.GLASS, false)
 	_box(Vector3(0, 1.2, -3.45), Vector3(1.4, 2.4, 0.14), JunkyardMeshes.DARK, false)
-	_sign_board(Vector3(0, 5.6, -6), Vector3(7, 1.6, 0.25), "DINER", RED)
-	_pole_sign(Vector3(13, 0, 11), "EAT", 8.0)
-	_label("Name", "LAST CHANCE", Vector3(0, 3.6, -3.3), 0.0, 64, 0.012)
+	_sign_board(Vector3(0, 5.95, -6), Vector3(8, 2.1, 0.25), JunkyardMeshes.SIGN_RED, "LAST CHANCE", "DINER")
+	_pole_sign(Vector3(13, 0, 11), 8.0, JunkyardMeshes.SIGN_RED, "EAT", "OPEN 24 H")
 	_box(Vector3(-12, 0.8, -9), Vector3(2.2, 1.6, 1.4), Color(0.2, 0.36, 0.25, 0.5))
 	_container(Vector3(-14, 0, 3), 1.2, TEAL)
 	_barrels(Vector3(9.5, 0, -11), 3)
@@ -151,7 +149,7 @@ func _build_diner() -> void:
 		_picnic_table(Vector3(x, 0, 2.5), 0.3 - x * 0.05)
 	for x: float in [-7.0, 9.0]:
 		_planter(Vector3(x, 0, 11), 0.0)
-	_neon(Vector3(0, 6.55, -5.8), Vector3(7.2, 0.12, 0.12), RED)
+	_neon(Vector3(0, 7.25, -6), Vector3(8.2, 0.12, 0.12), RED)
 	_neon(Vector3(0, 4.62, -3.15), Vector3(17.4, 0.12, 0.12), TEAL)
 	_lamp_post(Vector3(-13, 0, 10), 0.0)
 	_lamp_post(Vector3(11, 0, 1), PI)
@@ -170,8 +168,7 @@ func _build_motel() -> void:
 		_box(Vector3(x + 1.6, 1.6, -9.45), Vector3(1.4, 1.0, 0.12), JunkyardMeshes.GLASS, false)
 	for i in 3:
 		_box(Vector3(8.45, 1.1, -6.0 + i * 4.0), Vector3(0.12, 2.2, 1.0), Color(0.45, 0.25, 0.15, 0.2), false)
-	_pole_sign(Vector3(-13, 0, 12), "MOTEL", 9.0)
-	_label("Vacancy", "VACANCY", Vector3(-13, 6.6, 12.2), 0.0, 48, 0.012)
+	_pole_sign(Vector3(-13, 0, 12), 9.0, TEAL, "MOTEL", "VACANCY")
 	_box(Vector3(-4, 0.5, -1), Vector3(5, 1.0, 0.6), CONCRETE)
 	_container(Vector3(-17, 0, 2), 0.2, RED)
 	_barrels(Vector3(4, 0, -8), 2)
@@ -184,7 +181,6 @@ func _build_motel() -> void:
 	for i in 7:
 		_box(Vector3(-14.5 + i * 4.0, 1.7, -7.5), Vector3(0.18, 3.4, 0.18), WHITE)
 	_box(Vector3(7.4, 1.0, 1.5), Vector3(0.9, 2.0, 1.2), Color(0.75, 0.82, 0.86, 0.3))
-	_neon(Vector3(-13, 8.0, 12.25), Vector3(4.2, 0.12, 0.12), TEAL)
 	_lamp_post(Vector3(-15, 0, -4), 0.0)
 	_lamp_post(Vector3(6, 0, 12), PI)
 	_wreck(Vector3(-12, 0, -3), 0.15)
@@ -322,9 +318,8 @@ func _passage(kind: String) -> void:
 					JunkyardMeshes.HAZARD if k % 2 == 0 else JunkyardMeshes.DARK, false)
 		_box(Vector3(0, h + 0.64, z), Vector3(w * 2 + 5, 2, 3.3), trim)
 		_box(Vector3(0, h + 1.73, z), Vector3(w * 2 + 6, 0.32, 4), frame)
-		_box(Vector3(0, h + 0.57, z + side * 1.72), Vector3(7, 1.31, 0.2), OLIVE, false)
-		_label("Portal", String(_site.get_meta(&"poi_name")).to_upper(), Vector3(0, h + 0.57, z + side * 1.85),
-			PI if side < 0 else 0.0, 54, 0.012)
+		JunkyardMeshes.sign_board(_site, Vector3(0, h + 0.57, z + side * 1.72), Vector3(7, 1.2, 0.2), OLIVE,
+			String(_site.get_meta(&"poi_name")).to_upper(), "", PI if side < 0 else 0.0)
 	if mine:
 		_mine_yard(copper)
 	elif highway:
@@ -464,7 +459,7 @@ func _town() -> void:
 		_house(Vector3(-16, 0, -6), 6, KHAKI, true)
 		_house(Vector3(4, 0, -9), 4, CREAM, false)
 		_shed(Vector3(20, 0, -5), Vector3(9, 5, 12), OLIVE)
-		_pole_sign(Vector3(17, 0, 4), "FEED", 6)
+		_pole_sign(Vector3(17, 0, 4), 6.0, OLIVE, "FEED", "KILN ROW")
 		_pylon(Vector3(-30, 0, 9))
 	else:
 		_house(Vector3(-5, 0, -13), 7, TEAL, false)
@@ -505,7 +500,7 @@ func _fuel() -> void:
 			for next: Vector3 in [Vector3(x+0.9, 1.1, z), Vector3(x+0.82, 0.5, z), Vector3(x+0.52, 1.3, z)]:
 				JunkyardMeshes.rod(_st, last, next, 0.045, JunkyardMeshes.RUBBER)
 				last = next
-	_pole_sign(Vector3(12, 0, 11), "GAS", 8)
+	_pole_sign(Vector3(12, 0, 11), 8.0, JunkyardMeshes.SIGN_RED, "GAS", "SUNSET FUEL")
 	_barrels(Vector3(-9, 0, -6), 3)
 	_wreck(Vector3(-13, 0, 3), -0.4)
 	_lamp_post(Vector3(13, 0, -4), PI)
@@ -701,7 +696,7 @@ func _build_checkpoint() -> void:
 	_collide(Vector3(-16, 2.5, 8), Vector3(3, 5, 3))
 	JunkyardMeshes.rod(_st, Vector3(0, 0, -7), Vector3(0, 8, -7), 0.06, WHITE, 4)
 	_box(Vector3(0.7, 7.4, -7), Vector3(1.4, 0.9, 0.05), OLIVE, false)
-	_label("Name", "CHECKPOINT BRAVO", Vector3(9, 2.4, 7.35), 0.0, 40, 0.01)
+	JunkyardMeshes.sign_board(_site, Vector3(9, 2.35, 7.33), Vector3(2.4, 0.6, 0.06), JunkyardMeshes.SIGN_RED, "BRAVO", "CHECKPOINT")
 	_crates(Vector3(-2, 0, -12), 4)
 	_wreck(Vector3(-2, 0, 6), 1.3)
 	# Tank traps on the approach, a floodlit yard and a burnt-out second car.
@@ -791,7 +786,7 @@ func _airstrip() -> void:
 	_box(Vector3(2, 10.8, -18), Vector3(6.8, 0.4, 6.8), RED, false)
 	_box(Vector3(2, 7.9, -18), Vector3(6.6, 0.3, 6.6), RED, false)
 	_box(Vector3(2, 1.1, -15.75), Vector3(1.1, 2.2, 0.1), JunkyardMeshes.DARK, false)
-	_label("Name", "BROKEN ARROW", Vector3(2, 6.2, -15.77), 0.0, 64, 0.011)
+	JunkyardMeshes.sign_board(_site, Vector3(2, 6.2, -15.75), Vector3(4, 1.3, 0.1), JunkyardMeshes.SIGN_RED, "BROKEN ARROW", "AIRSTRIP")
 	_neon(Vector3(2, 11.6, -18), Vector3(0.5, 0.5, 0.5), Color(1.0, 0.25, 0.15))
 	# Windsock.
 	JunkyardMeshes.rod(_st, Vector3(-12, 0, 11), Vector3(-12, 6, 11), 0.1, WHITE)
@@ -814,7 +809,7 @@ func _truck_stop() -> void:
 	for i in 4:
 		_box(Vector3(-20 + i * 4.2, 2.0, -12.95), Vector3(3.2, 2.0, 0.12), JunkyardMeshes.GLASS, false)
 	_box(Vector3(-4.6, 1.25, -12.95), Vector3(1.5, 2.5, 0.12), JunkyardMeshes.DARK, false)
-	_label("Name", "DUSTLINE TRUCK STOP", Vector3(-13, 4.1, -12.9), 0.0, 72, 0.014)
+	JunkyardMeshes.sign_board(_site, Vector3(-13, 3.85, -12.95), Vector3(12, 1.0, 0.1), TEAL, "DUSTLINE TRUCK STOP")
 	_box(Vector3(12, 7.2, -8), Vector3(22, 0.9, 11), TEAL)
 	_box(Vector3(12, 6.65, -8), Vector3(21.6, 0.2, 10.6), CREAM, false)
 	for x: float in [4.0, 12.0, 20.0]:
@@ -829,10 +824,8 @@ func _truck_stop() -> void:
 	_truck(Vector3(-17, 0, 12), 0.12, TEAL, 0.3, KHAKI)
 	JunkyardMeshes.rod(_st, Vector3(27, 0, 20), Vector3(27, 17, 20), 0.4, JunkyardMeshes.IRON, 8)
 	_collide(Vector3(27, 3, 20), Vector3(0.9, 6, 0.9))
-	_box(Vector3(27, 18, 20), Vector3(9, 3.6, 0.5), RED, false)
-	_label("PoleSign", "TRUCKS", Vector3(27, 18, 20.27), 0.0, 160, 0.026)
-	_label("PoleSignBack", "TRUCKS", Vector3(27, 18, 19.73), PI, 160, 0.026)
-	_neon(Vector3(27, 20.0, 20), Vector3(9.2, 0.16, 0.6), LAMP)
+	JunkyardMeshes.sign_board(_site, Vector3(27, 18, 20), Vector3(9, 4, 0.9), JunkyardMeshes.SIGN_RED, "TRUCKS", "DUSTLINE", 0.0, true)
+	_neon(Vector3(27, 20.4, 20), Vector3(9.2, 0.16, 0.6), LAMP)
 	for x: float in [-6.0, 2.0, 10.0]:
 		_box(Vector3(x, 0.45, 16), Vector3(3.0, 0.9, 0.6), CONCRETE)
 	_barrels(Vector3(-1, 0, -13), 4)
@@ -858,7 +851,7 @@ func _solar_farm() -> void:
 	for x: float in [8.4, 9.6, 11.9, 13.1]:
 		JunkyardMeshes.rod(_st, Vector3(x, 2, -1), Vector3(x, 2.8, -1), 0.14, TEAL, 6)
 	_pylon(Vector3(27, 0, 15))
-	_sign_board(Vector3(-2, 4.6, 1.2), Vector3(7, 1.3, 0.2), "SUNFALL", RED)
+	_sign_board(Vector3(-2, 4.8, 1.2), Vector3(6, 1.6, 0.2), TEAL, "SUNFALL", "SOLAR FARM")
 	_low_wall(Vector3(-22, 0, 17), Vector3(-10, 0, 17), 1.1)
 	_barrels(Vector3(-8, 0, 4), 3)
 	_crates(Vector3(4, 0, 7), 4)
@@ -879,12 +872,12 @@ func _drive_in() -> void:
 				continue
 			_box(Vector3(-10 + i * 4, 4.6 + j * 3.4, -29), Vector3(3.96, 3.36, 0.24), WHITE.darkened(0.03 * ((i + j) % 2)), j == 0)
 	_box(Vector3(0, 1.4, -29), Vector3(24, 2.8, 0.3), RED)
-	_label("Name", "STARLITE", Vector3(0, 1.4, -28.8), 0.0, 150, 0.018)
+	JunkyardMeshes.sign_board(_site, Vector3(0, 1.45, -28.8), Vector3(12, 2, 0.1), TEAL, "STARLITE")
 	_box(Vector3(0, 1.6, -1), Vector3(6, 3.2, 5), CREAM)
 	_box(Vector3(0, 3.35, -1), Vector3(6.8, 0.3, 5.8), TEAL, false)
 	_box(Vector3(0, 2.3, -3.55), Vector3(1.2, 0.6, 0.1), JunkyardMeshes.DARK, false)
 	_box(Vector3(0, 1.9, 1.56), Vector3(3.6, 1.2, 0.12), JunkyardMeshes.GLASS, false)
-	_label("Snacks", "SNACKS", Vector3(0, 2.85, 1.6), 0.0, 60, 0.012)
+	JunkyardMeshes.sign_board(_site, Vector3(0, 2.85, 1.54), Vector3(3.6, 0.5, 0.08), JunkyardMeshes.SIGN_RED, "SNACKS")
 	for row in 2:
 		for i in 7:
 			var x := -24.0 + i * 8.0
@@ -896,8 +889,7 @@ func _drive_in() -> void:
 			_box(Vector3(x, 0.14, z + 1.8), Vector3(6.4, 0.28, 0.8), SPOIL, false)
 	for at: Vector3 in [Vector3(-20, 0, -14), Vector3(-4, 0, -15), Vector3(12, 0, -14.5), Vector3(20, 0, -5)]:
 		_wreck(at, PI + _rng.randf_range(-0.2, 0.2))
-	_pole_sign(Vector3(17, 0, 23), "STARLITE", 9.0)
-	_neon(Vector3(17, 10.0, 23), Vector3(4.2, 0.14, 0.36), TEAL)
+	_pole_sign(Vector3(17, 0, 23), 9.0, TEAL, "STARLITE", "DRIVE-IN")
 	_low_wall(Vector3(-22, 0, 14), Vector3(-9, 0, 14), 1.2)
 	_low_wall(Vector3(6, 0, 13), Vector3(14, 0, 13), 1.2)
 	_barrels(Vector3(5, 0, 1), 3)
@@ -949,7 +941,7 @@ func _mission() -> void:
 	for x: float in [-8.1, -5.9]:
 		JunkyardMeshes.rod(_st, Vector3(x, 0.8, 9), Vector3(x, 2.8, 9), 0.1, JunkyardMeshes.WOOD, 4)
 	_box(Vector3(-7, 2.9, 9), Vector3(3, 0.15, 1.8), Color(0.7, 0.34, 0.24, 0.0), false)
-	_label("Name", "SANTA ROSA", Vector3(0, 4.7, -1.6), 0.0, 72, 0.012)
+	JunkyardMeshes.sign_board(_site, Vector3(0, 4.7, -1.62), Vector3(3.8, 0.7, 0.08), RUST, "SANTA ROSA")
 	_low_wall(Vector3(5, 0, 12), Vector3(17, 0, 10), 1.3)
 	_crates(Vector3(12, 0, 2), 3)
 	_lamp_post(Vector3(4, 0, 6), PI)
@@ -1335,34 +1327,20 @@ func _crates(at: Vector3, count: int) -> void:
 
 
 ## A billboard on two posts on the roof.
-func _sign_board(center: Vector3, size: Vector3, text: String, color: Color) -> void:
+func _sign_board(center: Vector3, size: Vector3, accent: Color, title: String, sub: String) -> void:
 	for x: float in [-size.x * 0.35, size.x * 0.35]:
 		JunkyardMeshes.rod(_st, center + Vector3(x, -size.y, 0), center + Vector3(x, 0, 0), 0.07, JunkyardMeshes.IRON, 4)
-	JunkyardMeshes.box(_st, center, size, color)
-	_label("Sign", text, center + Vector3(0, 0, size.z * 0.5 + 0.02), 0.0, 120, 0.02)
+	JunkyardMeshes.sign_board(_site, center, size, accent, title, sub)
 
 
-func _pole_sign(base: Vector3, text: String, height: float) -> void:
-	JunkyardMeshes.rod(_st, base, base + Vector3(0, height, 0), 0.15, JunkyardMeshes.IRON, 6)
-	JunkyardMeshes.box(_st, base + Vector3(0, height, 0), Vector3(4.0, 1.6, 0.3), RED)
-	_label("PoleSign", text, base + Vector3(0, height, 0.17), 0.0, 120, 0.018)
-	_label("PoleSignBack", text, base + Vector3(0, height, -0.17), PI, 120, 0.018)
-	_collide(base + Vector3(0, 1.5, 0), Vector3(0.3, 3.0, 0.3))
-
-
-func _label(label_name: String, text: String, at: Vector3, yaw: float, size: int, pixel: float) -> void:
-	var label := Label3D.new()
-	label.name = label_name
-	label.text = text
-	label.font_size = size
-	label.pixel_size = pixel
-	label.outline_size = maxi(6, size / 8)
-	label.double_sided = false
-	label.modulate = Color(0.98, 0.94, 0.84)
-	label.outline_modulate = Color(0.25, 0.1, 0.05)
-	label.visibility_range_end = DETAIL_RANGE * 2.0
-	label.transform = Transform3D(Basis(Vector3.UP, yaw), at)
-	_site.add_child(label)
+## A roadside sign on two posts with a light bar on top, read from both sides.
+func _pole_sign(base: Vector3, height: float, accent: Color, title: String, sub: String) -> void:
+	for x: float in [-1.5, 1.5]:
+		var post := base + Vector3(x, 0, 0)
+		JunkyardMeshes.rod(_st, post, post + Vector3(0, height + 1.5, 0), 0.13, JunkyardMeshes.IRON, 6)
+		_collide(post + Vector3(0, 1.5, 0), Vector3(0.3, 3.0, 0.3))
+	JunkyardMeshes.sign_board(_site, base + Vector3(0, height, 0), Vector3(4.8, 2.3, 0.4), accent, title, sub, 0.0, true)
+	_neon(base + Vector3(0, height + 1.55, 0), Vector3(4.6, 0.12, 0.3), LAMP)
 
 
 func _model(path: String, at: Vector3, yaw: float) -> Node3D:
