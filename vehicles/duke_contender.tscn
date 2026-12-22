@@ -41,7 +41,7 @@ hard_acceleration_audio = NodePath("HardAccelerationAudio")
 wheels = [NodePath("car_model/Wheel_1"), NodePath("car_model/Wheel_2"), NodePath("car_model/Wheel_3"), NodePath("car_model/Wheel_4")]
 
 [node name="car_model" parent="." instance=ExtResource("2_model")]
-transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -0.424, 1.27, 0)
+transform = Transform3D(0, 0, 1.088, 0, 1.088, 0, -1.088, 0, 0, -0.015, 1.236, -0.025)
 
 [node name="EngineMount" type="Marker3D" parent="car_model"]
 script = ExtResource("15_engine_mount")

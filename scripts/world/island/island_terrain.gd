@@ -3,6 +3,8 @@ extends Node3D
 ## Static support stays resident even when a vehicle is left behind. Only the
 ## immutable height field is read by workers. Scene changes happen on the main thread.
 
+const NEAR_SHARE := 0.62
+
 var heightfield: IslandHeightfield
 var chunk_size := 500.0
 var lod_distance := 2600.0
@@ -114,6 +116,8 @@ func _sample(tile: Tile, step: int) -> void:
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
+	var morph := PackedVector2Array()
+	var switch_at := lod_distance * (NEAR_SHARE if step == 1 else 1.0)
 	var lookup := {}
 	var field := heightfield
 	for j in range(tile.start.y, tile.end.y, step):
@@ -141,6 +145,8 @@ func _sample(tile: Tile, step: int) -> void:
 				var n := field.get_normal(x, z)
 				vertices.append(Vector3(x - tile.center.x, y, z - tile.center.y))
 				normals.append(n)
+				if step < _far_step:
+					morph.append(Vector2(_parent_delta(tile, point, step, y), switch_at))
 				colors.append(field.get_vertex_color(x, z, y, n))
 			if ring.size() == 4:
 				for k in [0, 1, 3, 1, 2, 3]:
@@ -156,7 +162,34 @@ func _sample(tile: Tile, step: int) -> void:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
+	if not morph.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV] = morph
 	tile.result = arrays
+
+
+# Interior samples removed by doubling the stride sit midway along a parent
+# edge or diagonal. Move them onto it before the mesh changes. Shared borders
+# never move, and the centre of each parent boundary fan is retained.
+func _parent_delta(tile: Tile, point: Vector2i, step: int, y: float) -> float:
+	if point.x in [tile.start.x, tile.end.x] or point.y in [tile.start.y, tile.end.y]:
+		return 0.0
+	var span := 2 * step
+	var local := (point - tile.start) % span
+	var offset := Vector2i(local.x, -local.y)
+	if local.x == step and local.y == step:
+		var low := point - local
+		var high := low + Vector2i.ONE * span
+		if low.x == tile.start.x or low.y == tile.start.y or high.x == tile.end.x or high.y == tile.end.y:
+			return 0.0
+	elif local.x % step or local.y % step:
+		# A child fan centre lies halfway from a corner to the parent centre.
+		offset = Vector2i.ONE * step - local
+	var a := point - offset
+	var b := point + offset
+	if a.clamp(tile.start, tile.end) != a or b.clamp(tile.start, tile.end) != b:
+		return 0.0
+	var stride := heightfield.cols + 1
+	return (heightfield.heights[a.y * stride + a.x] + heightfield.heights[b.y * stride + b.x]) * 0.5 - y
 
 
 func _commit(tile: Tile) -> void:
@@ -198,7 +231,7 @@ func _process(delta: float) -> void:
 				continue
 			var distance := minf(here.distance_to(tile.center), (here + ahead).distance_to(tile.center))
 			var margin := chunk_size * 0.35
-			var near := lod_distance * 0.62 + (margin if tile.step == 1 else 0.0)
+			var near := lod_distance * NEAR_SHARE + (margin if tile.step == 1 else 0.0)
 			var medium := lod_distance + (margin if tile.step < _far_step else 0.0)
 			tile.wanted = 1 if distance < near else (2 if distance < medium else _far_step)
 			if tile.wanted == _far_step and tile.step != _far_step:
@@ -249,7 +282,7 @@ class Detail:
 
 
 func register_details(world: Node3D) -> void:
-	for layer in ["Scatter", "Highway", "Details"]:
+	for layer in ["Scatter", "Highway", "RoadDetails"]:
 		var parent := world.get_node_or_null(NodePath(layer))
 		if parent == null:
 			continue

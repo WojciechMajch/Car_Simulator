@@ -157,6 +157,14 @@ func _keep_above_ground() -> void:
 	if not hit.is_empty():
 		global_position = (hit["position"] as Vector3) + (hit["normal"] as Vector3) * GROUND_CLEARANCE
 
+	# A crest can pass under the lens without crossing the sight line. Leave
+	# room for the near plane and the asphalt above the collision surface.
+	query.from = global_position + Vector3.UP * GROUND_CLEARANCE
+	query.to = global_position - Vector3.UP * GROUND_CLEARANCE
+	var floor_hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not floor_hit.is_empty():
+		global_position.y = (floor_hit["position"] as Vector3).y + GROUND_CLEARANCE
+
 
 ## Called by VehicleInteraction when the player takes or leaves the seat.
 func set_active(value: bool) -> void:

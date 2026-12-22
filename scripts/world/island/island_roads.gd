@@ -10,7 +10,7 @@ var heightfield: IslandHeightfield
 ## How far each surface sits above the ground under it, in metres. Every surface
 ## has its own step, so where two roads cross exactly one of them is on top
 ## instead of both being drawn into the same depth.
-var paved_lift: float = 0.03
+var paved_lift: float = 0.012
 var gravel_lift: float = 0.04
 var dirt_lift: float = 0.05
 var rut_lift: float = 0.065
@@ -26,7 +26,7 @@ const PAVED_CELL := 40.0
 
 var _paved_grid: Dictionary = {}
 var _paved: Array[Dictionary] = []
-## Width of the gravel strip beside paved and gravel roads, in metres.
+## Width of the loose strip beside gravel roads, in metres.
 var shoulder_width: float = 1.8
 ## Kept below the road's own lift, so the road edge draws on top of it.
 var shoulder_lift: float = 0.02
@@ -145,7 +145,7 @@ func _edge_between(a: Vector3, b: Vector3, a_outside: bool) -> Vector3:
 
 func _make_materials() -> void:
 	# The stylized road shaders, with the old flat colours as the fallback.
-	_asphalt = IslandMaterials.load_or("res://resources/materials/road_concrete.tres", _make_material(asphalt_color))
+	_asphalt = IslandMaterials.load_or(IslandMaterials.ROAD_ASPHALT, _make_material(asphalt_color))
 	_gravel = IslandMaterials.load_or(IslandMaterials.ROAD_GRAVEL, _make_material(gravel_color))
 	_dirt = IslandMaterials.load_or(IslandMaterials.ROAD_DIRT, _make_material(dirt_color))
 	_rut = IslandMaterials.load_or(IslandMaterials.ROAD_RUT, _make_material(rut_color))
@@ -170,7 +170,6 @@ func _build_road(road: Dictionary) -> void:
 	match surface:
 		IslandHeightfield.Surface.PAVED:
 			_add_ribbon(points, width, paved_lift, 0.0, _asphalt)
-			_add_shoulders(points, width)
 		IslandHeightfield.Surface.GRAVEL:
 			_add_ribbon(points, width, gravel_lift, 0.0, _gravel)
 			_add_shoulders(points, width)
@@ -217,6 +216,12 @@ func _add_ribbon(
 	var count := centres.size()
 	if count < 2:
 		return
+
+	# Fit whole paint repeats around a closed loop.
+	if material == _asphalt and centres[0].is_equal_approx(centres[-1]):
+		var scale_factor := roundf(along[-1] / 12.0) * 12.0 / along[-1]
+		for row in count:
+			along[row] *= scale_factor
 
 	var columns := maxi(1, int(ceil(width / ribbon_step)))
 	var half := width * 0.5
@@ -346,6 +351,9 @@ func _resample(points: PackedVector3Array, step: float) -> Dictionary:
 func _lateral(points: PackedVector3Array, index: int) -> Vector3:
 	var previous := points[maxi(index - 1, 0)]
 	var following := points[mini(index + 1, points.size() - 1)]
+	if (index == 0 or index == points.size() - 1) and points[0].is_equal_approx(points[-1]):
+		previous = points[-2]
+		following = points[1]
 	var direction := following - previous
 	direction.y = 0.0
 	if direction.length_squared() < 0.0001:
@@ -371,11 +379,11 @@ func _add_quad(surface: SurfaceTool, corners: Array, uvs: Array, colors: Array) 
 		normal = -normal
 
 	_add_vertex(surface, a, normal, uvs[0], colors[0])
-	_add_vertex(surface, b, normal, uvs[1], colors[1])
 	_add_vertex(surface, c, normal, uvs[2], colors[2])
 	_add_vertex(surface, b, normal, uvs[1], colors[1])
+	_add_vertex(surface, b, normal, uvs[1], colors[1])
+	_add_vertex(surface, c, normal, uvs[2], colors[2])
 	_add_vertex(surface, d, normal, uvs[3], colors[3])
-	_add_vertex(surface, c, normal, uvs[2], colors[2])
 
 
 func _add_vertex(surface: SurfaceTool, vertex: Vector3, normal: Vector3, uv: Vector2, color: Color) -> void:
