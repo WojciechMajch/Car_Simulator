@@ -17,7 +17,7 @@ var rut_lift: float = 0.065
 ## Spacing of the ribbon vertices along and across the road, in metres.
 var ribbon_step: float = 2.5
 
-var _asphalt: Material
+var _concrete: Material
 var _gravel: Material
 var _dirt: Material
 var _rut: Material
@@ -32,7 +32,7 @@ var shoulder_width: float = 1.8
 var shoulder_lift: float = 0.02
 
 @export_group("Look")
-var asphalt_color: Color = Color(0.17, 0.17, 0.18)
+var concrete_color: Color = Color(0.68, 0.695, 0.725)
 var gravel_color: Color = Color(0.46, 0.4, 0.32)
 var dirt_color: Color = Color(0.45, 0.35, 0.26)
 var rut_color: Color = Color(0.32, 0.24, 0.17)
@@ -56,7 +56,7 @@ func build(field: IslandHeightfield) -> void:
 		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
 			_build_road(road)
 			continue
-		# A lesser road that meets or crosses the asphalt stops at its edge
+		# A lesser road that meets or crosses the concrete stops at its edge
 		# instead of being painted over it.
 		for run in _outside_paved(road["points"]):
 			var piece := road.duplicate()
@@ -65,7 +65,7 @@ func build(field: IslandHeightfield) -> void:
 
 
 ## Splits a road's centreline into the runs that lie outside every paved road,
-## each ended exactly at the asphalt's edge.
+## each ended exactly at the concrete's edge.
 func _outside_paved(points: PackedVector3Array) -> Array[PackedVector3Array]:
 	var runs: Array[PackedVector3Array] = []
 	var current := PackedVector3Array()
@@ -129,7 +129,7 @@ func _paved_clearance(point: Vector3) -> float:
 	return best
 
 
-## The point between `a` and `b` where the line meets the asphalt's edge.
+## The point between `a` and `b` where the line meets the concrete's edge.
 func _edge_between(a: Vector3, b: Vector3, a_outside: bool) -> Vector3:
 	var low := 0.0
 	var high := 1.0
@@ -145,7 +145,7 @@ func _edge_between(a: Vector3, b: Vector3, a_outside: bool) -> Vector3:
 
 func _make_materials() -> void:
 	# The stylized road shaders, with the old flat colours as the fallback.
-	_asphalt = IslandMaterials.load_or(IslandMaterials.ROAD_ASPHALT, _make_material(asphalt_color))
+	_concrete = IslandMaterials.load_or(IslandMaterials.ROAD_CONCRETE, _make_material(concrete_color))
 	_gravel = IslandMaterials.load_or(IslandMaterials.ROAD_GRAVEL, _make_material(gravel_color))
 	_dirt = IslandMaterials.load_or(IslandMaterials.ROAD_DIRT, _make_material(dirt_color))
 	_rut = IslandMaterials.load_or(IslandMaterials.ROAD_RUT, _make_material(rut_color))
@@ -169,7 +169,7 @@ func _build_road(road: Dictionary) -> void:
 
 	match surface:
 		IslandHeightfield.Surface.PAVED:
-			_add_ribbon(points, width, paved_lift, 0.0, _asphalt)
+			_add_ribbon(points, width, paved_lift, 0.0, _concrete)
 		IslandHeightfield.Surface.GRAVEL:
 			_add_ribbon(points, width, gravel_lift, 0.0, _gravel)
 			_add_shoulders(points, width)
@@ -218,7 +218,7 @@ func _add_ribbon(
 		return
 
 	# Fit whole paint repeats around a closed loop.
-	if material == _asphalt and centres[0].is_equal_approx(centres[-1]):
+	if material == _concrete and centres[0].is_equal_approx(centres[-1]):
 		var scale_factor := roundf(along[-1] / 12.0) * 12.0 / along[-1]
 		for row in count:
 			along[row] *= scale_factor
@@ -276,14 +276,15 @@ func _finish_strip(surface: SurfaceTool, material: Material) -> void:
 	instance.visibility_range_end = 1050.0
 	instance.material_override = material
 	# Road decals project onto this layer as well as the default one.
-	instance.layers = 1 | IslandDetails.DECAL_LAYER
+	if material != _concrete:
+		instance.layers = 1 | IslandDetails.DECAL_LAYER
 	add_child(instance)
 
 	# Ribbons are rendered just above the physical terrain. A dedicated query
 	# shape identifies the topmost visible surface for smoke color and marks.
 	if material != _rut:
 		var kind: TireSurface.Kind = (
-			TireSurface.Kind.ASPHALT if material == _asphalt else TireSurface.Kind.DIRT
+			TireSurface.Kind.ASPHALT if material == _concrete else TireSurface.Kind.DIRT
 		)
 		TireSurface.add_proxy(instance, mesh.create_trimesh_shape(), kind)
 

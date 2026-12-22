@@ -48,41 +48,28 @@ void fragment() {
 	float centre = 1.0 - smoothstep(0.0, 0.22, abs(across - 0.5));
 	color = mix(color, dust_color, centre * centre_dust * (0.6 + 0.4 * sn_noise(world_pos.xz * 0.2)));
 
-	float grain_fade = 1.0 - smoothstep(0.06, 0.25, length(fwidth(world_pos.xz)));
-	float grit = mix(0.5, sn_noise(world_pos.xz * 6.0), grain_fade);
-	float near_detail = 1.0 - smoothstep(18.0, 60.0, length(VERTEX));
-	float drift = sn_noise(world_pos.xz * 0.32);
 	float margin = min(across, 1.0 - across);
 	if (highway) {
-		// Dark wheel paths through windblown dust.
-		float track = abs(abs(abs(across - 0.5) - 0.25) - 0.05);
-		color *= 0.87 + 0.13 * smoothstep(0.005, 0.045, track);
-		color *= 1.0 + (grit - 0.5) * 0.26 * near_detail;
+		// Fine aggregate fades before individual grains become subpixel.
+		float detail = 1.0 - smoothstep(0.035, 0.105, length(fwidth(world_pos.xz)));
+		float grain = sn_noise(world_pos.xz * 13.0) - 0.5;
+		color *= 1.0 + grain * 0.085 * detail;
 
-		// Paint shares the asphalt depth and follows the road UVs through bends.
+		// Paint shares the concrete surface and the loop's continuous UVs.
 		float aa = max(fwidth(across), 0.0001);
-		float line = min(abs(across - 0.5), abs(margin - 0.058));
-		float stripe = (1.0 - smoothstep(0.005 - aa, 0.005 + aa, line)) * min(1.0, 0.01 / aa);
+		float line = min(abs(across - 0.5), abs(margin - 0.034));
+		float stripe = (1.0 - smoothstep(0.006 - aa, 0.006 + aa, line)) * min(1.0, 0.012 / aa);
 		float dash = abs(fract(along / 12.0) - 0.5);
-		float wear = smoothstep(0.22, 0.74, drift * 0.55 + grit * 0.45);
-		bool middle = margin > 0.25;
-		float mask = middle ? 1.0 - smoothstep(0.15, 0.17, dash) : 1.0;
-		vec3 paint = middle ? vec3(0.74, 0.46, 0.13) : vec3(0.76, 0.71, 0.62);
-		color = mix(color, paint, stripe * mask * (0.12 + 0.62 * wear));
-
-		// Fissures follow broken noise contours in patches of damaged paving.
-		float fissure = abs(sn_noise(world_pos.xz * 0.67 + 0.12 * sn_noise(world_pos.xz * 3.0)) - 0.5);
-		float damage = smoothstep(0.56, 0.82, sn_noise(world_pos.xz * 0.17));
-		color *= 1.0 - damage * near_detail * (0.08 + 0.43 * grain_fade * (1.0 - smoothstep(0.004, 0.025, fissure)));
+		float end_aa = clamp(fwidth(along) / 12.0, 0.001, 0.17);
+		float mask = margin > 0.25 ? 1.0 - smoothstep(0.17 - end_aa, 0.17 + end_aa, dash) : 1.0;
+		color = mix(color, vec3(0.94, 0.97, 1.0), stripe * mask);
+	} else {
+		float ragged = (sn_noise(world_pos.xz * 0.32) - 0.5) * edge_noise;
+		float edge = 1.0 - smoothstep(0.0, max(edge_width + ragged, 0.001), margin);
+		color = mix(color, sn_srgb_to_linear(COLOR.rgb), edge * edge_blend);
 	}
 
-	float ragged = (drift - 0.5 + (grit - 0.5) * near_detail * 0.42) * edge_noise;
-	float edge = 1.0 - smoothstep(0.0, max(edge_width + ragged, 0.001), margin);
-	vec3 ground = highway ? dust_color : sn_srgb_to_linear(COLOR.rgb);
-	color = mix(color, ground, edge * edge_blend);
-
-	vec3 shaded = apply_cloud_shadow(color, world_pos, TIME);
-	ALBEDO = highway ? mix(shaded, ground, edge * edge) : shaded;
+	ALBEDO = apply_cloud_shadow(color, world_pos, TIME);
 	ROUGHNESS = roughness_value;
 	SPECULAR = specular_value;
 }

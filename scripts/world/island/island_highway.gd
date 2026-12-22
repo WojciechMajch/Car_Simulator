@@ -1,6 +1,6 @@
 class_name IslandHighway
 extends Node3D
-## Guardrails and debris along the graded asphalt loop.
+## Guardrails and debris along the graded concrete loop.
 
 var heightfield: IslandHeightfield
 

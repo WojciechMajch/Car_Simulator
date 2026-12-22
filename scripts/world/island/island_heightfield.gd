@@ -190,6 +190,53 @@ func build() -> void:
 	_blend_portals()
 	_build_and_carve_roads()
 	_fill_dry_lakes()
+	for path in layout.passes:
+		_carve_pass(_spline(path))
+
+
+# Follow the lowest climbable profile from both mouths. Smooth the
+# saddle between them without cutting down the peaks on either side.
+func _carve_pass(path: PackedVector3Array) -> void:
+	for i in path.size():
+		path[i].y = get_surface_height(path[i].x, path[i].z)
+	for direction: int in [1, -1]:
+		for step in range(1, path.size()):
+			var i: int = step if direction == 1 else path.size() - 1 - step
+			var prev := path[i - direction]
+			var run := Vector2(path[i].x - prev.x, path[i].z - prev.z).length()
+			path[i].y = minf(path[i].y, prev.y + run * 0.11)
+	path = _smooth_heights(path, 8)
+
+	# Overlapping cuts vary in width and flank pitch. No road mask,
+	# paving or separate collision is added to the terrain.
+	var original := heights.duplicate()
+	var nearest := PackedFloat32Array()
+	nearest.resize(heights.size())
+	nearest.fill(INF)
+	var half := Vector2(width, depth) * 0.5
+	var spacing := Vector2(cell_x, cell_z)
+	var reach := ceili(175.0 / cell_size)
+	for k in path.size() - 1:
+		var point := path[k]
+		var next := path[k + 1]
+		var center := Vector2(point.x, point.z)
+		var grid := Vector2i((center + half) / spacing)
+		for j in range(maxi(0, grid.y - reach), mini(rows, grid.y + reach) + 1):
+			for i in range(maxi(0, grid.x - reach), mini(cols, grid.x + reach) + 1):
+				var cell := j * (cols + 1) + i
+				var pos := Vector2(i, j) * spacing - half
+				var hit := _segment_hit(pos.x, pos.y, point, next)
+				if hit.x >= 175.0 or hit.x >= nearest[cell]:
+					continue
+				nearest[cell] = hit.x
+				var floor_width := 47.0 + 12.0 * _warp_noise.get_noise_2d(pos.x, pos.y)
+				var wall := 145.0 + 30.0 * _crag_noise.get_noise_2d(pos.x, pos.y)
+				var weight := 1.0 - smoothstep(floor_width, wall, hit.x)
+				var along := float(k) + hit.y
+				weight *= smoothstep(0.0, 12.0, minf(along, path.size() - 1 - along))
+				var floor_y := lerpf(point.y, next.y, hit.y) + 0.0007 * hit.x * hit.x
+				floor_y += _warp_noise.get_noise_2d(pos.x, pos.y) * 1.6
+				heights[cell] = lerpf(original[cell], floor_y, weight)
 
 
 ## Interpolated terrain height at a world position, in metres.
@@ -1108,7 +1155,10 @@ func _carve_road(road: Dictionary) -> void:
 	var flat: float = road["flat"]
 	var blend: float = road["blend"]
 	var mask_radius := maxf(float(road["bench"]), float(road["width"]) * 0.5 + cell_size * 0.5)
-	var reach := flat + blend
+	# Keep the entire supporting grid untouched. Outside it, spread highway
+	# cuts across several cells so a small height difference cannot make a lip.
+	var paved: bool = road["paved"]
+	var reach := flat + (maxf(blend, 105.0) if paved else blend)
 	var stride := cols + 1
 
 	var nearest := PackedFloat32Array()
@@ -1117,6 +1167,10 @@ func _carve_road(road: Dictionary) -> void:
 	for index in range(points.size() - 1):
 		var a := points[index]
 		var b := points[index + 1]
+		var nearby: Array[Dictionary] = []
+		for site in sites:
+			if Vector2(a.x - site.x, a.z - site.z).length() < reach + site.radius + 65.0:
+				nearby.append(site)
 		var min_x := minf(a.x, b.x) - reach
 		var max_x := maxf(a.x, b.x) + reach
 		var min_z := minf(a.z, b.z) - reach
@@ -1144,6 +1198,16 @@ func _carve_road(road: Dictionary) -> void:
 				var rise := absf(_uncut_heights[cell] - target)
 				var embankment := clampf(EMBANKMENT_MIN + rise * 1.5, EMBANKMENT_MIN, maxf(blend, EMBANKMENT_MIN))
 				var weight := 1.0 - smoothstep(flat, flat + embankment, distance)
+				if paved and distance > flat:
+					# Keep existing building pads and tunnel portals anchored.
+					var influence := 1.0
+					for site in nearby:
+						var gap := Vector2(x - site.x, z - site.z).length() - float(site.radius)
+						if site.kind == "tunnel":
+							gap = absf(z - site.z) - 100.0
+						influence = minf(influence, smoothstep(cell_size, 50.0, gap))
+					var taper := smoothstep(flat, reach, distance)
+					weight = lerpf(weight, 1.0 - taper * taper, influence)
 				if weight >= _carve_weight[cell]:
 					_carve_weight[cell] = weight
 					heights[cell] = lerpf(_uncut_heights[cell], target, weight)
