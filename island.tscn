@@ -18,9 +18,7 @@
 [ext_resource type="PackedScene" path="res://vehicles/duke_contender.tscn" id="25_duke"]
 [ext_resource type="PackedScene" path="res://vehicles/chevelle_outrider.tscn" id="26_chevelle"]
 [ext_resource type="PackedScene" path="res://scenes/junkyard/junkyard.tscn" id="27_junkyard"]
-[ext_resource type="Resource" path="res://resources/economy/pricing/dry_wash_salvage.tres" id="28_price_dry"]
 [ext_resource type="Resource" path="res://resources/economy/pricing/route9_auto_wreckers.tres" id="29_price_r9"]
-[ext_resource type="Resource" path="res://resources/economy/pricing/ridge_pass_junk.tres" id="30_price_ridge"]
 [ext_resource type="PackedScene" path="res://vehicles/chevelle_impaler.tscn" id="31_impaler"]
 [ext_resource type="Script" uid="uid://buslsapx72gkv" path="res://scripts/loot/loot_service.gd" id="loot_service"]
 [ext_resource type="Script" uid="uid://dljwprwgipnm" path="res://scripts/vehicle_parts/vehicle_parts_service.gd" id="parts_service"]
@@ -100,9 +98,10 @@ shadow_max_distance = 300.0
 script = ExtResource("1_isl")
 vehicle = NodePath("../Car")
 player = NodePath("../Player")
-parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), null, NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender"), NodePath("../ChevelleOutrider"), NodePath("../ChevelleImpaler")]
+parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath("../KingsleyEldoro"), NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender"), NodePath("../ChevelleOutrider"), NodePath("../ChevelleImpaler")]
 scrap_spawns = NodePath("ScrapSpawns")
-junkyards = [NodePath("../JunkyardDryWash"), NodePath("../JunkyardRoute9"), NodePath("../JunkyardRidgePass")]
+junkyards = [NodePath("../JunkyardRoute9")]
+build_in_editor = false
 
 [node name="ScrapSpawns" parent="IslandWorld" unique_id=2024031615 instance=ExtResource("scrap_spawns")]
 
@@ -188,20 +187,10 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3107, 35, 66)
 [node name="ChevelleImpaler" parent="." unique_id=2010040350 instance=ExtResource("31_impaler")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3097, 35, 44)
 
-[node name="JunkyardDryWash" parent="." unique_id=1730452101 instance=ExtResource("27_junkyard")]
-pricing = ExtResource("28_price_dry")
-site_name = "Dry Wash Salvage"
-display_name = "Dry Wash Salvage"
-
 [node name="JunkyardRoute9" parent="." unique_id=1730452102 instance=ExtResource("27_junkyard")]
 pricing = ExtResource("29_price_r9")
 site_name = "Route 9 Auto Wreckers"
 display_name = "Route 9 Auto Wreckers"
-
-[node name="JunkyardRidgePass" parent="." unique_id=1730452103 instance=ExtResource("27_junkyard")]
-pricing = ExtResource("30_price_ridge")
-site_name = "Ridge Pass Junk"
-display_name = "Ridge Pass Junk"
 
 [node name="VehicleParts" type="Node" parent="." unique_id=856459866]
 script = ExtResource("parts_service")

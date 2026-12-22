@@ -32,33 +32,26 @@ const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 @export var cell_size: float = 250.0
 
 @export_group("Counts")
-@export var thorn_bush_count: int = 2600
-@export var small_thorn_count: int = 2400
+@export var thorn_bush_count: int = 216
+@export var small_thorn_count: int = 200
 ## Dry grass grows only in clusters: `grass_count` cluster centres, each with
 ## `grass_clump_size` more tufts within `grass_clump_radius`.
-@export var grass_count: int = 9000
+@export var grass_count: int = 750
 @export var grass_clump_size: int = 10
 @export var grass_clump_radius: float = 3.0
 ## Half the side of the grass tyre-surface quad around each clump centre, in
 ## metres at scale 1 (the clumps spread 3 m; the dense core is reported).
 @export var grass_surface_half_size: float = 1.6
-@export var saguaro_count: int = 700
-@export var barrel_cactus_count: int = 900
-@export var prickly_pear_count: int = 700
-@export var dead_tree_count: int = 700
-@export var joshua_tree_count: int = 600
-@export var rock_count: int = 3200
-@export var boulder_count: int = 520
-@export var stump_count: int = 260
-@export var log_count: int = 200
-@export var tumbleweed_count: int = 140
-## Cover rocks: a cluster every `cover_spacing` metres along each road (on a
-## random side, at `cover_offset` metres beyond the road edge), a ring of
-## clusters around each camp and a few at each landmark.
-@export var cover_spacing: float = 130.0
-@export var cover_offset: Vector2 = Vector2(6.0, 11.0)
-@export var cover_per_camp: int = 6
-@export var cover_per_landmark: int = 2
+@export var saguaro_count: int = 58
+@export var barrel_cactus_count: int = 75
+@export var prickly_pear_count: int = 58
+@export var dead_tree_count: int = 20
+@export var joshua_tree_count: int = 50
+@export var rock_count: int = 266
+@export var boulder_count: int = 43
+@export var stump_count: int = 21
+@export var log_count: int = 16
+@export var tumbleweed_count: int = 11
 
 @export_group("Draw distance")
 ## How far each layer is drawn from the camera, in metres. The cell visibility
@@ -73,7 +66,6 @@ const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 @export var boulder_distance: float = 1300.0
 @export var deadwood_distance: float = 450.0
 @export var tumbleweed_distance: float = 300.0
-@export var cover_distance: float = 900.0
 
 @export_group("Look")
 ## Zone tints, as `(desert, steppe, forest, coast)` sRGB colours: golds,
@@ -92,8 +84,7 @@ const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 ## Footprints to keep clear, as `Vector3(x, z, radius)` (the landmarks). The
 ## boulders ignore them, so their placement and collision never change.
 var exclusions: Array[Vector3] = []
-## Spots taken by props (wrecks, tanks), kept clear like the landmarks but
-## without cover rocks of their own.
+## Spots occupied by props such as wrecks and fuel tanks.
 var clear_spots: Array[Vector3] = []
 ## Exact road edges; the grid road mask alone can miss a road's edge by a metre.
 var road_index: IslandRoadIndex
@@ -124,7 +115,7 @@ func build(field: IslandHeightfield) -> void:
 	_build_boulders()
 	_build_deadwood()
 	_build_tumbleweeds()
-	_build_cover()
+
 
 
 func _init_materials() -> void:
@@ -201,6 +192,7 @@ func _build_trees() -> void:
 		Vector4(0.2, 0.7, 1.0, 0.3), 10, 6.0)
 	_shade(dead, 0.88, 1.1)
 	_jitter(dead, 0.05)
+	_grow_clumps(dead, 2, 8.0, 417)
 	_emit("DeadTrees", IslandMeshes.dead_tree(41), dead, _foliage_material, tree_distance, true)
 
 	var joshua := _place(joshua_tree_count, 0.16, Vector2(0.8, 1.5), 43, 0.1, -0.08,
@@ -267,78 +259,6 @@ func _build_deadwood() -> void:
 		xform.basis = Basis(Vector3.UP, heading).scaled(Vector3(scale.x, scale.x, scale.x))
 		transforms[index] = xform
 	_emit("Logs", IslandMeshes.fallen_log(73), logs, _vegetation_material, deadwood_distance, true)
-
-
-## Large rocks, chest to head high, as cover for gunfights: in small clusters
-## beside the roads, around the camps and at the landmarks. Never on a road or
-## inside a camp. Collision is the drawn rock triangles, like the boulders. A
-## separate random generator keeps every other layer where it was.
-func _build_cover() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = scatter_seed + 7777
-	var transforms: Array[Transform3D] = []
-	var colors: Array[Color] = []
-	var placed := {"transforms": transforms, "colors": colors}
-
-	for road: Dictionary in heightfield.roads:
-		var points: PackedVector3Array = road["points"]
-		var half := float(road["width"]) * 0.5
-		var travelled := rng.randf_range(0.0, cover_spacing)
-		for index in range(points.size() - 1):
-			var a := points[index]
-			var b := points[index + 1]
-			var flat := Vector2(b.x - a.x, b.z - a.z)
-			var length := flat.length()
-			if length < 0.05:
-				continue
-			travelled += length
-			if travelled < cover_spacing:
-				continue
-			travelled = rng.randf_range(-0.25, 0.25) * cover_spacing
-			var side := -1.0 if rng.randf() < 0.5 else 1.0
-			var lateral := Vector2(-flat.y, flat.x) / length * side
-			var at := Vector2(b.x, b.z) + lateral * (half + rng.randf_range(cover_offset.x, cover_offset.y))
-			_cover_cluster(rng, at, placed)
-
-	for camp: Dictionary in heightfield.camps:
-		var radius: float = camp["radius"]
-		for index in cover_per_camp:
-			var angle := TAU * (float(index) + rng.randf_range(-0.3, 0.3)) / float(cover_per_camp)
-			var reach := radius + heightfield.camp_blend * 0.6 + rng.randf_range(4.0, 12.0)
-			_cover_cluster(rng, Vector2(float(camp["x"]), float(camp["z"])) + Vector2(cos(angle), sin(angle)) * reach, placed)
-
-	for zone: Vector3 in exclusions:
-		for index in cover_per_landmark:
-			var angle := rng.randf_range(0.0, TAU)
-			_cover_cluster(rng, Vector2(zone.x, zone.y) + Vector2(cos(angle), sin(angle)) * (zone.z + rng.randf_range(3.0, 8.0)), placed)
-
-	_tint_by_zone(placed, rock_tints)
-	var mesh := IslandMeshes.rock(97, Vector3(1.5, 1.25, 1.3), 0.2, 1.0)
-	_emit("CoverRocks", mesh, placed, _vegetation_material, cover_distance, true, true)
-	var triangles := IslandCollision.instance_triangles(mesh, transforms)
-	IslandCollision.add_trimesh(self, "CoverRocksCollision", triangles)
-	print("[IslandScatter] %d cover rocks" % transforms.size())
-
-
-## Two or three cover rocks around `at`, each checked on its own.
-func _cover_cluster(rng: RandomNumberGenerator, at: Vector2, placed: Dictionary) -> void:
-	var transforms: Array[Transform3D] = placed["transforms"]
-	var colors: Array[Color] = placed["colors"]
-	var count := rng.randi_range(2, 3)
-	for index in count:
-		var x := at.x + rng.randf_range(-3.0, 3.0)
-		var z := at.y + rng.randf_range(-3.0, 3.0)
-		var scale_value := rng.randf_range(0.9, 1.3)
-		var yaw := rng.randf_range(0.0, TAU)
-		if heightfield.basin_distance(x, z) < 20.0 or heightfield.is_in_camp(x, z):
-			continue
-		if not _clear_of_roads(x, z, 3.5) or _excluded(Vector3(x, 0.0, z)):
-			continue
-		if 1.0 - heightfield.get_normal(x, z).y > 0.35:
-			continue
-		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale_value, scale_value * rng.randf_range(0.85, 1.1), scale_value))
-		transforms.append(Transform3D(basis, Vector3(x, heightfield.get_surface_height(x, z) + 0.85 * scale_value, z)))
-		colors.append(Color(1.0, 1.0, 1.0) * rng.randf_range(0.9, 1.08))
 
 
 ## Tumbleweeds on open, level ground. Each stands in the middle of the
@@ -476,8 +396,10 @@ func _place(
 		if road_clearance > 0.0 and not _clear_of_roads(x, z, road_clearance):
 			continue
 
-		var height := heightfield.get_height(x, z)
+		var height := heightfield.get_surface_height(x, z)
 		var normal := heightfield.get_normal(x, z)
+		if seed_offset in [67, 83] and normal.y > 0.988:
+			continue
 		if 1.0 - normal.y > slope_max:
 			continue
 
@@ -529,7 +451,7 @@ func _grow_clumps(placed: Dictionary, size: int, radius: float, seed_offset: int
 			var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(
 				Vector3(scale_value, scale_value * rng.randf_range(0.8, 1.3), scale_value)
 			)
-			transforms.append(Transform3D(basis, Vector3(x, heightfield.get_height(x, z), z)))
+			transforms.append(Transform3D(basis, Vector3(x, heightfield.get_surface_height(x, z), z)))
 			var variation := clampf(shade * rng.randf_range(0.92, 1.08), 0.8, 1.2)
 			colors.append(Color(variation, variation, variation))
 

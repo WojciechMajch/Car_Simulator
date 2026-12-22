@@ -39,6 +39,11 @@ var carry_speed_factor: float = 1.0
 @onready var health := max_health
 var _respawn: Vector3
 
+@export_group("Developer flight")
+@export var flight_speed := 32.0
+@export var flight_boost := 5.0
+var flying := false
+
 
 func apply_damage(amount: float) -> void:
 	if not active or amount <= 0:
@@ -61,8 +66,27 @@ func _ready() -> void:
 		push_error("PlayerController: no collision shape assigned on %s." % name)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if OS.is_debug_build() and active and not controls_locked and event is InputEventKey:
+		if event.pressed and not event.echo and event.keycode == KEY_F4 and not event.alt_pressed:
+			flying = not flying
+			velocity = Vector3.ZERO
+			get_viewport().set_input_as_handled()
+
+
 func _physics_process(delta: float) -> void:
 	if not active:
+		return
+
+	if flying:
+		velocity = Vector3.ZERO
+		if not controls_locked:
+			var move := Input.get_vector("walk_left", "walk_right", "walk_forward", "walk_backward")
+			var direction := camera.global_basis * Vector3(move.x, 0, move.y)
+			direction.y += Input.get_action_strength("foot_jump")
+			var speed := flight_speed * (flight_boost if Input.is_action_pressed("foot_run") else 1.0)
+			velocity = direction.limit_length() * speed
+			move_and_slide()
 		return
 
 	if not is_on_floor():
@@ -126,6 +150,7 @@ func _get_camera_relative_direction() -> Vector3:
 ## with the car it is inside, and its hidden mesh cannot be seen through it.
 func set_active(value: bool) -> void:
 	active = value
+	flying = false
 	visible = value
 	set_physics_process(value)
 	velocity = Vector3.ZERO
@@ -136,5 +161,6 @@ func set_active(value: bool) -> void:
 
 ## Places the player somewhere new, used when leaving a vehicle.
 func teleport_to(target_position: Vector3) -> void:
+	flying = false
 	global_position = target_position
 	velocity = Vector3.ZERO

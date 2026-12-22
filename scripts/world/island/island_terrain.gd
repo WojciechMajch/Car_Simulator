@@ -1,298 +1,317 @@
 class_name IslandTerrain
 extends Node3D
-## Meshes and collides the island height field in square chunks, with a coarse
-## far mesh for the distance.
-##
-## Each chunk is one `ArrayMesh` and one box of triangles for the vehicle: docile
-## enough for `VehicleBody3D`-style contact and cheap enough to build at load. The
-## far mesh is a low-resolution surface that takes over beyond `lod_distance`, so
-## the full 8 x 5 km island does not need every chunk in view at once.
-##
-## Two things here matter for what the player sees. First, every chunk is placed
-## at its own centre and stores its vertices relative to that centre: a terrain
-## instance sitting at the world origin takes its visibility range from the
-## island origin, so all 160 chunks would fade together and the ground would
-## disappear under the camera instead of with distance. Second, the chunks and
-## the far mesh never overlap: the chunks end exactly where the far mesh begins,
-## because a hand-over that overlaps draws two nearly coplanar surfaces into the
-## same depth and flickers. The far mesh is tiled for the same reason as the
-## chunks, so each tile is culled by its own distance and not by the distance to
-## the middle of the island. A far tile is the same size as a chunk and starts
-## from the same corner, so the two are the same patch of ground with the same
-## origin: the engine shows exactly one of them, with no overlap band between them
-## and no hole either.
+## Static support stays resident even when a vehicle is left behind. Only the
+## immutable height field is read by workers. Scene changes happen on the main thread.
 
 var heightfield: IslandHeightfield
+var chunk_size := 500.0
+var lod_distance := 2600.0
+var far_cell_size := 50.0
+var _tiles: Array[Tile] = []
+var _pending: Array[Tile] = []
+var _details: Array[Detail] = []
+var _changes: Array[Detail] = []
+var _in_flight := 0
+var _last := Vector2.INF
+var _elapsed := 0.0
+var _focus := Vector2.ZERO
+var _far_step: int
+var _cells: int
 
-var chunk_size: float = 500.0
-## Distance at which the chunk meshes hand over to the far mesh, in metres.
-var lod_distance: float = 2600.0
-## Sample spacing of the far mesh, in metres.
-var far_cell_size: float = 50.0
+class Tile:
+	var start: Vector2i
+	var end: Vector2i
+	var center: Vector2
+	var view := MeshInstance3D.new()
+	var horizon: ArrayMesh
+	var step: int
+	var wanted: int
+	var job := -1
+	var result: Array
+	var faces: PackedVector3Array
+	var priority: float
 
-var _material: Material
-var _preview: bool = false
 
-
-## Builds the meshes and their collision.
-##
-## `preview` leaves out the runtime distance culling. The editor camera obeys the
-## same visibility ranges as the game camera, so an editor view pulled back far
-## enough to see the whole island hides every chunk mesh: the perimeter range
-## would then be a coarse far tile or nothing at all. The editor therefore draws
-## the full detail everywhere, and only the bake and the game build the LOD.
 func build(field: IslandHeightfield, preview: bool = false) -> void:
-	if field == null:
-		push_error("IslandTerrain: no height field.")
-		return
-
 	heightfield = field
-	_preview = preview
-	chunk_size = maxf(chunk_size, field.cell_size * 4.0)
-	_make_material()
-	_build_chunks()
-	if not _preview:
-		_build_far_mesh()
+	_cells = maxi(4, roundi(chunk_size / field.cell_size))
+	_far_step = maxi(2, roundi(far_cell_size / field.cell_size))
+	var material := IslandMaterials.load_or(IslandMaterials.TERRAIN, null)
+	var yard := field.find_site("Route 9 Auto Wreckers")
+	if not yard.is_empty():
+		_focus = Vector2(yard.x, yard.z)
+	for j in range(0, field.rows, _cells):
+		for i in range(0, field.cols, _cells):
+			var tile := Tile.new()
+			tile.start = Vector2i(i, j)
+			tile.end = Vector2i(mini(i + _cells, field.cols), mini(j + _cells, field.rows))
+			tile.center = (Vector2(tile.start + tile.end) * Vector2(field.cell_x, field.cell_z)
+				- Vector2(field.width, field.depth)) * 0.5
+			tile.view.position = Vector3(tile.center.x, 0, tile.center.y)
+			tile.view.name = "Chunk_%d_%d" % [i, j]
+			tile.view.material_override = material
+			tile.view.layers = 1 | IslandDetails.DECAL_LAYER
+			add_child(tile.view)
+			tile.step = 1 if preview else _far_step
+			tile.wanted = tile.step
+			_tiles.append(tile)
+
+	# Prepare immutable samples in parallel, then publish physics and rendering
+	# resources on the main thread before releasing the player.
+	var group := WorkerThreadPool.add_group_task(_prepare, _tiles.size(), 6)
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	for tile in _tiles:
+		_support(tile)
+		_commit(tile)
+		if not preview:
+			tile.horizon = tile.view.mesh
+			if tile.center.distance_to(_focus) < chunk_size * 1.6:
+				tile.wanted = 1
+				_sample(tile, 1)
+				_commit(tile)
+	set_process(not preview)
 
 
-func _make_material() -> void:
-	var fallback := StandardMaterial3D.new()
-	fallback.albedo_color = Color.WHITE
-	fallback.vertex_color_use_as_albedo = true
-	fallback.vertex_color_is_srgb = true
-	fallback.roughness = 1.0
-	fallback.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_material = IslandMaterials.load_or(IslandMaterials.TERRAIN, fallback)
-
-
-func _build_chunks() -> void:
-	var chunks_x := maxi(1, int(ceil(heightfield.width / chunk_size)))
-	var chunks_z := maxi(1, int(ceil(heightfield.depth / chunk_size)))
-
-	for chunk_z in chunks_z:
-		var row_start := int(round(float(chunk_z) * float(heightfield.rows) / float(chunks_z)))
-		var row_end := int(round(float(chunk_z + 1) * float(heightfield.rows) / float(chunks_z)))
-		for chunk_x in chunks_x:
-			var col_start := int(round(float(chunk_x) * float(heightfield.cols) / float(chunks_x)))
-			var col_end := int(round(float(chunk_x + 1) * float(heightfield.cols) / float(chunks_x)))
-			_build_chunk(chunk_x, chunk_z, col_start, col_end, row_start, row_end)
-
-
-func _build_chunk(
-	chunk_x: int,
-	chunk_z: int,
-	col_start: int,
-	col_end: int,
-	row_start: int,
-	row_end: int
-) -> void:
-	var span_x := col_end - col_start
-	var span_z := row_end - row_start
-	if span_x < 1 or span_z < 1:
-		return
-
-	# Centre of the chunk, in world space. The mesh and its collision are built
-	# around this point so the instance has a meaningful transform.
-	var origin := Vector3(
-		-heightfield.width * 0.5 + (float(col_start) + float(span_x) * 0.5) * heightfield.cell_x,
-		0.0,
-		-heightfield.depth * 0.5 + (float(row_start) + float(span_z) * 0.5) * heightfield.cell_z
-	)
-
-	var vert_cols := span_x + 1
-	var vert_rows := span_z + 1
-	var vertex_count := vert_cols * vert_rows
-	var stride := heightfield.cols + 1
-	var vertices := PackedVector3Array()
-	vertices.resize(vertex_count)
-	var normals := PackedVector3Array()
-	normals.resize(vertex_count)
-	var colors := PackedColorArray()
-	colors.resize(vertex_count)
-
-	var index := 0
-	for j in range(row_start, row_end + 1):
-		var z := -heightfield.depth * 0.5 + float(j) * heightfield.cell_z
-		for i in range(col_start, col_end + 1):
-			var x := -heightfield.width * 0.5 + float(i) * heightfield.cell_x
-			var height := heightfield.heights[j * stride + i]
-			var normal := _grid_normal(i, j)
-			vertices[index] = Vector3(x - origin.x, height, z - origin.z)
-			normals[index] = normal
-			colors[index] = heightfield.get_vertex_color(x, z, height, normal)
-			index += 1
-
-	var indices := PackedInt32Array()
+func _prepare(index: int) -> void:
+	var tile := _tiles[index]
+	_sample(tile, tile.step)
+	var field := heightfield
 	var faces := PackedVector3Array()
+	var stride := field.cols + 1
+	for j in range(tile.start.y, tile.end.y):
+		var z := j * field.cell_z - field.depth * 0.5 - tile.center.y
+		for i in range(tile.start.x, tile.end.x):
+			var x := i * field.cell_x - field.width * 0.5 - tile.center.x
+			var k := j * stride + i
+			var b := Vector3(x + field.cell_x, field.heights[k + 1], z)
+			var c := Vector3(x, field.heights[k + stride], z + field.cell_z)
+			faces.append(Vector3(x, field.heights[k], z))
+			faces.append(b)
+			faces.append(c)
+			faces.append(b)
+			faces.append(Vector3(x + field.cell_x, field.heights[k + stride + 1], z + field.cell_z))
+			faces.append(c)
+	tile.faces = faces
 
-	for j in span_z:
-		for i in span_x:
-			var a := j * vert_cols + i
-			var b := a + 1
-			var c := a + vert_cols
-			var d := c + 1
 
-			indices.append(a)
-			indices.append(b)
-			indices.append(c)
-			indices.append(b)
-			indices.append(d)
-			indices.append(c)
-
-			faces.append(vertices[a])
-			faces.append(vertices[b])
-			faces.append(vertices[c])
-			faces.append(vertices[b])
-			faces.append(vertices[d])
-			faces.append(vertices[c])
-
-	if indices.is_empty():
-		return
-
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
-
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-
-	var instance := MeshInstance3D.new()
-	instance.name = "Chunk_%d_%d" % [chunk_x, chunk_z]
-	instance.mesh = mesh
-	instance.material_override = _material
-	instance.position = origin
-	# Road decals project onto this layer as well as the default one.
-	instance.layers = 1 | IslandDetails.DECAL_LAYER
-	# The chunks stop exactly where the far tiles start; see the note at the top.
-	# In the editor there are no far tiles and nothing is culled.
-	if not _preview:
-		instance.visibility_range_end = lod_distance
-		instance.visibility_range_end_margin = 0.0
-		instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-	add_child(instance)
-
+func _support(tile: Tile) -> void:
 	var body := StaticBody3D.new()
-	body.name = "ChunkBody_%d_%d" % [chunk_x, chunk_z]
 	body.set_meta(TireSurface.SURFACE_KEY, TireSurface.Kind.DIRT)
-	body.position = origin
+	body.position = tile.view.position
 	var shape := CollisionShape3D.new()
-	var concave := ConcavePolygonShape3D.new()
-	concave.set_faces(faces)
-	shape.shape = concave
+	var ground := ConcavePolygonShape3D.new()
+	ground.set_faces(tile.faces)
+	tile.faces = PackedVector3Array()
+	shape.shape = ground
 	body.add_child(shape)
 	add_child(body)
 
 
-## One quad per `far_cell_size` grid step, sampled from the same height field as
-## the chunks, cut into tiles so each one can be hidden on its own distance.
-func _build_far_mesh() -> void:
-	var cells_x := maxi(2, int(round(heightfield.width / far_cell_size)))
-	var cells_z := maxi(2, int(round(heightfield.depth / far_cell_size)))
-	var cell := Vector2(
-		heightfield.width / float(cells_x),
-		heightfield.depth / float(cells_z)
-	)
-	# One far tile per terrain chunk, on the same grid, so the two LODs never
-	# cover the same ground at the same time.
-	var tile_cells := maxi(1, int(round(chunk_size / far_cell_size)))
-	var tiles_x := maxi(1, int(ceil(float(cells_x) / float(tile_cells))))
-	var tiles_z := maxi(1, int(ceil(float(cells_z) / float(tile_cells))))
-
-	for tile_z in tiles_z:
-		var row_start := tile_z * tile_cells
-		var row_end := mini(row_start + tile_cells, cells_z)
-		for tile_x in tiles_x:
-			var col_start := tile_x * tile_cells
-			var col_end := mini(col_start + tile_cells, cells_x)
-			_build_far_tile(tile_x, tile_z, col_start, col_end, row_start, row_end, cell)
-
-
-func _build_far_tile(
-	tile_x: int,
-	tile_z: int,
-	col_start: int,
-	col_end: int,
-	row_start: int,
-	row_end: int,
-	cell: Vector2
-) -> void:
-	var span_x := col_end - col_start
-	var span_z := row_end - row_start
-	if span_x < 1 or span_z < 1:
-		return
-
-	var origin := Vector3(
-		-heightfield.width * 0.5 + (float(col_start) + float(span_x) * 0.5) * cell.x,
-		0.0,
-		-heightfield.depth * 0.5 + (float(row_start) + float(span_z) * 0.5) * cell.y
-	)
-
+# Keep every edge sample at every level. Fan only the boundary quads so
+# neighbours can switch independently without skirts or vertical cracks.
+func _sample(tile: Tile, step: int) -> void:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
-	var stride := span_x + 1
-
-	for j in range(row_start, row_end + 1):
-		var z := -heightfield.depth * 0.5 + float(j) * cell.y
-		for i in range(col_start, col_end + 1):
-			var x := -heightfield.width * 0.5 + float(i) * cell.x
-			var height := heightfield.get_height(x, z)
-			var normal := heightfield.get_normal(x, z)
-			vertices.append(Vector3(x - origin.x, height, z - origin.z))
-			normals.append(normal)
-			colors.append(heightfield.get_vertex_color(x, z, height, normal))
-
-	for j in span_z:
-		for i in span_x:
-			var a := j * stride + i
-			var b := a + 1
-			var c := a + stride
-			var d := c + 1
-			indices.append(a)
-			indices.append(b)
-			indices.append(c)
-			indices.append(b)
-			indices.append(d)
-			indices.append(c)
-
+	var lookup := {}
+	var field := heightfield
+	for j in range(tile.start.y, tile.end.y, step):
+		for i in range(tile.start.x, tile.end.x, step):
+			var right := mini(i + step, tile.end.x)
+			var bottom := mini(j + step, tile.end.y)
+			var ring: Array[Vector2i] = []
+			for x in range(i, right, 1 if j == tile.start.y else step):
+				ring.append(Vector2i(x, j))
+			for z in range(j, bottom, 1 if right == tile.end.x else step):
+				ring.append(Vector2i(right, z))
+			for x in range(right, i, -1 if bottom == tile.end.y else -step):
+				ring.append(Vector2i(x, bottom))
+			for z in range(bottom, j, -1 if i == tile.start.x else -step):
+				ring.append(Vector2i(i, z))
+			if ring.size() > 4:
+				ring.append(Vector2i((i + right) >> 1, (j + bottom) >> 1))
+			for point in ring:
+				if lookup.has(point):
+					continue
+				lookup[point] = vertices.size()
+				var x := point.x * field.cell_x - field.width * 0.5
+				var z := point.y * field.cell_z - field.depth * 0.5
+				var y := field.heights[point.y * (field.cols + 1) + point.x]
+				var n := field.get_normal(x, z)
+				vertices.append(Vector3(x - tile.center.x, y, z - tile.center.y))
+				normals.append(n)
+				colors.append(field.get_vertex_color(x, z, y, n))
+			if ring.size() == 4:
+				for k in [0, 1, 3, 1, 2, 3]:
+					indices.append(lookup[ring[k]])
+			else:
+				for k in ring.size() - 1:
+					indices.append(lookup[ring[k]])
+					indices.append(lookup[ring[(k + 1) % (ring.size() - 1)]])
+					indices.append(lookup[ring[-1]])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_INDEX] = indices
+	tile.result = arrays
 
+
+func _commit(tile: Tile) -> void:
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-
-	var instance := MeshInstance3D.new()
-	instance.name = "TerrainFar_%d_%d" % [tile_x, tile_z]
-	instance.mesh = mesh
-	instance.material_override = _material
-	instance.position = origin
-	# Road decals project onto this layer as well as the default one.
-	instance.layers = 1 | IslandDetails.DECAL_LAYER
-	instance.visibility_range_begin = lod_distance
-	instance.visibility_range_begin_margin = 0.0
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tile.result)
+	tile.result = []
+	tile.view.mesh = mesh
+	tile.step = tile.wanted
 
 
-func _grid_normal(i: int, j: int) -> Vector3:
-	var stride := heightfield.cols + 1
-	var left := heightfield.heights[j * stride + maxi(i - 1, 0)]
-	var right := heightfield.heights[j * stride + mini(i + 1, heightfield.cols)]
-	var back := heightfield.heights[maxi(j - 1, 0) * stride + i]
-	var front := heightfield.heights[mini(j + 1, heightfield.rows) * stride + i]
+func _process(delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return
+	if camera.far < 10500.0:
+		camera.far = 10500.0
+	for i in mini(32, _changes.size()):
+		var detail: Detail = _changes.pop_back()
+		detail.swap(not detail.loaded)
+		if detail.building:
+			break
+	for tile in _tiles:
+		if tile.job >= 0 and WorkerThreadPool.is_task_completed(tile.job):
+			WorkerThreadPool.wait_for_task_completion(tile.job)
+			tile.job = -1
+			_commit(tile)
+			_in_flight -= 1
+			break
+	_elapsed += delta
+	if _elapsed > 0.15:
+		var here := Vector2(camera.global_position.x, camera.global_position.z)
+		var ahead := Vector2.ZERO if not _last.is_finite() else ((here - _last) / _elapsed * 2.0).limit_length(chunk_size)
+		_refresh_details(here, here + ahead)
+		_last = here
+		_elapsed = 0.0
+		_pending.clear()
+		for tile in _tiles:
+			if tile.job >= 0:
+				continue
+			var distance := minf(here.distance_to(tile.center), (here + ahead).distance_to(tile.center))
+			var margin := chunk_size * 0.35
+			var near := lod_distance * 0.62 + (margin if tile.step == 1 else 0.0)
+			var medium := lod_distance + (margin if tile.step < _far_step else 0.0)
+			tile.wanted = 1 if distance < near else (2 if distance < medium else _far_step)
+			if tile.wanted == _far_step and tile.step != _far_step:
+				tile.view.mesh = tile.horizon
+				tile.step = _far_step
+			elif tile.wanted != tile.step:
+				tile.priority = distance
+				_pending.append(tile)
+		_pending.sort_custom(func(a: Tile, b: Tile) -> bool: return a.priority > b.priority)
+	if _in_flight < 2 and not _pending.is_empty():
+		var tile: Tile = _pending.pop_back()
+		tile.job = WorkerThreadPool.add_task(_sample.bind(tile, tile.wanted))
+		_in_flight += 1
 
-	var normal := Vector3(
-		(left - right) / (2.0 * heightfield.cell_x),
-		1.0,
-		(back - front) / (2.0 * heightfield.cell_z)
-	)
 
-	return normal.normalized()
+func _exit_tree() -> void:
+	for tile in _tiles:
+		if tile.job >= 0:
+			WorkerThreadPool.wait_for_task_completion(tile.job)
+			tile.job = -1
+
+
+# Keep placements as CPU data. The GPU batches and full landmark meshes can
+# be discarded independently of the gameplay nodes and their collision.
+class Detail:
+	var center: Vector2
+	var reach: float
+	var batch: MultiMeshInstance3D
+	var buffer: PackedFloat32Array
+	var count: int
+	var building: MeshInstance3D
+	var arrays: Array
+	var silhouette: ArrayMesh
+	var loaded := true
+
+	func swap(nearby: bool) -> void:
+		loaded = nearby
+		if batch != null:
+			batch.multimesh.instance_count = count if nearby else 0
+			if nearby:
+				batch.multimesh.buffer = buffer
+		elif nearby:
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			building.mesh = mesh
+		else:
+			building.mesh = silhouette
+
+
+func register_details(world: Node3D) -> void:
+	for layer in ["Scatter", "Highway", "Details"]:
+		var parent := world.get_node_or_null(NodePath(layer))
+		if parent == null:
+			continue
+		for node: MultiMeshInstance3D in parent.find_children("*", "MultiMeshInstance3D", true, false):
+			var detail := Detail.new()
+			detail.batch = node
+			detail.buffer = node.multimesh.buffer
+			if detail.buffer.is_empty():
+				continue
+			detail.count = node.multimesh.instance_count
+			detail.center = Vector2(node.global_position.x, node.global_position.z)
+			detail.reach = node.visibility_range_end + chunk_size
+			_details.append(detail)
+
+	for node: MeshInstance3D in world.get_node("PointsOfInterest").find_children("Mesh", "MeshInstance3D", true, false):
+		if not node.get_parent().has_meta(&"poi_kind"):
+			continue
+		var detail := Detail.new()
+		detail.building = node
+		detail.center = Vector2(node.global_position.x, node.global_position.z)
+		detail.reach = 900
+		detail.arrays = node.mesh.surface_get_arrays(0)
+		detail.silhouette = _silhouette(detail.arrays)
+		_details.append(detail)
+
+
+# Site meshes are unindexed flat-shaded triangles. Retain the large faces
+# and long truss members, dropping small fittings at skyline distances.
+func _silhouette(arrays: Array) -> ArrayMesh:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	for i in range(0, vertices.size(), 3):
+		var a := vertices[i+1] - vertices[i]
+		var b := vertices[i+2] - vertices[i]
+		if a.cross(b).length_squared() < 0.45 and maxf(a.length_squared(), b.length_squared()) < 12:
+			continue
+		for k in range(i, i + 3):
+			v.append(vertices[k])
+			n.append(normals[k])
+			c.append(colors[k])
+	var reduced := []
+	reduced.resize(Mesh.ARRAY_MAX)
+	reduced[Mesh.ARRAY_VERTEX] = v
+	reduced[Mesh.ARRAY_NORMAL] = n
+	reduced[Mesh.ARRAY_COLOR] = c
+	var mesh := ArrayMesh.new()
+	if not v.is_empty():
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, reduced)
+	return mesh
+
+
+func _refresh_details(here: Vector2, predicted: Vector2) -> void:
+	_changes.clear()
+	var approaching: Array[Detail] = []
+	for detail in _details:
+		var distance := minf(here.distance_to(detail.center), predicted.distance_to(detail.center))
+		if detail.loaded and distance > detail.reach + chunk_size * 0.5:
+			_changes.append(detail)
+		elif not detail.loaded and distance < detail.reach:
+			approaching.append(detail)
+	_changes.append_array(approaching)

@@ -57,6 +57,12 @@ func run() -> void:
 	current_scene = scene
 	builder.save_path = "user://construction_test_%d.bin" % OS.get_process_id()
 	bag = builder.bag
+	check(bag.slot_count == 5 and bag.count_of(SCRAP) == 40, "two starter stacks")
+	var garage := scene.get_node("IslandWorld/StarterWorkshop") as ConstructionSite
+	check(garage.complete() and garage.kind == Piece.SHOP and garage.is_in_group(&"construction_sites"), "starter garage")
+	for slot in bag.slot_count:
+		if bag.item_at(slot) == SCRAP:
+			bag.put(slot, null)
 	await frames(12)
 	check(not builder.placement.scenery.is_empty(), "scenery index")
 	if not builder.placement.scenery.is_empty():
@@ -253,6 +259,7 @@ func run() -> void:
 	await frames(2)
 	check(FileAccess.file_exists(builder.save_path), "automatic save")
 	var path := builder.save_path
+	var carried := bag.count_of(SCRAP)
 	builder.free()
 	await frames(2)
 	builder = Construction.new()
@@ -262,8 +269,9 @@ func run() -> void:
 	builder.restore()
 	builder.restore()
 	await frames(3)
+	check(bag.count_of(SCRAP) == carried, "restore grants no extra supplies")
 	var sites := get_nodes_in_group(&"construction_sites")
-	check(sites.size() == 6, "restored site count")
+	check(sites.size() == 7, "restored site count")
 	for site: ConstructionSite in sites:
 		if site.kind == Piece.DOOR:
 			check(site.opened and space.intersect_ray(ray).is_empty(), "restored open")

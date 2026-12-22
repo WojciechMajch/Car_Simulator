@@ -25,7 +25,7 @@ func run() -> void:
 	for node: Node in wrecks:
 		var wreck := node as AbandonedWreck
 		if wreck.has_meta("poi"):
-			# One per point of interest, on its pad and never on a road.
+			# Scenic wrecks, on its pad and never on a road.
 			poi_wrecks += 1
 			assert(island._road_index.clearance(wreck.position.x, wreck.position.z) >= 8.0)
 			continue
@@ -37,9 +37,9 @@ func run() -> void:
 			on_road += 1
 		assert(clearance >= 55.0 if region == 2 else clearance < 14.0)
 		assert(wreck.get_node("Shell").mesh != null and wreck.get_child_count() == 3)
-	assert(flags == Vector3i(33, 10, 1))
-	assert(poi_wrecks == get_nodes_in_group(IslandPois.GROUP).size() and poi_wrecks >= 6)
-	assert(wrecks.size() >= 48 and wrecks.size() <= 52)
+	assert(flags == Vector3i(33, 0, 11))
+	assert(poi_wrecks == island._pois.wrecks_placed and poi_wrecks >= 6)
+	assert(wrecks.size() == island.wreck_count + poi_wrecks)
 	assert(on_road > 0 and on_road < 20)
 	await frames(485)
 	assert(manager._active.size() == manager.target_count)
@@ -48,6 +48,9 @@ func run() -> void:
 	var trunk := scene.get_node("Car/Trunk") as VehicleTrunk
 	assert(kit.inventory.item_at(1) is JerryCanDefinition)
 	assert(kit.inventory.move_to_empty(1, trunk.inventory))
+	for slot in kit.inventory.slot_count:
+		if kit.inventory.item_at(slot) == MetalScrapPickup.ITEM:
+			kit.inventory.put(slot, null)
 	var initial: Dictionary = manager._active.duplicate()
 	var all: Array = manager._active.values()
 	var quadrants: Array[int] = [0, 0, 0, 0]

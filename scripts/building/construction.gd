@@ -54,6 +54,12 @@ func _ready() -> void:
 	panel.service_requested.connect(service)
 	outfitting.setup(self, attachment_rules)
 	save_path = "user://construction_%d.bin" % $"../IslandWorld".terrain_seed
+	# Temporary testing supplies belong to a fresh inventory, even if the
+	# construction controller is later recreated to restore a save.
+	if not bag.has_meta(&"starter_supplies_checked"):
+		bag.set_meta(&"starter_supplies_checked", true)
+		if not persistence or not FileAccess.file_exists(save_path):
+			bag.try_add(ConstructionSite.SCRAP, 40)
 	if persistence:
 		restore()
 

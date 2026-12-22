@@ -28,6 +28,7 @@ uniform vec3 dust_color : source_color = vec3(0.72, 0.62, 0.48);
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.9;
 uniform float specular_value : hint_range(0.0, 1.0) = 0.0;
 
+uniform float slab_length = 0.0;
 varying vec3 world_pos;
 
 void vertex() {
@@ -52,6 +53,14 @@ void fragment() {
 	float edge = 1.0 - smoothstep(0.0, max(edge_width, 0.001), edge_distance);
 	vec3 ground = sn_srgb_to_linear(COLOR.rgb);
 	color = mix(color, ground, edge * edge_blend);
+
+	if (slab_length > 0.0) {
+		vec2 joints = vec2(across * 4.0, along / slab_length);
+		vec2 gap = abs(fract(joints + 0.5) - 0.5);
+		vec2 aa = max(fwidth(joints), vec2(0.001));
+		vec2 seam = 1.0 - smoothstep(vec2(0.003), vec2(0.003) + aa, gap);
+		color *= 1.0 - 0.32 * max(seam.x, seam.y) * (1.0 - smoothstep(35.0, 85.0, length(VERTEX)));
+	}
 
 	ALBEDO = apply_cloud_shadow(color, world_pos, TIME);
 	ROUGHNESS = roughness_value;

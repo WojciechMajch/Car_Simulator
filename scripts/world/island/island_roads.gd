@@ -145,7 +145,7 @@ func _edge_between(a: Vector3, b: Vector3, a_outside: bool) -> Vector3:
 
 func _make_materials() -> void:
 	# The stylized road shaders, with the old flat colours as the fallback.
-	_asphalt = IslandMaterials.load_or(IslandMaterials.ROAD_ASPHALT, _make_material(asphalt_color))
+	_asphalt = IslandMaterials.load_or("res://resources/materials/road_concrete.tres", _make_material(asphalt_color))
 	_gravel = IslandMaterials.load_or(IslandMaterials.ROAD_GRAVEL, _make_material(gravel_color))
 	_dirt = IslandMaterials.load_or(IslandMaterials.ROAD_DIRT, _make_material(dirt_color))
 	_rut = IslandMaterials.load_or(IslandMaterials.ROAD_RUT, _make_material(rut_color))
@@ -255,12 +255,20 @@ func _add_ribbon(
 			var uv_d := Vector2(u1, along[row + 1])
 			_add_quad(surface, [a, b, c, d], [uv_a, uv_b, uv_c, uv_d], [colors[ia], colors[ia + 1], colors[ic], colors[ic + 1]])
 
+		if (row + 1) % 160 == 0 or row == count - 2:
+			_finish_strip(surface, material)
+			surface = SurfaceTool.new()
+			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+
+func _finish_strip(surface: SurfaceTool, material: Material) -> void:
 	var mesh := surface.commit()
 	if mesh == null:
 		return
 
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
+	instance.visibility_range_end = 1050.0
 	instance.material_override = material
 	# Road decals project onto this layer as well as the default one.
 	instance.layers = 1 | IslandDetails.DECAL_LAYER
