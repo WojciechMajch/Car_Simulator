@@ -15,12 +15,16 @@ stop_player = NodePath("Stop")
 
 [node name="Crank" type="AudioStreamPlayer" parent="." unique_id=859807791]
 stream = ExtResource("2_17hgr")
+bus = &"Engine"
 
 [node name="Ignition" type="AudioStreamPlayer" parent="." unique_id=716650383]
 stream = ExtResource("3_ign")
+bus = &"Engine"
 
 [node name="Idle" type="AudioStreamPlayer" parent="." unique_id=1572237988]
 stream = ExtResource("4_idl")
+bus = &"Engine"
 
 [node name="Stop" type="AudioStreamPlayer" parent="." unique_id=1704216366]
 stream = ExtResource("5_stp")
+bus = &"Engine"

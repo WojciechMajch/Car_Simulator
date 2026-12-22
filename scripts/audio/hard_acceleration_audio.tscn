@@ -13,9 +13,12 @@ release_player = NodePath("Release")
 
 [node name="Attack" type="AudioStreamPlayer" parent="." unique_id=1048396215]
 stream = ExtResource("2_atk")
+bus = &"Engine"
 
 [node name="Loop" type="AudioStreamPlayer" parent="." unique_id=1987620443]
 stream = ExtResource("3_hlp")
+bus = &"Engine"
 
 [node name="Release" type="AudioStreamPlayer" parent="." unique_id=1356074892]
 stream = ExtResource("4_rel")
+bus = &"Engine"
