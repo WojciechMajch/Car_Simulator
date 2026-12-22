@@ -248,7 +248,7 @@ func _add_ribbon(
 func _lay_strips() -> void:
 	if _strips.is_empty():
 		return
-	var group := WorkerThreadPool.add_group_task(_compute_strip, _strips.size(), -1, true, "Road ribbons")
+	var group := WorkerThreadPool.add_group_task(_compute_strip, _strips.size(), 5, true, "Road ribbons")
 	WorkerThreadPool.wait_for_group_task_completion(group)
 	for strip: Dictionary in _strips:
 		_finish_strip(strip)
@@ -256,6 +256,14 @@ func _lay_strips() -> void:
 
 
 ## Fills in one strip's vertex arrays. Reads the height field only.
+##
+## A vertex sits on the terrain, raised by how much the ground bulges around it.
+## The terrain is flat triangles, so between two ribbon vertices it can only rise
+## above the straight edge joining them where it is convex: on a crest or over a
+## crease of the grid. For each of the eight neighbours (along, across and the
+## diagonals) this measures the ground at the middle of that edge against the
+## edge's midpoint and lifts the vertex by the largest excess. A steady slope has
+## no excess, so the ribbon does not float on hills.
 func _compute_strip(index: int) -> void:
 	var strip: Dictionary = _strips[index]
 	var centres: PackedVector3Array = strip["centres"]
@@ -274,12 +282,64 @@ func _compute_strip(index: int) -> void:
 	grid.resize(count * stride)
 	var ground := PackedColorArray()
 	ground.resize(grid.size())
+	# The surface height is worked out in place, not through the height field: a
+	# call per sample makes the worker threads fight over its reference count.
+	var heights := heightfield.heights
+	var cols := heightfield.cols
+	var rows := heightfield.rows
+	var cell := Vector2(heightfield.cell_x, heightfield.cell_z)
+	var origin := Vector2(heightfield.width, heightfield.depth) * 0.5
+	var spots := PackedVector2Array()
+	spots.resize(17)
+	var level := PackedFloat32Array()
+	level.resize(17)
 	for row in count:
+		var across := Vector2(laterals[row].x, laterals[row].z) * ribbon_step
+		var ahead := Vector2(across.y, -across.x)
+		spots[1] = ahead
+		spots[2] = -ahead
+		spots[3] = across
+		spots[4] = -across
+		spots[5] = ahead + across
+		spots[6] = ahead - across
+		spots[7] = across - ahead
+		spots[8] = -ahead - across
+		for k in range(1, 9):
+			spots[k + 8] = spots[k] * 0.5
 		for column in stride:
 			var vertex := centres[row] + laterals[row] * (left + width * float(column) / float(columns))
-			vertex.y = _ground_under(vertex, laterals[row]) + lift
+			var at_vertex := Vector2(vertex.x, vertex.z) + origin
+			for k in 17:
+				var place := (at_vertex + spots[k]) / cell
+				var i := clampi(int(place.x), 0, cols - 1)
+				var j := clampi(int(place.y), 0, rows - 1)
+				var tx := place.x - float(i)
+				var tz := place.y - float(j)
+				var h := j * (cols + 1) + i
+				if tx + tz <= 1.0:
+					level[k] = heights[h] + (heights[h + 1] - heights[h]) * tx + (heights[h + cols + 1] - heights[h]) * tz
+				else:
+					var corner := heights[h + cols + 2]
+					level[k] = corner + (heights[h + cols + 1] - corner) * (1.0 - tx) + (heights[h + 1] - corner) * (1.0 - tz)
+			var excess := 0.0
+			for k in range(1, 9):
+				excess = maxf(excess, level[k + 8] - (level[0] + level[k]) * 0.5)
+			vertex.y = level[0] + excess * 2.0 + lift
 			grid[row * stride + column] = vertex
-			ground[row * stride + column] = _ground_color(vertex)
+	# The ground's colour changes slowly: read at both edges of every fourth row
+	# and blended between.
+	for first in range(0, count - 1, 4):
+		var last := mini(first + 4, count - 1)
+		var c00 := _ground_color(grid[first * stride])
+		var c01 := _ground_color(grid[first * stride + columns])
+		var c10 := _ground_color(grid[last * stride])
+		var c11 := _ground_color(grid[last * stride + columns])
+		for row in range(first, last + 1):
+			var t := float(row - first) / float(last - first)
+			var near := c00.lerp(c10, t)
+			var far := c01.lerp(c11, t)
+			for column in stride:
+				ground[row * stride + column] = near.lerp(far, float(column) / float(columns))
 
 	var total := (count - 1) * columns * 6
 	var vertices := PackedVector3Array()
@@ -338,31 +398,6 @@ func _finish_strip(strip: Dictionary) -> void:
 		var shape := ConcavePolygonShape3D.new()
 		shape.set_faces(arrays[Mesh.ARRAY_VERTEX])
 		TireSurface.add_proxy(instance, shape, kind)
-
-
-## The terrain surface at a vertex, raised by how much the ground bulges above
-## the ribbon's edges around it.
-##
-## The terrain is flat triangles, so between two ribbon vertices it can only rise
-## above the straight edge joining them where it is convex: on a crest or over a
-## crease of the grid. For each of the eight neighbours (along, across and the
-## diagonals) this measures the ground at the middle of that edge against the
-## edge's midpoint and lifts the vertex by the largest excess. A steady slope has
-## no excess, so the ribbon does not float on hills.
-func _ground_under(vertex: Vector3, lateral: Vector3) -> float:
-	var forward := Vector3(lateral.z, 0.0, -lateral.x)
-	var centre := heightfield.get_surface_height(vertex.x, vertex.z)
-	var excess := 0.0
-	for direction: Vector3 in [
-		forward, -forward, lateral, -lateral,
-		forward + lateral, forward - lateral, -forward + lateral, -forward - lateral,
-	]:
-		var reach := direction * ribbon_step
-		var far := heightfield.get_surface_height(vertex.x + reach.x, vertex.z + reach.z)
-		var middle := heightfield.get_surface_height(vertex.x + reach.x * 0.5, vertex.z + reach.z * 0.5)
-		excess = maxf(excess, middle - (centre + far) * 0.5)
-
-	return centre + excess * 2.0
 
 
 ## The road centreline resampled every `step` metres, with a unit lateral

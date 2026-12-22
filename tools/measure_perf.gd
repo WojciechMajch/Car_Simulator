@@ -19,7 +19,10 @@ func _initialize() -> void:
 	var cam := Camera3D.new()
 	cam.fov = 70
 	scene.add_child(cam)
-	var yard := get_nodes_in_group(Junkyard.GROUP)[1] as Node3D
+	var yard: Junkyard
+	for node: Junkyard in get_nodes_in_group(Junkyard.GROUP):
+		if node.site_name == "Route 9 Auto Wreckers":
+			yard = node
 	var car := scene.get_node(^"Car") as Node3D
 	var views := {
 		"spawn": [car.global_position + Vector3(-8, 4, 10), car.global_position],

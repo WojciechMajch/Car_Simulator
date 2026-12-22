@@ -25,6 +25,8 @@ signal display_changed
 
 const GROUP: StringName = &"junkyards"
 const WORLD_MASK: int = 1
+## Nothing of a yard is drawn beyond this, in m.
+const VIEW_DISTANCE: float = 1800.0
 const ERR_FUNDS: String = "Not enough money"
 const ERR_INVENTORY_FULL: String = "Inventory full"
 
@@ -80,6 +82,9 @@ func _ready() -> void:
 	_refill.resize(_bay_markers.size())
 	_refill.fill(-1.0)
 	_build_collision()
+	for part: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		if part.visibility_range_end == 0.0:
+			part.visibility_range_end = VIEW_DISTANCE
 	if display_seed != 0:
 		_rng.seed = display_seed
 	else:

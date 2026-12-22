@@ -16,9 +16,14 @@ var _changes: Array[Detail] = []
 var _in_flight := 0
 var _last := Vector2.INF
 var _elapsed := 0.0
+var _next_detail := 0
+var _ahead := Vector2.ZERO
 var _focus := Vector2.ZERO
 var _far_step: int
 var _cells: int
+
+## Frames one round over all details takes.
+const DETAIL_SLICES := 16.0
 
 class Tile:
 	var start: Vector2i
@@ -208,6 +213,7 @@ func _process(delta: float) -> void:
 		camera.far = 10500.0
 	for i in mini(32, _changes.size()):
 		var detail: Detail = _changes.pop_back()
+		detail.queued = false
 		detail.swap(not detail.loaded)
 		if detail.building:
 			break
@@ -218,11 +224,12 @@ func _process(delta: float) -> void:
 			_commit(tile)
 			_in_flight -= 1
 			break
+	_check_details(Vector2(camera.global_position.x, camera.global_position.z))
 	_elapsed += delta
 	if _elapsed > 0.15:
 		var here := Vector2(camera.global_position.x, camera.global_position.z)
 		var ahead := Vector2.ZERO if not _last.is_finite() else ((here - _last) / _elapsed * 2.0).limit_length(chunk_size)
-		_refresh_details(here, here + ahead)
+		_ahead = ahead
 		_last = here
 		_elapsed = 0.0
 		_pending.clear()
@@ -266,6 +273,7 @@ class Detail:
 	var arrays: Array
 	var silhouette: ArrayMesh
 	var loaded := true
+	var queued := false
 
 	func swap(nearby: bool) -> void:
 		loaded = nearby
@@ -338,13 +346,19 @@ func _silhouette(arrays: Array) -> ArrayMesh:
 	return mesh
 
 
-func _refresh_details(here: Vector2, predicted: Vector2) -> void:
-	_changes.clear()
-	var approaching: Array[Detail] = []
-	for detail in _details:
+# Walks a slice of the details every frame instead of all of them at once, so
+# thousands of plant cells never add up to a hitch.
+func _check_details(here: Vector2) -> void:
+	var predicted := here + _ahead
+	for i in ceili(_details.size() / DETAIL_SLICES):
+		_next_detail = (_next_detail + 1) % _details.size()
+		var detail := _details[_next_detail]
+		if detail.queued:
+			continue
 		var distance := minf(here.distance_to(detail.center), predicted.distance_to(detail.center))
 		if detail.loaded and distance > detail.reach + chunk_size * 0.5:
-			_changes.append(detail)
+			detail.queued = true
+			_changes.push_front(detail)
 		elif not detail.loaded and distance < detail.reach:
-			approaching.append(detail)
-	_changes.append_array(approaching)
+			detail.queued = true
+			_changes.append(detail)
