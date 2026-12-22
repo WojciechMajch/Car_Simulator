@@ -94,7 +94,7 @@
     {"name": "Roadrunner Gas", "kind": "gas_ruin", "x": -669.8, "z": -2462.4, "rotation": -141.4, "radius": 34, "blend": 40},
     {"name": "Patrol Shed", "kind": "shed_ruin", "x": 3285.4, "z": 1129.6, "rotation": -56.6, "radius": 22, "blend": 40},
     {"name": "Cinder Pass Tunnel", "kind": "sealed_tunnel", "x": 2160, "z": 398, "rotation": 0, "radius": 30, "blend": 40},
-    {"name": "Gorge End", "kind": "cliff_end", "x": -420, "z": 1890, "rotation": 0, "radius": 24, "blend": 40},
+    {"name": "Gorge End", "kind": "cliff_end", "x": -420, "z": 1890, "rotation": 52.4, "radius": 24, "blend": 40},
     {"name": "Broken Arrow Airstrip", "kind": "airstrip", "x": 619.7, "z": 2253.0, "rotation": -0.2, "radius": 72, "blend": 40},
     {"name": "Dustline Truck Stop", "kind": "truck_stop", "x": 1395.1, "z": -2457.9, "rotation": 138.6, "radius": 50, "blend": 40},
     {"name": "Sunfall Solar Farm", "kind": "solar", "x": 3881.4, "z": -493.5, "rotation": -9.9, "radius": 54, "blend": 40},

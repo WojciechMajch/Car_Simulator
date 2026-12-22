@@ -134,6 +134,10 @@ var mountains: Array[Dictionary] = []
 var zones: IslandZones
 
 var _built: bool = false
+## Rows of the height grid one worker task samples.
+const ROW_BAND := 25
+## Depth of the ravine below the end of a `cliff_end` road.
+const CLIFF_DROP := 26.0
 # Road carving state; see `_build_and_carve_roads()`.
 var _uncut_heights: PackedFloat32Array = PackedFloat32Array()
 var _carve_weight: PackedFloat32Array = PackedFloat32Array()
@@ -196,6 +200,7 @@ func build() -> void:
 		_carve_pass(_spline(path))
 	_build_and_carve_roads()
 	_restore_pads()
+	_cut_cliffs()
 	_fill_dry_lakes()
 
 
@@ -574,11 +579,36 @@ func _sample_natural_heights() -> void:
 	# are sampled on all cores and joined here.
 	var lines: Array[PackedFloat32Array] = []
 	lines.resize(rows + 1)
-	var group := WorkerThreadPool.add_group_task(_sample_row.bind(lines), rows + 1)
+	var bands := ceili(float(rows + 1) / ROW_BAND)
+	var group := WorkerThreadPool.add_group_task(_sample_band.bind(lines), bands, 5, true)
 	WorkerThreadPool.wait_for_group_task_completion(group)
 	heights.clear()
 	for line in lines:
 		heights.append_array(line)
+
+
+func _sample_band(band: int, lines: Array[PackedFloat32Array]) -> void:
+	var field := thread_copy()
+	for j in range(band * ROW_BAND, mini((band + 1) * ROW_BAND, rows + 1)):
+		field._sample_row(j, lines)
+
+
+## A copy for one worker thread to read from. Threads that call into the same
+## height field fight over its reference count and its noise objects, which cost
+## more than the work itself. The large arrays are shared, not copied.
+func thread_copy() -> IslandHeightfield:
+	var copy := IslandHeightfield.new()
+	for property: Dictionary in get_property_list():
+		if not int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			continue
+		var value: Variant = get(property["name"])
+		if value is FastNoiseLite:
+			value = (value as FastNoiseLite).duplicate()
+		elif value is IslandZones:
+			value = IslandZones.new(terrain_seed)
+		copy.set(property["name"], value)
+	copy.mountains = mountains.duplicate(true)
+	return copy
 
 
 func _sample_row(j: int, lines: Array[PackedFloat32Array]) -> void:
@@ -891,6 +921,29 @@ func _restore_pads() -> void:
 				var weight := 1.0 - smoothstep(inner, outer, distance)
 				weight *= smoothstep(0.0, cell_size, _bed_gap[index])
 				heights[index] = lerpf(heights[index], float(pad["height"]), weight)
+
+
+# A road that ends at a cliff: past its last metre the ground drops to a ravine
+# floor, `CLIFF_DROP` below the road. Back from the edge nothing moves.
+func _cut_cliffs() -> void:
+	var half := Vector2(width, depth) * 0.5
+	for site: Dictionary in sites:
+		if site["kind"] != "cliff_end":
+			continue
+		var at := Vector2(site["x"], site["z"])
+		var road_height := _road_height_near(at, 10.0)
+		if not is_nan(road_height):
+			site["height"] = road_height
+		var yaw := deg_to_rad(float(site["rotation"]))
+		var out := -Vector2(sin(yaw), cos(yaw))
+		for j in range(maxi(0, floori((at.y + half.y - 220.0) / cell_z)), mini(rows, ceili((at.y + half.y + 220.0) / cell_z)) + 1):
+			for i in range(maxi(0, floori((at.x + half.x - 220.0) / cell_x)), mini(cols, ceili((at.x + half.x + 220.0) / cell_x)) + 1):
+				var offset := Vector2(i * cell_x, j * cell_z) - half - at
+				var along := offset.dot(out)
+				var weight := smoothstep(5.0, 16.0, along) * (1.0 - smoothstep(110.0, 210.0, along))
+				weight *= 1.0 - smoothstep(55.0, 140.0, absf(offset.dot(out.orthogonal())))
+				var index := j * (cols + 1) + i
+				heights[index] = lerpf(heights[index], minf(heights[index], float(site["height"]) - CLIFF_DROP), weight)
 
 
 # Bed height of the nearest road whose level bed comes within `reach` metres of a

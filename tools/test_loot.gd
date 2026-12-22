@@ -182,7 +182,9 @@ func run() -> void:
 	for poi: Node in pois:
 		var at: Vector3 = (poi as Node3D).global_position
 		var local: Vector3 = loot.world.to_local(at)
-		poi_clear = poi_clear and not field.is_on_road(local.x, local.z)
+		# The sealed tunnel and the broken end stand on the last metre of their road.
+		if not poi.get_meta(&"poi_kind") in ["sealed_tunnel", "cliff_end"]:
+			poi_clear = poi_clear and not field.is_on_road(local.x, local.z)
 		for camp: Dictionary in field.camps:
 			poi_clear = poi_clear and Vector2(camp["x"], camp["z"]).distance_to(Vector2(local.x, local.z)) >= 600.0
 		for other: Node in pois:
@@ -197,7 +199,7 @@ func run() -> void:
 		poi_spots = poi_spots and here > 0
 	check(poi_spots, "every point of interest has loot spots (%d POIs)" % pois.size())
 	check(poi_clear, "points of interest are off roads, 600 m from camps with separate pads")
-	check(rich_spots > 0 and loot.table_at(Vector3(1e6, 0, 1e6)) == loot.poi_table, "checkpoint and oil field roll the rich table")
+	check(rich_spots > 0 and loot.table_at(Vector3(1e6, 0, 1e6)) == loot.poi_table, "the better points of interest roll the rich table")
 	var near_camp: bool = false
 	for spot: Transform3D in loot.spots:
 		var local: Vector3 = loot.world.to_local(spot.origin)
