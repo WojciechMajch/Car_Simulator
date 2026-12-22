@@ -164,8 +164,8 @@ if (faceGradient <= 1.0) {
 // The Godot tests cover the graded spline. Check the authored controls here.
 const road = layout.highway;
 const points = road.points;
-if (layout.roads?.length || road.surface !== 'paved' || road.width < 16) {
-  failures.push('expected one wide paved highway and no secondary roads');
+if (road.surface !== 'paved' || road.width < 16) {
+  failures.push('expected a wide paved highway');
 }
 if (distanceToSegment(...points[0], ...points.at(-1), ...points.at(-1)) > 0.001 ||
     !insidePolygon(0, 0, points)) {
@@ -206,9 +206,72 @@ for (const site of layout.sites) {
   if (kind === 'tunnel' ? offset > 0.01 : offset < road.width / 2 + 5) {
     failures.push(`check ${name} road clearance`);
   }
-  if ((!kind || kind === 'fuel') && offset > 90) failures.push(`${name} is too far from the highway`);
+  const near = nearestRoad(x, z);
+  // A sealed tunnel and a cliff end stand on the last metre of their road.
+  if (kind === 'sealed_tunnel' || kind === 'cliff_end') {
+    if (near.distance > 3) failures.push(`${name} is not at the end of a road`);
+  } else if (kind !== 'tunnel' && near.edge < 4) {
+    failures.push(`${name} stands on ${near.name}`);
+  }
+  if (!kind && near.edge > 120) failures.push(`${name} is ${near.edge.toFixed(0)} m from its road`);
 }
-if (layout.sites.filter(site => !site.kind).length !== 1) failures.push('expected one shop');
+
+// --- junkyards ------------------------------------------------------------
+const shops = layout.sites.filter(site => !site.kind);
+notes.push(`junkyards: ${shops.map(shop => shop.name).join(', ')}`);
+if (shops.length !== 4) failures.push(`expected four junkyards, found ${shops.length}`);
+shops.forEach((a, i) => shops.slice(i + 1).forEach(b => {
+  if (Math.hypot(a.x - b.x, a.z - b.z) < 1500) failures.push(`${a.name} and ${b.name} are too close`);
+}));
+
+// --- secondary roads ------------------------------------------------------
+// Each one must hang on the network: at least one of its ends meets another road.
+// These are the control points; the splines drawn through them bow out by up to
+// some 50 m, and tools/test_map.gd checks the finished ground.
+function nearestRoad(px, pz, ignore = null) {
+  let best = { distance: Infinity, edge: Infinity, name: '' };
+  for (const other of [layout.highway, ...layout.roads]) {
+    if (other === ignore) continue;
+    for (let i = 1; i < other.points.length; i++) {
+      const distance = distanceToSegment(px, pz, ...other.points[i - 1], ...other.points[i]);
+      if (distance - other.width / 2 < best.edge) {
+        best = { distance, edge: distance - other.width / 2, name: other.name };
+      }
+    }
+  }
+  return best;
+}
+if (layout.roads.length < 10) failures.push('expected a network of secondary roads');
+for (const lesser of layout.roads) {
+  const ends = [lesser.points[0], lesser.points.at(-1)].map(p => nearestRoad(...p, lesser).edge);
+  if (Math.min(...ends) > 60) failures.push(`${lesser.name} does not join the network`);
+  if (lesser.width >= road.width) failures.push(`${lesser.name} is as wide as the highway`);
+  for (const [x, z] of lesser.points) {
+    if (!insidePolygon(x, z) || basinDistance(x, z) < 30) failures.push(`${lesser.name} leaves the basin at ${x}, ${z}`);
+  }
+}
+
+// --- camps ----------------------------------------------------------------
+const camps = layout.camps.map(camp => {
+  const [x, z] = toWorld(camp.px);
+  return { ...camp, x, z };
+});
+if (camps.length !== 8) failures.push(`expected eight camps, found ${camps.length}`);
+camps.forEach((camp, i) => {
+  if (!insidePolygon(camp.x, camp.z) || basinDistance(camp.x, camp.z) < camp.radius) {
+    failures.push(`camp ${camp.name} extends outside the basin`);
+  }
+  const near = nearestRoad(camp.x, camp.z);
+  if (near.edge > camp.radius + 40) failures.push(`camp ${camp.name} is ${near.edge.toFixed(0)} m from ${near.name}`);
+  for (const other of camps.slice(i + 1)) {
+    if (Math.hypot(camp.x - other.x, camp.z - other.z) < 500) failures.push(`camps ${camp.name} and ${other.name} are too close`);
+  }
+  for (const site of layout.sites) {
+    if (Math.hypot(camp.x - site.x, camp.z - site.z) < camp.radius + site.radius + 100) {
+      failures.push(`camp ${camp.name} overlaps ${site.name}`);
+    }
+  }
+});
 
 // --- report ---------------------------------------------------------------
 console.log(notes.join('\n'));

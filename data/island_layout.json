@@ -39,19 +39,45 @@
     [[620, -710], [880, -800], [1130, -730], [1340, -540], [1580, -470], [1810, -365], [2110, -355], [2390, -465], [2640, -695]],
     [[-1330, 430], [-1300, 710], [-1150, 920], [-1180, 1200], [-980, 1460], [-960, 1740], [-1060, 1920]]
   ],
-  "highway": {
-    "name": "Route 9", "surface": "paved", "width": 19, "blend": 64, "max_grade": 0.065,
-    "points": [[-3000, 0], [-3000, -350], [-3000, -770], [-3260, -1260], [-2940, -1940], [-2120, -2260], [-1470, -2080], [-860, -2370], [-430, -2620], [420, -2620], [970, -2770], [1540, -2390], [1640, -1920], [2010, -1530], [2950, -1330], [3000, -770], [3000, -370], [3000, 370], [3000, 790], [3380, 1380], [2910, 1650], [2240, 1590], [1920, 2250], [1090, 2860], [210, 2850], [-580, 2420], [-1260, 2070], [-1850, 2230], [-2470, 1980], [-2760, 1340], [-3000, 810], [-3000, 390], [-3000, 0]]
-  },
+  "camps": [
+    {"name": "West Bluff", "px": [2001.3, 1208.1], "radius": 85, "access": "gravel", "advantage": "Isolated coastal plateau above the western ranges"},
+    {"name": "North Flats", "px": [3440.2, 3715.2], "radius": 90, "access": "dirt", "advantage": "Open flat with the best road access on the island"},
+    {"name": "Coyote Wash", "px": [6879.3, 1131.9], "radius": 90, "access": "dirt", "advantage": "Near the northern mountains and their mineral seams"},
+    {"name": "North East Arm", "px": [10210.6, 1516.8], "radius": 80, "access": "dirt", "advantage": "Remote northern arm, hard to reach and easy to hold"},
+    {"name": "Southwest Draw", "px": [2486.0, 7993.5], "radius": 85, "access": "dirt", "advantage": "Defensible draw between the southwest hills"},
+    {"name": "Cove Head", "px": [8615.1, 5849.7], "radius": 85, "access": "gravel", "advantage": "Roadhead camp with the shortest run to the sealed tunnel"},
+    {"name": "South Bay", "px": [6649.7, 8479.4], "radius": 80, "access": "offroad", "advantage": "Remote bay with room for scrapyard and fuel works"},
+    {"name": "East Gate", "px": [10792.1, 6061.1], "radius": 80, "access": "offroad", "advantage": "Coastal shelf below the eastern massifs"}
+  ],
+  "highway": {"name": "Route 9", "surface": "paved", "width": 19, "blend": 64, "max_grade": 0.065, "points": [[-3000, 0], [-3000, -350], [-3000, -770], [-3260, -1260], [-2940, -1940], [-2120, -2260], [-1470, -2080], [-860, -2370], [-430, -2620], [420, -2620], [970, -2770], [1540, -2390], [1640, -1920], [2010, -1530], [2950, -1330], [3000, -770], [3000, -370], [3000, 370], [3000, 790], [3380, 1380], [2910, 1650], [2240, 1590], [1920, 2250], [1090, 2860], [210, 2850], [-580, 2420], [-1260, 2070], [-1850, 2230], [-2470, 1980], [-2760, 1340], [-3000, 810], [-3000, 390], [-3000, 0]]},
+  "roads": [
+    {"name": "Cinder Pass Spur", "surface": "paved", "width": 14, "max_grade": 0.07, "blend": 34, "points": [[3000, 880], [2820, 800], [2610, 730], [2400, 690], [2225, 610], [2160, 530], [2160, 400]]},
+    {"name": "Gorge Spur", "surface": "paved", "width": 14, "max_grade": 0.07, "blend": 26, "points": [[-250, 2595], [-190, 2400], [-200, 2180], [-290, 1990], [-420, 1890]]},
+    {"name": "Basin Road", "surface": "gravel", "width": 8, "max_grade": 0.12, "blend": 30, "points": [[-3000, 190], [-2820, 130], [-2600, 10], [-2370, 90], [-2140, 45], [-1870, 135], [-1600, 70], [-1370, 0], [-1130, -90], [-820, -160], [-480, -330], [-120, -560], [250, -730], [620, -745], [880, -800], [1130, -730], [1340, -540], [1580, -470], [1810, -365], [2110, -355], [2390, -465], [2640, -695], [2830, -800], [3000, -820]]},
+    {"name": "North Pass Track", "surface": "dirt", "width": 6, "max_grade": 0.14, "blend": 24, "points": [[100, -2632], [140, -2350], [130, -2040], [125, -1740], [20, -1490], [110, -1250], [160, -970], [250, -730]]},
+    {"name": "South Pass Track", "surface": "dirt", "width": 6, "max_grade": 0.14, "blend": 24, "points": [[-1370, 0], [-1390, 210], [-1330, 430], [-1300, 710], [-1150, 920], [-1180, 1200], [-980, 1460], [-960, 1740], [-1040, 1960], [-1130, 2110]]},
+    {"name": "Salt Flat Track", "surface": "dirt", "width": 5.5, "max_grade": 0.14, "blend": 20, "points": [[1130, -730], [1240, -560], [1230, -330], [1130, -120], [960, 70], [640, 200], [260, 230], [-120, 170], [-480, 30], [-820, -160]]},
+    {"name": "Bonanza Track", "surface": "dirt", "width": 5.5, "max_grade": 0.15, "blend": 22, "points": [[-3170, -1080], [-2950, -1080], [-2650, -1160], [-2330, -1200], [-2080, -1390], [-1960, -1360]]},
+    {"name": "Quarry Road", "surface": "gravel", "width": 7.5, "max_grade": 0.12, "blend": 28, "points": [[-3000, 720], [-3190, 740], [-3420, 960], [-3520, 1260], [-3560, 1560], [-3650, 1800], [-3730, 2070], [-3900, 2160], [-4110, 2010], [-4290, 1900], [-4470, 2080], [-4620, 2420], [-4560, 2830], [-4150, 3180], [-3700, 3240], [-3380, 3010], [-3190, 2640], [-2960, 2340], [-2690, 2130], [-2520, 1920]]},
+    {"name": "Bluff Road", "surface": "gravel", "width": 7, "max_grade": 0.13, "blend": 26, "points": [[-3080, -900], [-3380, -740], [-3820, -690], [-4280, -740], [-4720, -1020], [-5010, -1500], [-5110, -2060], [-5040, -2560], [-4800, -3000], [-4440, -3440], [-4060, -3700]]},
+    {"name": "Needle Notch Track", "surface": "dirt", "width": 6, "max_grade": 0.15, "blend": 24, "points": [[0, -2618], [-10, -2860], [20, -3080], [130, -3290], [300, -3480], [560, -3640], [840, -3760]]},
+    {"name": "Airstrip Track", "surface": "dirt", "width": 6, "max_grade": 0.13, "blend": 24, "points": [[-200, 2180], [60, 2230], [360, 2290], [720, 2310], [1040, 2240], [1330, 2310], [1560, 2560]]},
+    {"name": "Eastern Pass", "surface": "gravel", "width": 7, "max_grade": 0.13, "blend": 26, "points": [[3000, -540], [3280, -500], [3640, -480], [4040, -420], [4440, -360], [4790, -300], [4960, -620], [4980, -1100], [4960, -1620], [4900, -2140], [4760, -2660], [4530, -3090], [4260, -3390]]},
+    {"name": "Copperhead Road", "surface": "gravel", "width": 7, "max_grade": 0.13, "blend": 26, "points": [[4790, -300], [4800, 60], [4680, 390], [4500, 640], [4180, 640], [3930, 600], [3700, 740], [3420, 900], [3130, 890], [3010, 850]]},
+    {"name": "Relay Climb", "surface": "offroad", "width": 4.5, "max_grade": 0.28, "blend": 18, "points": [[-2370, 90], [-2237, 95], [-2137, 85], [-2050, 100], [-1975, 170], [-1887, 212], [-1800, 232], [-1690, 265], [-1655, 335], [-1690, 415], [-1790, 455], [-1880, 480], [-1975, 475], [-2020, 415]]},
+    {"name": "Oil Field Road", "surface": "gravel", "width": 7, "max_grade": 0.12, "blend": 26, "points": [[3385, 1390], [3560, 1500], [3860, 1510], [4210, 1440], [4500, 1260], [4700, 980], [4500, 640]]},
+    {"name": "Southeast Trail", "surface": "offroad", "width": 5, "max_grade": 0.17, "blend": 18, "points": [[4210, 1440], [4500, 1800], [4760, 2250], [4880, 2750], [4760, 3300], [4350, 3780], [3700, 3900], [3150, 3450], [2880, 3080], [2560, 2960], [2230, 2930], [1900, 2890], [1580, 2760], [1330, 2690]]},
+    {"name": "South Bay Track", "surface": "dirt", "width": 6, "max_grade": 0.14, "blend": 24, "points": [[420, 2862], [450, 3080], [540, 3340], [520, 3620], [380, 3860], [80, 3990], [-250, 4010], [-540, 4010], [-860, 4005]]}
+  ],
   "sites": [
     {"name": "Route 9 Auto Wreckers", "kind": "", "x": -3070, "z": 0, "rotation": 0, "radius": 166, "blend": 65},
     {"name": "Needle Gate", "kind": "tunnel", "x": 3000, "z": 0, "rotation": 0, "radius": 202, "blend": 65},
-    {"name": "Old Bonanza", "kind": "mine", "x": -1830, "z": -1220, "rotation": 0, "radius": 90, "blend": 65},
-    {"name": "Copperhead", "kind": "mine", "x": 3890, "z": 335, "rotation": 0, "radius": 96, "blend": 65},
-    {"name": "Redoubt", "kind": "bunker", "x": -700, "z": 3810, "rotation": 0, "radius": 80, "blend": 65},
+    {"name": "Old Bonanza", "kind": "mine", "x": -1900, "z": -1300, "rotation": -135, "radius": 90, "blend": 65},
+    {"name": "Copperhead", "kind": "mine", "x": 3890, "z": 430, "rotation": 0, "radius": 96, "blend": 65, "height": 54},
+    {"name": "Redoubt", "kind": "bunker", "x": -700, "z": 3890, "rotation": 0, "radius": 80, "blend": 65, "height": 48},
     {"name": "Last Chance Diner", "kind": "diner", "x": -3000, "z": 1130, "rotation": -90, "radius": 43, "blend": 65},
     {"name": "Sundown Motel", "kind": "motel", "x": -2926, "z": 430, "rotation": -90, "radius": 40, "blend": 65},
-    {"name": "Red Cut Quarry", "kind": "quarry", "x": -4210, "z": 1730, "rotation": 20, "radius": 50, "blend": 65},
+    {"name": "Red Cut Quarry", "kind": "quarry", "x": -4190, "z": 1840, "rotation": 20, "radius": 50, "blend": 65, "height": 56},
     {"name": "Relay Station", "kind": "radio", "x": -2040, "z": 380, "rotation": 30, "radius": 45, "blend": 65},
     {"name": "Checkpoint Bravo", "kind": "checkpoint", "x": 1910, "z": -1720, "rotation": 0, "radius": 40, "blend": 65},
     {"name": "Dry Creek Oil Field", "kind": "oil_field", "x": 3740, "z": 1660, "rotation": 30, "radius": 58, "blend": 65},
@@ -61,6 +87,18 @@
     {"name": "Kiln Row", "kind": "town", "x": -3280, "z": 480, "rotation": 15, "radius": 84, "blend": 65},
     {"name": "Ash Mill", "kind": "mill", "x": -3840, "z": 1980, "rotation": 45, "radius": 75, "blend": 65},
     {"name": "Survey House", "kind": "house", "x": -1070, "z": -260, "rotation": 60, "radius": 35, "blend": 65},
-    {"name": "Salt Camp", "kind": "town", "x": 1060, "z": -420, "rotation": 145, "radius": 86, "blend": 65}
+    {"name": "Salt Camp", "kind": "town", "x": 1060, "z": -420, "rotation": 145, "radius": 86, "blend": 65},
+    {"name": "Dry Wash Salvage", "kind": "", "x": -2125.3, "z": 2246.7, "rotation": 74.6, "radius": 58, "blend": 40},
+    {"name": "Ridge Pass Junk", "kind": "", "x": 2467.9, "z": -1514.3, "rotation": -98.0, "radius": 58, "blend": 40},
+    {"name": "Dune Sea Breakers", "kind": "", "x": 2026.2, "z": 2225.0, "rotation": -208.4, "radius": 58, "blend": 40},
+    {"name": "Roadrunner Gas", "kind": "gas_ruin", "x": -669.8, "z": -2462.4, "rotation": -141.4, "radius": 34, "blend": 40},
+    {"name": "Patrol Shed", "kind": "shed_ruin", "x": 3285.4, "z": 1129.6, "rotation": -56.6, "radius": 22, "blend": 40},
+    {"name": "Cinder Pass Tunnel", "kind": "sealed_tunnel", "x": 2160, "z": 398, "rotation": 0, "radius": 30, "blend": 40},
+    {"name": "Gorge End", "kind": "cliff_end", "x": -420, "z": 1890, "rotation": 52.4, "radius": 24, "blend": 40},
+    {"name": "Broken Arrow Airstrip", "kind": "airstrip", "x": 619.7, "z": 2253.0, "rotation": -0.2, "radius": 72, "blend": 40},
+    {"name": "Dustline Truck Stop", "kind": "truck_stop", "x": 1395.1, "z": -2457.9, "rotation": 138.6, "radius": 50, "blend": 40},
+    {"name": "Sunfall Solar Farm", "kind": "solar", "x": 3881.4, "z": -493.5, "rotation": -9.9, "radius": 54, "blend": 40},
+    {"name": "Starlite Drive-In", "kind": "drive_in", "x": 2514.0, "z": 1517.7, "rotation": -11.9, "radius": 56, "blend": 40},
+    {"name": "Santa Rosa Mission", "kind": "mission", "x": -4941.2, "z": -1435.6, "rotation": -65.5, "radius": 46, "blend": 40}
   ]
 }

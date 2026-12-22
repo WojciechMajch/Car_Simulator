@@ -10,9 +10,13 @@ const GLASS := Color(0.12, 0.15, 0.18, 0.0)
 const WOOD := Color(0.62, 0.43, 0.27, 0.0)
 const CREAM := Color(0.96, 0.88, 0.70, 0.35)
 const HAZARD := Color(1.0, 0.76, 0.2, 0.4)
+const SIGN_CREAM := Color(0.945, 0.918, 0.859)
+const SIGN_RED := Color(0.831, 0.294, 0.227)
+const SIGN_INK := Color(0.17, 0.11, 0.08)
 
 static var _tire: ArrayMesh
 static var _parts: Dictionary = {}
+static var _sign_font: FontVariation
 
 
 ## One corrugated sheet: `width` along `u`, `height` along `v`, ridges standing
@@ -57,6 +61,75 @@ static func box(st: SurfaceTool, center: Vector3, size: Vector3, color: Color, y
 ## A rod between two points.
 static func rod(st: SurfaceTool, from: Vector3, to: Vector3, radius: float, color: Color, sides: int = 5) -> void:
 	IslandMeshes.add_prism(st, from, to, radius, radius, sides, color, color.darkened(0.15))
+
+
+## A painted sign read from local +Z: coloured frame, light board with a pin
+## stripe, and `sub` in a coloured band below the title. `back` letters both sides.
+static func sign_board(
+	parent: Node3D, center: Vector3, size: Vector3, accent: Color, title: String, sub: String = "",
+	yaw: float = 0.0, back: bool = false, face: Color = SIGN_CREAM
+) -> void:
+	# Alpha is the share of rusty faces: keep the lettering readable.
+	accent.a = 0.0
+	face.a = 0.0
+	var turn := Basis(Vector3.UP, yaw)
+	var rim := clampf(size.y * 0.07, 0.04, 0.3)
+	var step := maxf(0.02, size.y * 0.01)
+	var st := IslandMeshes.begin()
+	box(st, center, size + Vector3(rim, rim, 0) * 2.0, accent, yaw)
+	box(st, center, size + Vector3(0, 0, step * 2.0), face, yaw)
+	var band := size.y * 0.32 if sub != "" else 0.0
+	if band > 0.0:
+		box(st, center + Vector3.DOWN * (size.y - band) * 0.5, Vector3(size.x, band, size.z + step * 4.0), accent, yaw)
+	var field := Vector2(size.x, size.y - band)
+	var middle := center + Vector3.UP * band * 0.5
+	if size.y >= 1.0:
+		var line := rim * 0.45
+		var inner := field - Vector2.ONE * rim * 2.0
+		for side: float in [-0.5, 0.5]:
+			box(st, middle + Vector3.UP * inner.y * side, Vector3(inner.x, line, size.z + step * 4.0), accent, yaw)
+			box(st, middle + turn.x * inner.x * side, Vector3(line, inner.y, size.z + step * 4.0), accent, yaw)
+	var board := MeshInstance3D.new()
+	board.mesh = st.commit()
+	board.material_override = SalvageMeshes.material()
+	board.visibility_range_end = maxf(700.0, size.y * 500.0)
+	parent.add_child(board)
+	for facing: float in ([0.0, PI] if back else [0.0]):
+		var out := Basis(Vector3.UP, yaw + facing).z * (size.z * 0.5 + step * 3.0)
+		sign_text(parent, "Title", title, middle + out, yaw + facing, Vector2(field.x * 0.84, field.y * 0.56), SIGN_INK)
+		if sub != "":
+			sign_text(parent, "Name", sub, center + Vector3.DOWN * (size.y - band) * 0.5 + out, yaw + facing,
+				Vector2(size.x * 0.84, band * 0.56), SIGN_CREAM)
+
+
+## Bold sign lettering, as large as fits into `fit` (metres).
+static func sign_text(
+	parent: Node3D, label_name: String, text: String, at: Vector3, yaw: float, fit: Vector2, color: Color
+) -> Label3D:
+	var label := Label3D.new()
+	label.name = label_name
+	label.text = text
+	label.font = sign_font()
+	label.font_size = 96
+	label.outline_size = 0
+	label.modulate = color
+	# Seen from behind, double-sided text would read mirrored.
+	label.double_sided = false
+	var width := label.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x
+	# Capitals fill about 0.72 of the font size.
+	label.pixel_size = minf(fit.x / maxf(width, 1.0), fit.y / (label.font_size * 0.72))
+	label.visibility_range_end = maxf(200.0, fit.y * 450.0)
+	label.transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	parent.add_child(label)
+	return label
+
+
+static func sign_font() -> Font:
+	if _sign_font == null:
+		_sign_font = FontVariation.new()
+		_sign_font.variation_embolden = 0.9
+		_sign_font.spacing_glyph = 3
+	return _sign_font
 
 
 ## A lying car tyre, 0.26 m high, bottom at y = 0.

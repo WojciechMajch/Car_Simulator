@@ -19,7 +19,6 @@ func run() -> void:
 	var camera: PlayerCamera = scene.get_node("PlayerCamera")
 	var kit: PlayerEquipment = camera.get_node("Equipment")
 	var flags: Vector3i
-	var on_road: int
 	var wrecks: Array[Node] = get_nodes_in_group(AbandonedWreck.GROUP)
 	var poi_wrecks: int = 0
 	for node: Node in wrecks:
@@ -33,14 +32,16 @@ func run() -> void:
 		flags[region] += 1
 		var point: Vector3 = wreck.position
 		var clearance: float = island._road_index.clearance(point.x, point.z)
-		if clearance < 0:
-			on_road += 1
-		assert(clearance >= 55.0 if region == 2 else clearance < 14.0)
+		# Never on a road, in a camp, on a site pad or in a junkyard.
+		assert(clearance >= 55.0 if region == 2 else clearance >= 2.0 and clearance < 14.0)
+		assert(not island.heightfield.is_in_camp(point.x, point.z))
+		for yard: Node3D in get_nodes_in_group(Junkyard.GROUP):
+			assert(yard.global_position.distance_to(wreck.global_position) > 60.0)
 		assert(wreck.get_node("Shell").mesh != null and wreck.get_child_count() == 3)
-	assert(flags == Vector3i(33, 0, 11))
-	assert(poi_wrecks == island._pois.wrecks_placed and poi_wrecks >= 6)
+	assert(flags == Vector3i(26, 20, 20))
+	assert(poi_wrecks == island._pois.wrecks_placed and poi_wrecks >= 20)
 	assert(wrecks.size() == island.wreck_count + poi_wrecks)
-	assert(on_road > 0 and on_road < 20)
+	assert(island.wreck_count >= 60 and island.wreck_count <= 70)
 	await frames(485)
 	assert(manager._active.size() == manager.target_count)
 	assert(manager._pending.is_empty())

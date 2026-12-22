@@ -134,6 +134,7 @@ func _read_sites(source: Variant) -> Array[Dictionary]:
 			"rotation": _number(data.get("rotation"), 0.0),
 			"radius": maxf(_number(data.get("radius"), 50.0), 5.0),
 			"blend": maxf(_number(data.get("blend"), 30.0), 1.0),
+			"pad_height": _number(data.get("height"), NAN),
 		})
 	return result
 

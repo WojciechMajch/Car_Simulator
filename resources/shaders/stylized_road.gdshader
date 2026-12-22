@@ -28,7 +28,6 @@ uniform vec3 dust_color : source_color = vec3(0.72, 0.62, 0.48);
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.9;
 uniform float specular_value : hint_range(0.0, 1.0) = 0.0;
 
-uniform bool highway = false;
 varying vec3 world_pos;
 
 void vertex() {
@@ -42,32 +41,17 @@ void fragment() {
 	float patches = smoothstep(0.35, 0.75, sn_fbm(world_pos.xz * patch_scale));
 	vec3 color = mix(base_color, alt_color, patches * patch_strength);
 
-	float streak = sn_noise(vec2(across * 24.0, dot(world_pos.xz, vec2(0.071, 0.049)))) - 0.5;
+	float streak = sn_noise(vec2(across * 24.0, along * 0.08)) - 0.5;
 	color *= 1.0 + streak * 2.0 * streak_strength;
 
 	float centre = 1.0 - smoothstep(0.0, 0.22, abs(across - 0.5));
 	color = mix(color, dust_color, centre * centre_dust * (0.6 + 0.4 * sn_noise(world_pos.xz * 0.2)));
 
-	float margin = min(across, 1.0 - across);
-	if (highway) {
-		// Fine aggregate fades before individual grains become subpixel.
-		float detail = 1.0 - smoothstep(0.035, 0.105, length(fwidth(world_pos.xz)));
-		float grain = sn_noise(world_pos.xz * 13.0) - 0.5;
-		color *= 1.0 + grain * 0.085 * detail;
-
-		// Paint shares the concrete surface and the loop's continuous UVs.
-		float aa = max(fwidth(across), 0.0001);
-		float line = min(abs(across - 0.5), abs(margin - 0.034));
-		float stripe = (1.0 - smoothstep(0.006 - aa, 0.006 + aa, line)) * min(1.0, 0.012 / aa);
-		float dash = abs(fract(along / 12.0) - 0.5);
-		float end_aa = clamp(fwidth(along) / 12.0, 0.001, 0.17);
-		float mask = margin > 0.25 ? 1.0 - smoothstep(0.17 - end_aa, 0.17 + end_aa, dash) : 1.0;
-		color = mix(color, vec3(0.94, 0.97, 1.0), stripe * mask);
-	} else {
-		float ragged = (sn_noise(world_pos.xz * 0.32) - 0.5) * edge_noise;
-		float edge = 1.0 - smoothstep(0.0, max(edge_width + ragged, 0.001), margin);
-		color = mix(color, sn_srgb_to_linear(COLOR.rgb), edge * edge_blend);
-	}
+	float ragged = (sn_noise(vec2(along * 0.35, across * 3.0)) - 0.5) * 2.0 * edge_noise;
+	float edge_distance = min(across, 1.0 - across) + ragged;
+	float edge = 1.0 - smoothstep(0.0, max(edge_width, 0.001), edge_distance);
+	vec3 ground = sn_srgb_to_linear(COLOR.rgb);
+	color = mix(color, ground, edge * edge_blend);
 
 	ALBEDO = apply_cloud_shadow(color, world_pos, TIME);
 	ROUGHNESS = roughness_value;

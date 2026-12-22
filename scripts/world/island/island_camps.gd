@@ -1,7 +1,7 @@
 class_name IslandCamps
 extends Node3D
 ## Builds the eight candidate camp sites: the flattened pad the height field cut,
-## a gravel surface on top of it, perimeter stakes, a name board and a locator
+## perimeter stakes, a name board and a locator
 ## mast.
 ##
 ## These are placeholders for player-owned territory, not settlements: there are
@@ -9,17 +9,13 @@ extends Node3D
 
 var heightfield: IslandHeightfield
 
-var _pad_material: Material
 var _post_material: Material
-var _sign_material: Material
 var _mast_material: Material
 
 @export_group("Look")
-var pad_color: Color = Color(0.76, 0.62, 0.44)
 ## Weathered timber, not painted white: the stakes and posts are the brightest
 ## thing on a camp and used to read as snow at a distance.
 var post_color: Color = Color(0.78, 0.64, 0.46)
-var sign_color: Color = Color(0.56, 0.36, 0.24)
 var mast_color: Color = Color(0.74, 0.76, 0.8)
 
 
@@ -36,9 +32,7 @@ func build(field: IslandHeightfield) -> void:
 
 
 func _init_materials() -> void:
-	_pad_material = _make_material(pad_color, 0.98)
 	_post_material = _make_material(post_color, 0.8)
-	_sign_material = _make_material(sign_color, 0.95)
 	_mast_material = _make_material(mast_color, 0.7)
 
 
@@ -66,24 +60,12 @@ func _build_camp(camp: Dictionary) -> void:
 	node.position = center
 	add_child(node)
 
-	# A flat gravel pad, just proud of the flattened terrain so it reads as a
-	# prepared clearing from the road.
-	var pad_mesh := CylinderMesh.new()
-	pad_mesh.top_radius = radius
-	pad_mesh.bottom_radius = radius
-	pad_mesh.height = 0.4
-	pad_mesh.radial_segments = 32
-	pad_mesh.rings = 1
-	var pad := MeshInstance3D.new()
-	pad.name = "Pad"
-	pad.mesh = pad_mesh
-	pad.material_override = _pad_material
-	pad.position = Vector3(0.0, -0.14, 0.0)
-	node.add_child(pad)
-
 	_build_stakes(node, radius)
 	_build_board(node, camp, radius, _access_bearing(center))
 	_build_mast(node, radius)
+	# The mast stays visible from far off; the small parts do not.
+	for part: GeometryInstance3D in node.find_children("*", "GeometryInstance3D", true, false):
+		part.visibility_range_end = 2500.0 if part.name == &"Mast" else 700.0
 
 
 ## Yaw whose local +Z points from the camp towards the nearest road. The name
@@ -134,45 +116,17 @@ func _build_board(node: Node3D, camp: Dictionary, radius: float, facing: float) 
 		var post := MeshInstance3D.new()
 		post.mesh = post_mesh
 		post.material_override = _post_material
-		post.position = Vector3(side, 1.2, 0.0)
+		post.position = Vector3(side, 1.2, -0.1)
 		board.add_child(post)
 
-	var panel_mesh := BoxMesh.new()
-	panel_mesh.size = Vector3(3.8, 1.5, 0.14)
-	var panel := MeshInstance3D.new()
-	panel.mesh = panel_mesh
-	panel.material_override = _sign_material
-	panel.position = Vector3(0.0, 2.0, 0.0)
-	board.add_child(panel)
+	JunkyardMeshes.sign_board(board, Vector3(0.0, 2.0, 0.0), Vector3(3.8, 1.5, 0.14), IslandPois.TEAL,
+		String(camp["name"]).to_upper(), String(camp["access"]).to_upper() + " ACCESS")
 
 	# The board is solid: a panel the car can drive through makes the marker read
 	# as scenery rather than as a sign.
 	_add_box_collider(board, Vector3(3.8, 1.5, 0.14), Vector3(0.0, 2.0, 0.0))
 	for side: float in [-1.6, 1.6]:
 		_add_box_collider(board, Vector3(0.16, 2.4, 0.16), Vector3(side, 1.2, 0.0))
-
-	var title := Label3D.new()
-	title.text = String(camp["name"])
-	title.font_size = 48
-	title.pixel_size = 0.008
-	title.modulate = Color(0.94, 0.9, 0.82)
-	title.shaded = false
-	title.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-	# Single-sided: seen from behind, a double-sided Label3D draws its text
-	# mirrored, which is exactly what a sign never does.
-	title.double_sided = false
-	title.position = Vector3(0.0, 2.22, 0.09)
-	board.add_child(title)
-
-	var detail := Label3D.new()
-	detail.text = String(camp["access"]).to_upper() + " ACCESS"
-	detail.font_size = 30
-	detail.pixel_size = 0.008
-	detail.modulate = Color(0.8, 0.74, 0.62)
-	detail.shaded = false
-	detail.double_sided = false
-	detail.position = Vector3(0.0, 1.74, 0.09)
-	board.add_child(detail)
 
 
 func _build_mast(node: Node3D, radius: float) -> void:
@@ -183,6 +137,7 @@ func _build_mast(node: Node3D, radius: float) -> void:
 	mast_mesh.radial_segments = 6
 
 	var mast := MeshInstance3D.new()
+	mast.name = "Mast"
 	mast.mesh = mast_mesh
 	mast.material_override = _mast_material
 	mast.position = Vector3(radius * 0.7, 3.5, radius * 0.7)

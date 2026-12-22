@@ -88,6 +88,7 @@ Preview: `docs/art/style_preview.png` (render it with `tools/render_style_previe
 - The island map has no open water today (the "coast" zone is a dune sea, the lakes are dry pans). The rule is for when water is added.
 
 **Text and signs**
+- World signs come from `JunkyardMeshes.sign_board()` (frame, stripe, fitted lettering); do not place loose labels.
 - `Label3D` on `PAINT_CREAM` boards, dark brown or near-black letters, no real brand names.
 
 ## Light and fog

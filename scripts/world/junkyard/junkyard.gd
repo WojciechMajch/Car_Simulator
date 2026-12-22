@@ -25,6 +25,8 @@ signal display_changed
 
 const GROUP: StringName = &"junkyards"
 const WORLD_MASK: int = 1
+## Nothing of a yard is drawn beyond this, in m.
+const VIEW_DISTANCE: float = 1800.0
 const ERR_FUNDS: String = "Not enough money"
 const ERR_INVENTORY_FULL: String = "Inventory full"
 
@@ -80,15 +82,15 @@ func _ready() -> void:
 	_refill.resize(_bay_markers.size())
 	_refill.fill(-1.0)
 	_build_collision()
+	for part: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		if part.visibility_range_end == 0.0:
+			part.visibility_range_end = VIEW_DISTANCE
 	if display_seed != 0:
 		_rng.seed = display_seed
 	else:
 		_rng.randomize()
 	for item: EngineDefinition in catalog.engines_for_sale:
 		engine_stock.append({"item": item, "state": item.used_state(_rng)})
-	var sign_label := get_node_or_null(^"Landmark/Board/Name") as Label3D
-	if sign_label != null:
-		sign_label.text = display_name.to_upper()
 	if auto_start:
 		start.call_deferred()
 

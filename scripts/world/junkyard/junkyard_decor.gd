@@ -17,8 +17,9 @@ const OUTER_Z := 45.15
 const WALL_TOP := 7.3
 const GATE_HALF := 9.06
 const FLOOR_Y := 0.15
-## Mixed into the yard seed so the three yards get different palettes and crane corners.
-const SEED_SALT := 4
+## Mixed into the yard seed so the four yards get four palettes and both crane corners
+## (checked by tools/test_junkyard.gd).
+const SEED_SALT := 15
 
 ## The corrugated office hall (x/z) around the counter, west of the red zone
 ## where the old orange building stood. Door and big window are z ranges on
@@ -56,7 +57,12 @@ const PALETTES: Array = [
 	# Painted odds and ends.
 	[Color(0.6, 0.68, 0.85, 0.55), Color(0.92, 0.8, 0.6, 0.5), Color(0.95, 0.52, 0.3, 0.9),
 		Color(1.0, 0.5, 0.4, 0.6), Color(0.82, 0.8, 0.75, 0.4)],
+	# Sun-bleached turquoise and mustard.
+	[Color(0.45, 0.72, 0.7, 0.5), Color(0.9, 0.7, 0.32, 0.6), Color(0.88, 0.84, 0.74, 0.4),
+		Color(0.95, 0.52, 0.3, 0.9), Color(0.62, 0.78, 0.76, 0.45)],
 ]
+## Sign colour of each palette above.
+const SIGN_COLORS: Array[Color] = [Color("8f4c31"), JunkyardMeshes.SIGN_RED, Color("4378a6"), IslandPois.TEAL]
 const MACHINE_PAINT: Array[Color] = [
 	Color(1.0, 0.74, 0.28, 0.6), Color(0.95, 0.5, 0.26, 0.75), Color(1.0, 0.88, 0.66, 0.6),
 	Color(0.62, 0.7, 0.86, 0.6),
@@ -88,6 +94,7 @@ var _body: StaticBody3D
 var _instances: Dictionary = {}
 var _wreck_keys: Array[Vector3i] = []
 var _wreck_size := Vector3(2.0, 1.6, 4.6)
+## The corrugated sheet colours of this yard, one of PALETTES.
 var _palette: Array = []
 var _lens: StandardMaterial3D
 var _lit: bool = false
@@ -287,32 +294,21 @@ func _build_gate(st: SurfaceTool, yard: Junkyard) -> void:
 			IslandMeshes.add_prism(st, Vector3(OUTER_X + 0.08, y, side * 9.48), Vector3(OUTER_X + 0.16, y, side * 9.48),
 				0.36, 0.3, 10, Color(0.75, 0.74, 0.7, 0.4), JunkyardMeshes.IRON)
 	JunkyardMeshes.box(st, Vector3(x, 9.6, 0), Vector3(0.6, 2.6, 21.2), iron)
-	JunkyardMeshes.box(st, Vector3(x + 0.33, 9.6, 0), Vector3(0.06, 2.2, 18.6), JunkyardMeshes.CREAM)
-	JunkyardMeshes.box(st, Vector3(x - 0.33, 9.6, 0), Vector3(0.06, 2.2, 18.6), JunkyardMeshes.CREAM)
 	# Name plate hanging under the beam.
 	for z: float in [-3.6, 3.6]:
 		JunkyardMeshes.rod(st, Vector3(x, 8.3, z), Vector3(x, 7.9, z), 0.04, JunkyardMeshes.DARK, 4)
-	JunkyardMeshes.box(st, Vector3(x, 7.5, 0), Vector3(0.14, 0.85, 8.6), _palette[0])
 	var title := (yard.display_name if yard != null else "Junkyard").to_upper()
-	_label("GateTitle", "JUNKYARD", Vector3(x + 0.38, 9.6, 0), PI * 0.5, 132, 0.02)
-	_label("GateTitleBack", "JUNKYARD", Vector3(x - 0.38, 9.6, 0), -PI * 0.5, 132, 0.02)
-	_label("GateName", title, Vector3(x + 0.09, 7.5, 0), PI * 0.5, 64, 0.0125)
-	_label("GateNameBack", "DRIVE SAFE", Vector3(x - 0.09, 7.5, 0), -PI * 0.5, 64, 0.0125)
+	var accent := _accent()
+	JunkyardMeshes.sign_board(self, Vector3(x, 9.6, 0), Vector3(18.0, 2.1, 0.66), accent, "JUNKYARD", "", PI * 0.5, true)
+	JunkyardMeshes.sign_board(self, Vector3(x + 0.04, 7.5, 0), Vector3(8.6, 0.85, 0.08), accent, title, "", PI * 0.5)
+	JunkyardMeshes.sign_board(self, Vector3(x - 0.04, 7.5, 0), Vector3(8.6, 0.85, 0.08), accent, "DRIVE SAFE", "", -PI * 0.5)
+	var landmark := yard.get_node_or_null(^"Landmark/Board") as Node3D if yard != null else null
+	if landmark != null:
+		JunkyardMeshes.sign_board(landmark, Vector3.ZERO, Vector3(24, 7, 0.9), accent, "JUNKYARD", title, 0.0, true)
 
 
-func _label(label_name: String, text: String, at: Vector3, yaw: float, size: int, pixel: float) -> Label3D:
-	var label := Label3D.new()
-	label.name = label_name
-	label.text = text
-	label.font_size = size
-	label.pixel_size = pixel
-	label.outline_size = maxi(6, size / 8)
-	label.double_sided = false
-	label.modulate = Color(0.42, 0.16, 0.07)
-	label.outline_modulate = Color(0.98, 0.9, 0.72)
-	label.transform = Transform3D(Basis(Vector3.UP, yaw), at)
-	add_child(label)
-	return label
+func _accent() -> Color:
+	return SIGN_COLORS[PALETTES.find(_palette)]
 
 
 # --- big pieces ------------------------------------------------------------
@@ -453,8 +449,8 @@ func _build_shack(sheets: SurfaceTool, props: SurfaceTool) -> void:
 	for y: float in [window.z, window.w]:
 		JunkyardMeshes.box(props, Vector3(x1, FLOOR_Y + y, mid_window), Vector3(0.26, 0.1, SHACK_WINDOW.y - SHACK_WINDOW.x + 0.2), wood)
 	JunkyardMeshes.box(props, Vector3(x1 + 0.2, FLOOR_Y + window.z - 0.04, mid_window), Vector3(0.3, 0.06, SHACK_WINDOW.y - SHACK_WINDOW.x + 0.4), wood.darkened(0.2))
-	_label("OfficeSign", "OFFICE", Vector3(x1 + 0.13, FLOOR_Y + 2.95, mid_door), PI * 0.5, 48, 0.008)
-	JunkyardMeshes.box(props, Vector3(x1 + 0.09, FLOOR_Y + 2.95, mid_door), Vector3(0.06, 0.5, 1.9), JunkyardMeshes.CREAM)
+	JunkyardMeshes.sign_board(self, Vector3(x1 + 0.09, FLOOR_Y + 3.0, mid_door), Vector3(1.9, 0.45, 0.06), _accent(), "OFFICE", "", PI * 0.5)
+	JunkyardMeshes.sign_board(self, Vector3(x1 + 0.09, FLOOR_Y + 3.05, mid_window), Vector3(4.2, 0.45, 0.06), _accent(), "PARTS  \u00b7  SCRAP  \u00b7  CARS", "", PI * 0.5)
 	_build_awning(sheets, props, x1)
 	_build_roof_sign(props, x1, roof_at.call(x1 - 1.0))
 	_build_wall_signs(props, x1)
@@ -522,47 +518,35 @@ func _build_awning(sheets: SurfaceTool, props: SurfaceTool, x1: float) -> void:
 	_lamp(porch - Vector3.UP * 0.08, porch + Vector3(1.5, -2.5, 0), 9.0, 2.0)
 
 
-## "JUNKYARD - AUTO SALVAGE" with the yard's name on a board on the roof.
+## "AUTO SALVAGE" with the yard's name on a board on the roof.
 func _build_roof_sign(props: SurfaceTool, x1: float, roof: float) -> void:
 	var at := Vector3(x1 - 1.0, roof + 2.2, -1.4)
 	for z: float in [-4.5, 0.0, 4.5]:
 		JunkyardMeshes.rod(props, Vector3(at.x - 0.1, roof - 0.1, at.z + z), Vector3(at.x - 0.1, at.y + 1.0, at.z + z), 0.07, JunkyardMeshes.IRON, 4)
 		JunkyardMeshes.rod(props, Vector3(at.x - 1.6, roof - 0.3, at.z + z), Vector3(at.x - 0.1, at.y, at.z + z), 0.05, JunkyardMeshes.IRON, 4)
-	JunkyardMeshes.box(props, at, Vector3(0.16, 2.4, 13.0), JunkyardMeshes.CREAM)
-	JunkyardMeshes.box(props, at + Vector3(0, 1.25, 0), Vector3(0.2, 0.12, 13.2), _palette[0])
-	JunkyardMeshes.box(props, at - Vector3(0, 1.25, 0), Vector3(0.2, 0.12, 13.2), _palette[0])
 	var yard := get_parent() as Junkyard
-	_label("RoofTitle", "JUNKYARD \u2013 AUTO SALVAGE", at + Vector3(0.1, 0.4, 0), PI * 0.5, 96, 0.0105)
-	_label("RoofName", (yard.display_name if yard != null else "").to_upper(), at + Vector3(0.1, -0.65, 0), PI * 0.5, 64, 0.009)
+	JunkyardMeshes.sign_board(self, at, Vector3(13.0, 2.4, 0.16), _accent(), "AUTO SALVAGE",
+		(yard.display_name if yard != null else "").to_upper(), PI * 0.5)
 
 
 ## Stop sign, licence plates and warning signs on the front wall, a ROUTE 9 sign.
 func _build_wall_signs(props: SurfaceTool, x1: float) -> void:
 	var stop := Vector3(x1 + 0.06, FLOOR_Y + 2.9, 3.0)
 	IslandMeshes.add_prism(props, stop, stop + Vector3(0.04, 0, 0), 0.48, 0.48, 8, Color(0.75, 0.12, 0.08, 0.15), Color(0.75, 0.12, 0.08, 0.15))
-	var word := _label("StopSign", "STOP", stop + Vector3(0.06, 0, 0), PI * 0.5, 64, 0.0075)
-	word.modulate = Color(0.98, 0.96, 0.92)
-	word.outline_modulate = Color(0.6, 0.08, 0.05)
+	JunkyardMeshes.sign_text(self, "StopSign", "STOP", stop + Vector3(0.06, 0, 0), PI * 0.5, Vector2(0.72, 0.3), JunkyardMeshes.SIGN_CREAM)
 	var plate_colors: Array[Color] = [Color(0.92, 0.88, 0.7, 0.3), Color(0.85, 0.85, 0.82, 0.4), Color(0.95, 0.72, 0.3, 0.4), Color(0.5, 0.65, 0.85, 0.4)]
 	for i in 8:
 		var plate := Vector3(x1 + 0.06, FLOOR_Y + 1.45 + (i / 4) * 0.42, 4.15 + (i % 4) * 0.68)
 		JunkyardMeshes.box(props, plate, Vector3(0.03, 0.3, 0.6), plate_colors[_rng.randi() % plate_colors.size()], _rng.randf_range(-0.04, 0.04))
 		var text := "%s%s %03d" % [char(65 + _rng.randi() % 26), char(65 + _rng.randi() % 26), _rng.randi() % 1000]
-		var number := _label("Plate%d" % i, text, plate + Vector3(0.025, 0, 0), PI * 0.5, 32, 0.0055)
-		number.modulate = Color(0.15, 0.12, 0.1)
-		number.outline_size = 0
+		JunkyardMeshes.sign_text(self, "Plate%d" % i, text, plate + Vector3(0.025, 0, 0), PI * 0.5, Vector2(0.5, 0.16), JunkyardMeshes.SIGN_INK)
 	for spot: Array in [[Vector3(x1 + 0.06, FLOOR_Y + 2.2, -9.2), "CAUTION"], [Vector3(x1 + 0.06, FLOOR_Y + 2.2, 5.9), "KEEP OUT"]]:
 		IslandMeshes.add_prism(props, spot[0], spot[0] + Vector3(0.03, 0, 0), 0.5, 0.5, 4, JunkyardMeshes.HAZARD, JunkyardMeshes.HAZARD)
-		var warn := _label("Warning", spot[1], spot[0] + Vector3(0.05, 0, 0), PI * 0.5, 28, 0.0075)
-		warn.modulate = Color(0.1, 0.08, 0.06)
-		warn.outline_size = 0
+		JunkyardMeshes.sign_text(self, "Warning", spot[1], spot[0] + Vector3(0.05, 0, 0), PI * 0.5, Vector2(0.7, 0.2), JunkyardMeshes.SIGN_INK)
 	var post := Vector3(x1 + 3.6, FLOOR_Y, 8.2)
 	JunkyardMeshes.rod(props, post, post + Vector3(0, 3.0, 0), 0.05, JunkyardMeshes.IRON, 5)
 	_collide_box(post + Vector3(0, 1.5, 0), Vector3(0.12, 3.0, 0.12))
-	JunkyardMeshes.box(props, post + Vector3(0, 2.7, 0), Vector3(0.05, 0.9, 1.0), Color(0.95, 0.94, 0.9, 0.3))
-	var route := _label("RouteSign", "ROUTE\n9", post + Vector3(0.04, 2.7, 0), PI * 0.5, 64, 0.0065)
-	route.modulate = Color(0.08, 0.08, 0.08)
-	route.outline_size = 0
+	JunkyardMeshes.sign_board(self, post + Vector3(0.03, 2.7, 0), Vector3(1.2, 1.0, 0.12), _accent(), "9", "ROUTE", PI * 0.5)
 
 
 func _shelf(props: SurfaceTool, shelf: Vector3) -> void:
