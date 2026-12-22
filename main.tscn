@@ -14,6 +14,8 @@
 [ext_resource type="Script" uid="uid://bk6225kjefou0" path="res://scripts/world/desert_scatter.gd" id="1_veg"]
 [ext_resource type="Script" uid="uid://cstgfvee6h03n" path="res://scripts/player/vehicle_interaction.gd" id="1_vint"]
 [ext_resource type="Script" path="res://scripts/vehicle_parts/vehicle_parts_service.gd" id="parts_service"]
+[ext_resource type="Script" path="res://scripts/ui/interaction_prompt.gd" id="ui_prompt"]
+[ext_resource type="Script" path="res://scripts/ui/message_toasts.gd" id="ui_toasts"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_xbmls"]
 
@@ -157,6 +159,7 @@ visible = false
 mesh = SubResource("BoxMesh_xbmls")
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]
+layer = 3
 
 [node name="Instruments" type="Control" parent="Dashboard"]
 visible = false
@@ -179,37 +182,14 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="PromptLabel" type="Label" parent="Dashboard/Interaction" unique_id=941041]
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -240.0
-offset_top = -96.0
-offset_right = 240.0
-offset_bottom = -64.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_font_sizes/font_size = 22
-horizontal_alignment = 1
+layout_mode = 3
+mouse_filter = 2
+script = ExtResource("ui_prompt")
 
 [node name="MessageLabel" type="Label" parent="Dashboard/Interaction" unique_id=941042]
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -320.0
-offset_top = -136.0
-offset_right = 320.0
-offset_bottom = -104.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_colors/font_color = Color(1, 0.72, 0.55, 1)
-theme_override_font_sizes/font_size = 20
-horizontal_alignment = 1
+layout_mode = 3
+mouse_filter = 2
+script = ExtResource("ui_toasts")
 
 [node name="VehicleParts" type="Node" parent="."]
 script = ExtResource("parts_service")

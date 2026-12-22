@@ -147,6 +147,12 @@ One theme for everything: `resources/ui/game_theme.tres`, set project-wide (`gui
 - Panels: `ChipPanel` (prompt, money), `CardPanel`, `DialogPanel`, `SlotPanel`, `SlotSelectedPanel`, `SlotTargetPanel`, `KeycapPanel`, `ToastInfoPanel`, `ToastWarningPanel`, `ToastErrorPanel`.
 - Buttons: `Button` is neutral (cancel, close), `AccentButton` confirms. One accent button per view.
 
+**HUD** (`docs/art/ui/phase1_*.png`, render them with `tools/render_hud.gd`)
+- `UiKit` has the shared blocks: panel, label, keycap, badge, condition colour, and `key_name(action)`.
+- Prompts below the crosshair (`InteractionPrompt`) are built from plain text: `Hold F to …`, `Press E to …`, `X  Cancel`. Four spaces, a dot and four spaces start a new row.
+- Never write a key into new UI: use `UiKit.key_name(action)`. A new input action appears in the controls panel (`ControlsPanel`) on its own; list it there to give it a better name or a condition.
+- Bottom left: controls. Bottom centre: hotbar or instruments. Bottom right: held item. Top centre: messages. Top right: money.
+
 **Font**: Godot's built-in font, titles emboldened.
 
 ## Team checklist (new model)

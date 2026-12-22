@@ -4,11 +4,7 @@ extends Control
 const PANEL_SIZE := Vector2(510, 182)
 const START_ANGLE: float = 2.44
 const SWEEP: float = 4.54
-const FACE := Color("#111921")
-const TRIM := Color("#566673")
-const TEXT := Color("#e8f0f5")
-const MUTED := Color("#a7bac8")
-const NEEDLE := Color("#ff754e")
+const LOW_FUEL: float = 0.15
 
 var _vehicle: RigidBody3D
 var _drivetrain: Drivetrain
@@ -16,7 +12,6 @@ var _fuel_tank: VehicleFuel
 var _parts: VehiclePartsState
 var _speed: float
 var _rpm: float
-var _shell := StyleBoxFlat.new()
 
 
 func show_vehicle(vehicle: Node3D) -> void:
@@ -35,10 +30,6 @@ func show_vehicle(vehicle: Node3D) -> void:
 
 
 func _ready() -> void:
-	_shell.bg_color = Color("#19242e")
-	_shell.border_color = TRIM
-	_shell.set_border_width_all(2)
-	_shell.set_corner_radius_all(24)
 	show_vehicle(null)
 
 
@@ -61,101 +52,132 @@ func _draw() -> void:
 		return
 
 	draw_set_transform(Vector2((size.x - PANEL_SIZE.x * fit) * 0.5, size.y - PANEL_SIZE.y * fit), 0.0, Vector2.ONE * fit)
-	draw_style_box(_shell, Rect2(Vector2.ZERO, PANEL_SIZE))
+	draw_style_box(get_theme_stylebox(&"panel", &"PanelContainer"), Rect2(Vector2.ZERO, PANEL_SIZE))
 
 	var speed_max: float = maxf(120.0, ceilf(_drivetrain.max_speed / 40.0) * 40.0)
 	var rpm_max: float = maxf(4.0, ceilf(_drivetrain.engine.redline_rpm / 1000.0))
 	_dial(Vector2(102, 91), _speed, speed_max, roundi(speed_max / 40.0), "km/h")
 	_dial(Vector2(408, 91), _rpm / 1000.0, rpm_max, roundi(rpm_max), "RPM ×1000",
 		_drivetrain.get_rev_limit_rpm() / 1000.0)
-	_center_text(str(roundi(_speed)), Vector2(102, 129), 22, TEXT)
-	_center_text(str(roundi(_rpm)), Vector2(408, 129), 22, TEXT)
+	_center_text(str(roundi(_speed)), Vector2(102, 129), 22, _ui(&"text"))
+	_center_text(str(roundi(_rpm)), Vector2(408, 129), 22, _ui(&"text"))
 
-	var running: bool = _drivetrain.is_engine_running()
-	var engine_color := Color("#80e0a1") if running else Color("#ffb978")
-	draw_circle(Vector2(255, 24), 4, engine_color, true, -1.0, true)
-	_center_text("ENGINE ON" if running else "ENGINE OFF", Vector2(255, 47), 12, engine_color)
-	_center_text("GEAR", Vector2(255, 74), 12, MUTED)
-	_center_text(_drivetrain.get_gear_name(), Vector2(255, 121), 45, TEXT)
-	var stage: int = _vehicle.get_damage_stage() if _vehicle.has_method("get_damage_stage") else 1
-	var status: String = "LIGHT" if _drivetrain.is_light_acceleration() else "HARD"
-	var status_color: Color = MUTED
-	match stage:
-		VehicleDamage.Stage.MODERATE:
-			status = "ENGINE DAMAGE"
-			status_color = Color("#ffc178")
-		VehicleDamage.Stage.CRITICAL:
-			status = "CRITICAL DAMAGE"
-			status_color = Color("#ff754e")
-		VehicleDamage.Stage.DESTROYED:
-			status = "VEHICLE DESTROYED"
-			status_color = Color("#ff754e")
-	if _fuel_tank != null and not _fuel_tank.has_fuel():
-		status = "OUT OF FUEL"
-		status_color = Color("#ff754e")
-	_center_text(status, Vector2(255, 151), 12, status_color)
+	_center_text("GEAR", Vector2(255, 58), 12, _ui(&"muted"))
+	_center_text(_drivetrain.get_gear_name(), Vector2(255, 100), 42, _ui(&"text"))
+	_center_text("LIGHT" if _drivetrain.is_light_acceleration() else "HARD", Vector2(255, 118), 12, _ui(&"muted"))
+	_draw_warnings()
 	_draw_fuel_level()
-	_draw_temperature_warning()
 
 
-## Engine temperature, shown only once it climbs above normal.
-func _draw_temperature_warning() -> void:
-	if not is_instance_valid(_parts) or _parts.temperature < VehiclePartsState.HOT_TEMP:
-		return
-	var critical: bool = _parts.temperature >= VehiclePartsState.OVERHEAT_TEMP or _parts.is_overheated()
-	var color := Color("#ff754e") if critical else Color("#ffc178")
-	if critical and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.3:
-		color = color.darkened(0.45)
-	# Thermometer over wavy coolant lines, top centre between the dials.
-	var at := Vector2(312, 22)
-	draw_line(at + Vector2(0, -10), at + Vector2(0, 6), color, 3.0, true)
-	draw_circle(at + Vector2(0, 8), 4.5, color, true, -1.0, true)
+## Three warning lamps (engine, temperature, fuel), dim while all is well, and
+## the most urgent one in words below the gear.
+func _draw_warnings() -> void:
+	var engine: StringName = &""
+	var heat: StringName = &""
+	var fuel: StringName = &""
+	var status: String = "" if _drivetrain.is_engine_running() else "ENGINE OFF"
+	if _fuel_tank != null and _fuel_tank.capacity_liters > 0.0:
+		if not _fuel_tank.has_fuel():
+			fuel = &"error"
+			status = "OUT OF FUEL"
+		elif _fuel_tank.fuel_liters <= _fuel_tank.capacity_liters * LOW_FUEL:
+			fuel = &"warning"
+			status = "LOW FUEL" if status.is_empty() else status
+	if is_instance_valid(_parts) and _parts.temperature >= VehiclePartsState.HOT_TEMP:
+		var critical: bool = _parts.temperature >= VehiclePartsState.OVERHEAT_TEMP or _parts.is_overheated()
+		heat = &"error" if critical else &"warning"
+		status = ("OVERHEATED %d°C" if critical else "HOT %d°C") % roundi(_parts.temperature)
+	match _vehicle.get_damage_stage() if _vehicle.has_method("get_damage_stage") else 1:
+		VehicleDamage.Stage.MODERATE:
+			engine = &"warning"
+			status = "ENGINE DAMAGE" if fuel != &"error" and heat != &"error" else status
+		VehicleDamage.Stage.CRITICAL:
+			engine = &"error"
+			status = "CRITICAL DAMAGE" if fuel != &"error" else status
+		VehicleDamage.Stage.DESTROYED:
+			engine = &"error"
+			status = "VEHICLE DESTROYED" if fuel != &"error" else status
+	_draw_engine_icon(Vector2(221, 26), _lamp(engine))
+	_draw_heat_icon(Vector2(255, 26), _lamp(heat))
+	_draw_fuel_icon(Vector2(289, 26), _lamp(fuel))
+	_center_text(status, Vector2(255, 138), 12, _ui(&"text"))
+
+
+## Lamp colour: dim when off, blinking when it is an error.
+func _lamp(level: StringName) -> Color:
+	if level.is_empty():
+		return Color(_ui(&"muted"), 0.3)
+	var color: Color = _ui(level)
+	return color.darkened(0.45) if level == &"error" and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.3 else color
+
+
+func _draw_engine_icon(at: Vector2, color: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([at + Vector2(-8, -4), at + Vector2(-4, -4), at + Vector2(-4, -6), at + Vector2(5, -6),
+		at + Vector2(5, -3), at + Vector2(8, -3), at + Vector2(8, 7), at + Vector2(-4, 7), at + Vector2(-8, 4)]), color)
+	draw_rect(Rect2(at + Vector2(-3, -10), Vector2(7, 2)), color)
+	draw_rect(Rect2(at + Vector2(-0.5, -8), Vector2(2, 2)), color)
+	draw_rect(Rect2(at + Vector2(-11, -3), Vector2(2, 7)), color)
+	draw_rect(Rect2(at + Vector2(9, -1), Vector2(2, 6)), color)
+
+
+## Thermometer over wavy coolant lines.
+func _draw_heat_icon(at: Vector2, color: Color) -> void:
+	draw_line(at + Vector2(-1, -10), at + Vector2(-1, 3), color, 3.0, true)
+	draw_circle(at + Vector2(-1, 3), 4, color, true, -1.0, true)
 	for step in 3:
-		draw_line(at + Vector2(6, -8 + step * 5), at + Vector2(10, -8 + step * 5), color, 1.5, true)
-	draw_polyline(PackedVector2Array([at + Vector2(-11, 15), at + Vector2(-6, 13), at + Vector2(-1, 15),
-		at + Vector2(4, 13), at + Vector2(9, 15), at + Vector2(14, 13)]), color, 1.5, true)
-	draw_string(get_theme_default_font(), at + Vector2(18, 6), "%d°C" % roundi(_parts.temperature),
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color)
+		draw_line(at + Vector2(3, -9 + step * 4), at + Vector2(7, -9 + step * 4), color, 1.5, true)
+	draw_polyline(PackedVector2Array([at + Vector2(-11, 9), at + Vector2(-6, 7), at + Vector2(-1, 9),
+		at + Vector2(4, 7), at + Vector2(9, 9)]), color, 1.5, true)
+
+
+## Fuel pump with its hose.
+func _draw_fuel_icon(at: Vector2, color: Color) -> void:
+	draw_rect(Rect2(at + Vector2(-7, -10), Vector2(10, 4)), color)
+	draw_rect(Rect2(at + Vector2(-7, -6), Vector2(2, 5)), color)
+	draw_rect(Rect2(at + Vector2(1, -6), Vector2(2, 5)), color)
+	draw_rect(Rect2(at + Vector2(-7, -1), Vector2(10, 9)), color)
+	draw_rect(Rect2(at + Vector2(-9, 8), Vector2(14, 2)), color)
+	draw_polyline(PackedVector2Array([at + Vector2(3, 0), at + Vector2(6, 0), at + Vector2(6, 6), at + Vector2(9, 6),
+		at + Vector2(9, -5), at + Vector2(5, -9)]), color, 1.5, true)
 
 
 func _draw_fuel_level() -> void:
 	if _fuel_tank == null or _fuel_tank.capacity_liters <= 0.0:
-		_center_text("FUEL --", Vector2(255, 164), 11, MUTED)
+		_center_text("FUEL --", Vector2(255, 157), 12, _ui(&"muted"))
 		return
-	var fuel_fraction: float = clampf(_fuel_tank.fuel_liters / _fuel_tank.capacity_liters, 0.0, 1.0)
-	var fuel_color: Color = Color("#80e0a1")
-	if fuel_fraction <= 0.15:
-		fuel_color = Color("#ff754e")
-	elif fuel_fraction <= 0.35:
-		fuel_color = Color("#ffc178")
-	_center_text(
-		"FUEL %.1f / %.0f L" % [_fuel_tank.fuel_liters, _fuel_tank.capacity_liters],
-		Vector2(255, 164), 11, fuel_color
-	)
-	var bar := Rect2(Vector2(197, 169), Vector2(116, 5))
-	draw_rect(bar, Color("#35434b"))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * fuel_fraction, bar.size.y)), fuel_color)
+	var fraction: float = clampf(_fuel_tank.fuel_liters / _fuel_tank.capacity_liters, 0.0, 1.0)
+	var color: Color = _ui(&"good")
+	if fraction <= LOW_FUEL:
+		color = _ui(&"warning")
+	_center_text("%.1f / %.0f L" % [_fuel_tank.fuel_liters, _fuel_tank.capacity_liters], Vector2(255, 157), 12, _ui(&"muted"))
+	var bar := Rect2(Vector2(197, 163), Vector2(116, 6))
+	draw_rect(bar, Color(_ui(&"rim"), 0.25))
+	draw_rect(Rect2(bar.position + Vector2.ONE, Vector2((bar.size.x - 2) * fraction, 4)), color)
+
+
+func _ui(key: StringName) -> Color:
+	return get_theme_color(key, &"UI")
 
 
 func _dial(center: Vector2, value: float, maximum: float, divisions: int, unit: String, redline: float = -1.0) -> void:
-	draw_circle(center, 82, TRIM, true, -1.0, true)
-	draw_circle(center, 79, FACE, true, -1.0, true)
-	draw_arc(center, 69, START_ANGLE, START_ANGLE + SWEEP, 48, TRIM, 2.0, true)
+	draw_circle(center, 82, _ui(&"rim"), true, -1.0, true)
+	draw_circle(center, 79, _ui(&"dark"), true, -1.0, true)
+	draw_arc(center, 69, START_ANGLE, START_ANGLE + SWEEP, 48, _ui(&"rim"), 2.0, true)
 	if redline >= 0.0:
 		var limit_angle: float = START_ANGLE + clampf(redline / maximum, 0.0, 1.0) * SWEEP
-		draw_arc(center, 69, limit_angle, START_ANGLE + SWEEP, 20, NEEDLE, 3.0, true)
+		draw_arc(center, 69, limit_angle, START_ANGLE + SWEEP, 20, _ui(&"error"), 3.0, true)
 	for tick in range(divisions * 4 + 1):
 		var fraction: float = float(tick) / float(divisions * 4)
 		var direction := Vector2.from_angle(START_ANGLE + fraction * SWEEP)
 		var major: bool = tick % 4 == 0
-		draw_line(center + direction * 67, center + direction * (59 if major else 63), MUTED, 1.5, true)
+		draw_line(center + direction * 67, center + direction * (59 if major else 63), _ui(&"muted"), 1.5, true)
 		if major:
-			_center_text(str(roundi(maximum * fraction)), center + direction * 49 + Vector2(0, 4), 11, TEXT)
+			_center_text(str(roundi(maximum * fraction)), center + direction * 49 + Vector2(0, 4), 11, _ui(&"text"))
 
 	var pointer := Vector2.from_angle(START_ANGLE + clampf(value / maximum, 0.0, 1.0) * SWEEP)
-	draw_line(center - pointer * 8, center + pointer * 57, NEEDLE, 3.0, true)
-	draw_circle(center, 5, TEXT, true, -1.0, true)
-	_center_text(unit, center + Vector2(0, 56), 11, MUTED)
+	draw_line(center - pointer * 8, center + pointer * 57, _ui(&"accent"), 3.0, true)
+	draw_circle(center, 5, _ui(&"text"), true, -1.0, true)
+	_center_text(unit, center + Vector2(0, 56), 11, _ui(&"muted"))
 
 
 func _center_text(value: String, baseline: Vector2, font_size: int, color: Color) -> void:

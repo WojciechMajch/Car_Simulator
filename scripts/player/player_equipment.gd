@@ -124,8 +124,14 @@ func _process(delta: float) -> void:
 	else:
 		_camera.aim_weight = 0.0
 		_hud.item_status = ""
+	_hud.aim_weight = _camera.aim_weight
 	if _active:
 		_hud.queue_redraw()
+
+
+## The crosshair grows while it is on something usable.
+func set_on_target(value: bool) -> void:
+	_hud.on_target = value
 
 
 func _equip_selected() -> void:

@@ -16,7 +16,7 @@ var outfitting := AttachmentService.new()
 
 var placement := SitePlacement.new()
 var panel := ConstructionPanel.new()
-var prompt := Label.new()
+var prompt := InteractionPrompt.new()
 var preview: ConstructionSite
 var target: ConstructionSite
 var station: ConstructionSite
@@ -41,13 +41,6 @@ func _ready() -> void:
 	hud.layer = 15
 	add_child(hud)
 	hud.add_child(prompt)
-	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	prompt.position.y += 52
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.add_theme_color_override("font_color", Color("f2e6c8"))
-	prompt.add_theme_constant_override("outline_size", 5)
-	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(panel)
 	panel.selected.connect(begin)
 	panel.dismissed.connect(close)
@@ -214,7 +207,12 @@ func _physics_process(delta: float) -> void:
 	if target:
 		if not target.complete() or target.kind != Piece.WALL:
 			interaction.prompt_label.hide()
+			equipment.set_on_target(true)
+		elif interaction.prompt_label.visible:
+			# Both prompts sit below the crosshair: a wall's name gives way.
+			prompt.hide()
 		prompt.text = describe(target)
+		prompt.set_hold("E", (target.paid + elapsed / DELIVERY_TIME) / ConstructionSite.COST[target.kind] if holding else 0.0)
 
 
 func update_preview() -> void:
