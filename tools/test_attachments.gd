@@ -81,7 +81,7 @@ func run() -> void:
 	check(builder.panel.rows.get_child_count() == 5, "four mount options plus return")
 	builder.panel.mount_requested.emit(M.FRONT)
 	rig = service.rig_for(car)
-	check(rig.plans.size() == 6 and not builder.panel.visible, "six uncharged plates")
+	check(rig.plans.size() == 6 and not builder.panel.is_open, "six uncharged plates")
 	if rig.plans.size() != 6:
 		print(car.position, car.linear_velocity, builder.aimed(), builder.panel.notice.text)
 		quit(1)

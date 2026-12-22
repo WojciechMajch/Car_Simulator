@@ -1,0 +1,3 @@
+- [x] 1.1 Theme generator, theme, project setting
+- [x] 1.2 UI section in ART_STYLE.md
+- [x] 1.3 Mockup in 1280x720, 1920x1080 and 2560x1440

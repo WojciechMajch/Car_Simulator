@@ -16,7 +16,7 @@ var outfitting := AttachmentService.new()
 
 var placement := SitePlacement.new()
 var panel := ConstructionPanel.new()
-var prompt := Label.new()
+var prompt := InteractionPrompt.new()
 var preview: ConstructionSite
 var target: ConstructionSite
 var station: ConstructionSite
@@ -41,13 +41,6 @@ func _ready() -> void:
 	hud.layer = 15
 	add_child(hud)
 	hud.add_child(prompt)
-	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	prompt.position.y += 52
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.add_theme_color_override("font_color", Color("f2e6c8"))
-	prompt.add_theme_constant_override("outline_size", 5)
-	prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(panel)
 	panel.selected.connect(begin)
 	panel.dismissed.connect(close)
@@ -61,19 +54,19 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if not player.active or equipment.is_shop_open() or equipment.is_trunk_open():
 		return
-	if player.controls_locked and not panel.visible:
+	if player.controls_locked and not panel.is_open:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		if key == KEY_B:
-			if panel.visible or preview:
+			if panel.is_open or preview:
 				close()
 			elif not player.controls_locked:
 				_menu()
 				panel.catalog(bag)
-		elif key == KEY_ESCAPE and (panel.visible or preview):
+		elif key == KEY_ESCAPE and (panel.is_open or preview):
 			close()
-		elif panel.visible:
+		elif panel.is_open:
 			if key == KEY_E:
 				close()
 			else:
@@ -127,7 +120,7 @@ func _menu() -> void:
 
 
 func begin(kind: int) -> void:
-	panel.hide()
+	panel.close()
 	player.controls_locked = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	equipment.set_building(true)
@@ -142,7 +135,7 @@ func close() -> void:
 	if preview:
 		preview.queue_free()
 		preview = null
-	panel.hide()
+	panel.close()
 	station = null
 	vehicle = null
 	holding = null
@@ -175,12 +168,12 @@ func _physics_process(delta: float) -> void:
 	if persistence and retry_in <= 0 and (dirty or (not pumps.is_empty() and last_save > 15)):
 		save()
 	if not player.active or equipment.is_shop_open() or equipment.is_trunk_open():
-		if panel.visible or preview:
+		if panel.is_open or preview:
 			close()
 		holding = null
 		prompt.hide()
 		return
-	if panel.visible:
+	if panel.is_open:
 		if station and aimed() != station:
 			close()
 		elif station and station.kind == Piece.SHOP and vehicle != bay_vehicle():
@@ -214,7 +207,12 @@ func _physics_process(delta: float) -> void:
 	if target:
 		if not target.complete() or target.kind != Piece.WALL:
 			interaction.prompt_label.hide()
+			equipment.set_on_target(true)
+		elif interaction.prompt_label.visible:
+			# Both prompts sit below the crosshair: a wall's name gives way.
+			prompt.hide()
 		prompt.text = describe(target)
+		prompt.set_hold("E", (target.paid + elapsed / DELIVERY_TIME) / ConstructionSite.COST[target.kind] if holding else 0.0)
 
 
 func update_preview() -> void:

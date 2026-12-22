@@ -63,8 +63,8 @@ const TOW_CONNECTION_DISTANCE: float = 3.5
 @export_group("References")
 @export var player: PlayerController
 @export var walking_camera: PlayerCamera
-@export var prompt_label: Label
-@export var message_label: Label
+@export var prompt_label: InteractionPrompt
+@export var message_label: MessageToasts
 @export var instruments: InstrumentCluster
 ## Vehicles that belong to this player from the start.
 @export var owned_vehicles: Array[Node3D] = []
@@ -80,7 +80,8 @@ var _offered_pickup: ItemPickup
 var _offered_hold: Node
 var _held_target: Node
 var _hold_seconds: float = 0.0
-var _hold_progress: ProgressBar
+## How long the current hold takes, in s.
+var _hold_duration: float = 0.0
 var _parts_panel: VehiclePartsPanel
 var _parts_rig: VehiclePartsRig
 var _offered_interactable: Node3D
@@ -90,7 +91,7 @@ var _equipment: PlayerEquipment
 var _interact_requested: bool
 var _held_recovery_seat: DriverSeat
 var _recovery_seconds: float = 0.0
-var _recovery_progress: ProgressBar
+var controls_panel: ControlsPanel
 var _message_time_left: float = 0.0
 var _fuel_target: Node3D
 var _towed_vehicle: RigidBody3D
@@ -107,21 +108,11 @@ func _ready() -> void:
 
 	add_to_group(GROUP)
 	_equipment = walking_camera.get_node_or_null(^"Equipment") as PlayerEquipment
-	_recovery_progress = ProgressBar.new()
-	_recovery_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_recovery_progress.show_percentage = false
-	_recovery_progress.max_value = RECOVERY_HOLD_SECONDS
-	_recovery_progress.set_anchor_and_offset(SIDE_LEFT, 0.5, -88.0)
-	_recovery_progress.set_anchor_and_offset(SIDE_RIGHT, 0.5, 88.0)
-	_recovery_progress.set_anchor_and_offset(SIDE_TOP, 1.0, 4.0)
-	_recovery_progress.set_anchor_and_offset(SIDE_BOTTOM, 1.0, 11.0)
-	prompt_label.add_child(_recovery_progress)
-	_recovery_progress.hide()
-	_hold_progress = _recovery_progress.duplicate() as ProgressBar
-	prompt_label.add_child(_hold_progress)
-	_hold_progress.hide()
 	_parts_panel = VehiclePartsPanel.new()
 	prompt_label.get_parent().add_child(_parts_panel)
+	controls_panel = ControlsPanel.new()
+	controls_panel.interaction = self
+	prompt_label.get_parent().add_child(controls_panel)
 	_show_message("")
 	_set_on_foot()
 	for vehicle: Node3D in owned_vehicles:
@@ -141,6 +132,7 @@ func _physics_process(delta: float) -> void:
 		_update_offered_seat()
 	_update_recovery(delta)
 	_update_hold(delta)
+	_show_hold_rings()
 
 
 func _find_aimed_pickup() -> ItemPickup:
@@ -243,7 +235,6 @@ func _update_recovery(delta: float) -> void:
 		return
 
 	_recovery_seconds += delta
-	_recovery_progress.value = _recovery_seconds
 	if _recovery_seconds + 0.000001 >= RECOVERY_HOLD_SECONDS:
 		if not _held_recovery_seat.recover():
 			_show_message("No clear space to flip the vehicle here")
@@ -253,8 +244,6 @@ func _update_recovery(delta: float) -> void:
 func _cancel_recovery() -> void:
 	_held_recovery_seat = null
 	_recovery_seconds = 0.0
-	_recovery_progress.value = 0.0
-	_recovery_progress.hide()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -308,9 +297,7 @@ func _interact_on_foot() -> void:
 			return
 		_held_target = _offered_hold
 		_hold_seconds = 0.0
-		_hold_progress.max_value = float(_held_target.call(&"get_hold_seconds", self))
-		_hold_progress.value = 0.0
-		_hold_progress.show()
+		_hold_duration = float(_held_target.call(&"get_hold_seconds", self))
 		return
 	if _offered_pickup != null:
 		if not _offered_pickup.collect(_equipment.inventory):
@@ -323,7 +310,6 @@ func _interact_on_foot() -> void:
 		return
 	if _nearest_seat.can_recover():
 		_held_recovery_seat = _nearest_seat
-		_recovery_progress.show()
 	elif not _nearest_seat.needs_recovery():
 		_enter(_nearest_seat)
 
@@ -407,8 +393,7 @@ func _update_hold(delta: float) -> void:
 		_cancel_hold()
 		return
 	_hold_seconds += delta
-	_hold_progress.value = _hold_seconds
-	if _hold_seconds + 0.000001 >= _hold_progress.max_value:
+	if _hold_seconds + 0.000001 >= _hold_duration:
 		var target: Node = _held_target
 		_cancel_hold()
 		_show_message(String(target.call(&"finish_hold", self)))
@@ -418,16 +403,29 @@ func _update_hold(delta: float) -> void:
 func _cancel_hold() -> void:
 	_held_target = null
 	_hold_seconds = 0.0
-	if _hold_progress != null:
-		_hold_progress.value = 0.0
-		_hold_progress.hide()
 
 
 ## How far the current hold has come, 0..1 (0 when nothing is held).
 func get_hold_progress() -> float:
-	if not is_instance_valid(_held_target) or _hold_progress.max_value <= 0.0:
+	if not is_instance_valid(_held_target) or _hold_duration <= 0.0:
 		return 0.0
-	return clampf(_hold_seconds / _hold_progress.max_value, 0.0, 1.0)
+	return clampf(_hold_seconds / _hold_duration, 0.0, 1.0)
+
+
+## F: the running hold. E: how full the tank or can being filled is.
+func _show_hold_rings() -> void:
+	prompt_label.set_hold("F", _recovery_seconds / RECOVERY_HOLD_SECONDS if is_instance_valid(_held_recovery_seat)
+		else get_hold_progress())
+	var filled: float = 0.0
+	if is_instance_valid(_fuel_target):
+		var can := _equipment.equipped_item as EquippedJerryCan
+		if _fuel_target is VehicleFuel:
+			filled = (_fuel_target as VehicleFuel).fuel_liters / (_fuel_target as VehicleFuel).capacity_liters
+		elif can != null:
+			filled = can.fuel_liters() / can.capacity
+	prompt_label.set_hold("E", filled)
+	if _equipment != null:
+		_equipment.set_on_target(is_instance_valid(_offered_hold) or _offered_pickup != null or is_instance_valid(_offered_talker))
 
 
 ## The engine part list while standing at an open hood.
@@ -581,8 +579,6 @@ func _enter(seat: DriverSeat) -> void:
 	seat.set_occupied(true)
 	if instruments != null:
 		instruments.show_vehicle(seat.get_vehicle())
-	if message_label != null and instruments != null:
-		message_label.position.y -= 118.0
 
 	player.teleport_to(seat.global_position)
 	player.set_active(false)
@@ -624,8 +620,6 @@ func _try_exit() -> void:
 		seat_camera.set_active(false)
 
 	seat.set_occupied(false)
-	if message_label != null and instruments != null:
-		message_label.position.y += 118.0
 	_occupied_seat = null
 
 	player.teleport_to(exit_position)
@@ -869,9 +863,9 @@ func _show_message(text: String) -> void:
 		return
 
 	message_label.text = text
-	message_label.visible = not text.is_empty()
 
 	if not text.is_empty():
+		message_label.push(text, message_duration)
 		_message_time_left = message_duration
 
 

@@ -24,8 +24,8 @@ func setup(controller: Construction, settings: AttachmentRules) -> void:
 	builder.panel.mount_requested.connect(order)
 	builder.panel.return_requested.connect(builder.refresh_garage)
 	builder.prompt.get_parent().add_child(hp)
-	hp.position = Vector2(22, 64)
-	hp.add_theme_constant_override("outline_size", 4)
+	hp.position = Vector2(16, 44)
+	hp.theme_type_variation = &"HudLabel"
 	hp.hide()
 
 
@@ -146,7 +146,9 @@ func update_on_foot(delta: float) -> bool:
 	if not nearby:
 		return false
 	builder.interaction.prompt_label.hide()
+	builder.equipment.set_on_target(true)
 	builder.prompt.show()
+	builder.prompt.set_hold("E", _filled() if delivering else 0.0)
 	if nearby.fitted(slot):
 		builder.prompt.text = "Flamethrower   %.1f / %.1f L   ·   Hold E to fill from Jerry Can" % [nearby.fuel, rules.capacity_liters]
 		if delivering:
@@ -169,6 +171,13 @@ func update_on_foot(delta: float) -> bool:
 				delivering = false
 				builder.interaction.show_message("Bring Metal Scrap and keep the vehicle parked")
 	return true
+
+
+## How far the nearby mount is filled or built, 0..1.
+func _filled() -> float:
+	if nearby.fitted(slot):
+		return nearby.fuel / rules.capacity_liters
+	return (nearby.plans[slot] + progress / Construction.DELIVERY_TIME) / nearby.cost(slot)
 
 
 func snapshot() -> Dictionary:

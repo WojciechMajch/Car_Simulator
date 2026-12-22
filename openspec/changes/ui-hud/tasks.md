@@ -1,0 +1,6 @@
+- [x] 1.1 Prompts with keycaps and hold ring
+- [x] 1.2 Controls panel
+- [x] 1.3 Hotbar, item status, crosshair
+- [x] 1.4 Money and message toasts
+- [x] 1.5 Instruments and warning lamps
+- [x] 1.6 Test (`tools/test_hud.gd`) and screenshots (`tools/render_hud.gd`)
