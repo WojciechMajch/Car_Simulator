@@ -21,6 +21,7 @@ var camps: Array[Dictionary] = []
 var sites: Array[Dictionary] = []
 var roads: Array[Dictionary] = []
 var highway: Dictionary = {}
+var passes: Array[PackedVector3Array] = []
 
 
 static func load_from_file(path: String = DEFAULT_PATH) -> IslandLayout:
@@ -65,6 +66,14 @@ func _read(data: Dictionary) -> void:
 	sites = _read_sites(data.get("sites", []))
 	highway = _read_road(data.get("highway", {}))
 	roads = _read_roads(data.get("roads", []))
+	passes.clear()
+	for route in data.get("passes", []):
+		var path := PackedVector3Array()
+		for entry in route:
+			var point := _vector2(entry, Vector2.ZERO)
+			path.append(Vector3(point.x, 0.0, point.y))
+		if path.size() >= 2:
+			passes.append(path)
 
 
 func _read_mountains(source: Variant) -> Array[Dictionary]:

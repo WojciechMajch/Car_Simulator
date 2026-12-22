@@ -62,7 +62,7 @@ var rim_back_drop_run: float = 220.0
 var rim_crag: float = 5.0
 
 var road_step: float = 8.0
-var road_smooth_metres: float = 42.0
+var road_smooth_metres: float = 72.0
 ## Narrowest embankment beside a road bed, in metres.
 const EMBANKMENT_MIN := 6.0
 ## Length of the ramp over which a lesser road meets a better one's height.
@@ -185,10 +185,58 @@ func build() -> void:
 	_build_basin_field()
 	_sample_natural_heights()
 	_flatten_camps()
-	_flatten_sites()
 	_facet_mountains()
+	_flatten_sites()
+	_blend_portals()
 	_build_and_carve_roads()
 	_fill_dry_lakes()
+	for path in layout.passes:
+		_carve_pass(_spline(path))
+
+
+# Follow the lowest climbable profile from both mouths. Smooth the
+# saddle between them without cutting down the peaks on either side.
+func _carve_pass(path: PackedVector3Array) -> void:
+	for i in path.size():
+		path[i].y = get_surface_height(path[i].x, path[i].z)
+	for direction: int in [1, -1]:
+		for step in range(1, path.size()):
+			var i: int = step if direction == 1 else path.size() - 1 - step
+			var prev := path[i - direction]
+			var run := Vector2(path[i].x - prev.x, path[i].z - prev.z).length()
+			path[i].y = minf(path[i].y, prev.y + run * 0.11)
+	path = _smooth_heights(path, 8)
+
+	# Overlapping cuts vary in width and flank pitch. No road mask,
+	# paving or separate collision is added to the terrain.
+	var original := heights.duplicate()
+	var nearest := PackedFloat32Array()
+	nearest.resize(heights.size())
+	nearest.fill(INF)
+	var half := Vector2(width, depth) * 0.5
+	var spacing := Vector2(cell_x, cell_z)
+	var reach := ceili(175.0 / cell_size)
+	for k in path.size() - 1:
+		var point := path[k]
+		var next := path[k + 1]
+		var center := Vector2(point.x, point.z)
+		var grid := Vector2i((center + half) / spacing)
+		for j in range(maxi(0, grid.y - reach), mini(rows, grid.y + reach) + 1):
+			for i in range(maxi(0, grid.x - reach), mini(cols, grid.x + reach) + 1):
+				var cell := j * (cols + 1) + i
+				var pos := Vector2(i, j) * spacing - half
+				var hit := _segment_hit(pos.x, pos.y, point, next)
+				if hit.x >= 175.0 or hit.x >= nearest[cell]:
+					continue
+				nearest[cell] = hit.x
+				var floor_width := 47.0 + 12.0 * _warp_noise.get_noise_2d(pos.x, pos.y)
+				var wall := 145.0 + 30.0 * _crag_noise.get_noise_2d(pos.x, pos.y)
+				var weight := 1.0 - smoothstep(floor_width, wall, hit.x)
+				var along := float(k) + hit.y
+				weight *= smoothstep(0.0, 12.0, minf(along, path.size() - 1 - along))
+				var floor_y := lerpf(point.y, next.y, hit.y) + 0.0007 * hit.x * hit.x
+				floor_y += _warp_noise.get_noise_2d(pos.x, pos.y) * 1.6
+				heights[cell] = lerpf(original[cell], floor_y, weight)
 
 
 ## Interpolated terrain height at a world position, in metres.
@@ -245,6 +293,8 @@ func is_on_road(x: float, z: float) -> bool:
 
 ## How much a point is part of a dry lake pan, `0..1`.
 func playa_weight(x: float, z: float) -> float:
+	if Vector2((x - 650.0) / 625.0, (z + 240.0) / 380.0).length() < 0.7:
+		return 1.0
 	if playa.is_empty():
 		return 0.0
 	var i := clampi(int(round((x + width * 0.5) / cell_x)), 0, cols)
@@ -524,6 +574,33 @@ func _sample_natural_heights() -> void:
 			var index := j * stride + i
 			heights[index] = _natural_height(x, z, basin[index])
 
+	for mass: Dictionary in mountains:
+		var reach: float = mass.reach
+		var col := (float(mass.x) + width * 0.5) / cell_x
+		var row := (float(mass.z) + depth * 0.5) / cell_z
+		for j in range(maxi(0, floori(row - reach / cell_z)), mini(rows + 1, ceili(row + reach / cell_z))):
+			var z := j * cell_z - depth * 0.5
+			for i in range(maxi(0, floori(col - reach / cell_x)), mini(cols + 1, ceili(col + reach / cell_x))):
+				var x := i * cell_x - width * 0.5
+				var index := j * stride + i
+				heights[index] = _apply_mountain(heights[index], x, z, mass)
+
+	# Cut the meandering gorge through the southern divide.
+	for j in rows + 1:
+		var z := j * cell_z - depth * 0.5
+		var channel := -420.0 + sin(z * 0.003) * 195.0 + sin(z * 0.009) * 36.0
+		for i in cols + 1:
+			var x := i * cell_x - width * 0.5
+			var index := j * stride + i
+			var bank := smoothstep(32.0, 135.0, absf(x - channel))
+			var gorge := smoothstep(450.0, 900.0, z) * (1.0 - smoothstep(1770.0, 2180.0, z))
+			heights[index] = lerpf(heights[index], plateau_level - 33.0, gorge * (1.0 - bank))
+			# The north-west saddle climbs between the red peaks.
+			var saddle := Vector2((x + 2940) / 1840.0, (z + 1980) / 1580.0)
+			heights[index] += (1.0 - smoothstep(0.06, 1.0, saddle.length())) * 105
+			var shore := Vector2((x - 650.0) / 625.0, (z + 240.0) / 380.0).length()
+			heights[index] = lerpf(lake_level, heights[index], smoothstep(0.7, 1.16, shore))
+
 
 ## The natural ground: the basin floor and its own mountain masses, plus whatever
 ## the perimeter range adds at this point.
@@ -615,8 +692,11 @@ func _inland_height(x: float, z: float) -> float:
 	height -= valley_depth * maxf(0.0, -_valley_noise.get_noise_2d(x, z))
 	height -= wash_depth * _wash_mask(x, z)
 
-	for mountain: Dictionary in mountains:
-		height = _apply_mountain(height, x, z, mountain)
+	# Mountain footprints are rasterised separately to avoid testing every
+	# formation at every sample.
+	var wash := absf(x + 420.0 - sin(z * 0.003) * 195.0 - sin(z * 0.009) * 36.0)
+	var canyon := smoothstep(450.0, 1300.0, z) * (1.0 - smoothstep(1820.0, 2340.0, z))
+	height -= (1.0 - smoothstep(22.0, 130.0, wash)) * (6.0 + canyon * 38.0)
 
 	height += _detail_noise.get_noise_2d(x, z) * detail_amplitude
 
@@ -736,6 +816,38 @@ func _flatten_sites() -> void:
 		# Half a cell more, so the mask (read at the nearest grid point) covers
 		# the whole pad.
 		_mark(camp_mask, x, z, radius + cell_x * 0.5)
+
+
+# Carry the hillside over the buried ends of the rock meshes, keeping
+# the road and gallery floor flat all the way through each opening.
+func _blend_portals() -> void:
+	for site: Dictionary in sites:
+		if site.kind not in ["tunnel", "mine", "bunker"]:
+			continue
+		var through: bool = site.kind == "tunnel"
+		var reach := 470 if through else 148
+		var center := Vector2(site.x, site.z)
+		var grid := (center + Vector2(width, depth) * 0.5) / Vector2(cell_x, cell_z)
+		var radius := ceili(reach / cell_size)
+		for j in range(maxi(0, int(grid.y) - radius), mini(rows, int(grid.y) + radius)):
+			for i in range(maxi(0, int(grid.x) - radius), mini(cols, int(grid.x) + radius)):
+				var x := (i - grid.x) * cell_x
+				var z := (j - grid.y) * cell_z
+				var index := j * (cols + 1) + i
+				var noise := _warp_noise.get_noise_2d(x + center.x, z + center.y)
+				var rise: float
+				if through:
+					var taper := 1.0 - smoothstep(230, reach, absf(x))
+					var ridge := absf(z + 0.13 * x) / (100.0 + absf(x) * 0.35)
+					rise = smoothstep(36, 195, absf(x)) * (1.0 - smoothstep(0.18, 1.0, ridge + noise * 0.2))
+					rise *= taper * (165 + noise * 65)
+				else:
+					var taper := 1.0 - smoothstep(64, reach, Vector2(x, z).length())
+					rise = smoothstep(32, 71, absf(x)) * (1.0 - smoothstep(-30, 12, z))
+					rise = maxf(rise, smoothstep(75, 110, -z))
+					rise *= taper * (58 + noise * 25)
+				if rise > 0.0:
+					heights[index] = maxf(heights[index], float(site.height) + rise)
 
 
 func find_site(site_name: String) -> Dictionary:
@@ -878,6 +990,11 @@ func _spline(control: PackedVector3Array) -> PackedVector3Array:
 		var p1: Vector3 = control[index]
 		var p2: Vector3 = control[index + 1]
 		var p3: Vector3 = control[mini(index + 2, control.size() - 1)]
+		if control[0] == control[-1]:
+			if index == 0:
+				p0 = control[-2]
+			if index == control.size() - 2:
+				p3 = control[1]
 		var spans := maxi(1, int(ceil(p1.distance_to(p2) / road_step)))
 		for span in spans:
 			points.append(_catmull_rom(p0, p1, p2, p3, float(span) / float(spans)))
@@ -922,6 +1039,19 @@ func _grade(points: PackedVector3Array, max_grade: float) -> PackedVector3Array:
 	var window := maxi(1, int(round(road_smooth_metres / maxf(road_step, 1.0))))
 	graded = _smooth_heights(graded, window)
 	graded = _limit_grade(graded, max_grade)
+	# Grade both approaches from the fixed portal elevation. The two
+	# smoothing samples and the terrain stencil must fit outside the bore.
+	for site: Dictionary in sites:
+		if site.kind != "tunnel":
+			continue
+		var center := Vector2(site.x, site.z)
+		var flat := 90.0 + 2.0 * (road_step + cell_size)
+		for index in graded.size():
+			var point := graded[index]
+			var run := maxf(0.0, Vector2(point.x, point.z).distance_to(center) - flat)
+			var rise := max_grade * run
+			point.y = clampf(point.y, site.height - rise, site.height + rise)
+			graded[index] = point
 	graded = _smooth_heights(graded, 2)
 	graded = _limit_grade(graded, max_grade)
 
@@ -929,7 +1059,7 @@ func _grade(points: PackedVector3Array, max_grade: float) -> PackedVector3Array:
 
 
 func _smooth_heights(points: PackedVector3Array, window: int) -> PackedVector3Array:
-	var smoothed := points
+	var smoothed := points.duplicate()
 	for index in points.size():
 		var total := 0.0
 		var samples := 0
@@ -1025,12 +1155,22 @@ func _carve_road(road: Dictionary) -> void:
 	var flat: float = road["flat"]
 	var blend: float = road["blend"]
 	var mask_radius := maxf(float(road["bench"]), float(road["width"]) * 0.5 + cell_size * 0.5)
-	var reach := flat + blend
+	# Keep the entire supporting grid untouched. Outside it, spread highway
+	# cuts across several cells so a small height difference cannot make a lip.
+	var paved: bool = road["paved"]
+	var reach := flat + (maxf(blend, 105.0) if paved else blend)
 	var stride := cols + 1
 
+	var nearest := PackedFloat32Array()
+	nearest.resize(heights.size())
+	nearest.fill(INF)
 	for index in range(points.size() - 1):
 		var a := points[index]
 		var b := points[index + 1]
+		var nearby: Array[Dictionary] = []
+		for site in sites:
+			if Vector2(a.x - site.x, a.z - site.z).length() < reach + site.radius + 65.0:
+				nearby.append(site)
 		var min_x := minf(a.x, b.x) - reach
 		var max_x := maxf(a.x, b.x) + reach
 		var min_z := minf(a.z, b.z) - reach
@@ -1051,11 +1191,24 @@ func _carve_road(road: Dictionary) -> void:
 					continue
 
 				var cell := j * stride + i
+				if distance >= nearest[cell]:
+					continue
+				nearest[cell] = distance
 				var target := lerpf(a.y, b.y, hit.y)
 				var rise := absf(_uncut_heights[cell] - target)
 				var embankment := clampf(EMBANKMENT_MIN + rise * 1.5, EMBANKMENT_MIN, maxf(blend, EMBANKMENT_MIN))
 				var weight := 1.0 - smoothstep(flat, flat + embankment, distance)
-				if weight > _carve_weight[cell] + 0.0001:
+				if paved and distance > flat:
+					# Keep existing building pads and tunnel portals anchored.
+					var influence := 1.0
+					for site in nearby:
+						var gap := Vector2(x - site.x, z - site.z).length() - float(site.radius)
+						if site.kind == "tunnel":
+							gap = absf(z - site.z) - 100.0
+						influence = minf(influence, smoothstep(cell_size, 50.0, gap))
+					var taper := smoothstep(flat, reach, distance)
+					weight = lerpf(weight, 1.0 - taper * taper, influence)
+				if weight >= _carve_weight[cell]:
 					_carve_weight[cell] = weight
 					heights[cell] = lerpf(_uncut_heights[cell], target, weight)
 				if distance <= mask_radius:
@@ -1151,6 +1304,13 @@ func _lake_acceptable(group: PackedInt32Array) -> bool:
 				continue
 			if point.y < lake_level + lake_freeboard:
 				return false
+	# Never flood an already graded building pad or the gorge floor.
+	for site: Dictionary in sites:
+		var center := Vector2(site.x, site.z)
+		if center.distance_to(center.clamp(low, high)) < float(site.radius) + reach:
+			return false
+	if low.y < 1850 and high.y > 770 and low.x < -160 and high.x > -690:
+		return false
 	for camp: Dictionary in camps:
 		var radius: float = camp["radius"]
 		var cx: float = camp["x"]

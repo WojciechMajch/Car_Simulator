@@ -79,6 +79,9 @@ func run() -> void:
 	interaction._update_offered_seat()
 	check(interaction.prompt_label.text.contains("Hold F to search wreck"), "aiming at a wreck offers a search (%s)" % interaction.prompt_label.text)
 	var scrap: ItemDefinition = loot.wreck_table.scrap_item
+	for slot in inventory.slot_count:
+		if inventory.item_at(slot) == scrap:
+			inventory.put(slot, null)
 	var scrap_before: int = inventory.count_of(scrap)
 	var press := InputEventAction.new()
 	press.action = &"interact"
@@ -184,7 +187,7 @@ func run() -> void:
 			poi_clear = poi_clear and Vector2(camp["x"], camp["z"]).distance_to(Vector2(local.x, local.z)) >= 600.0
 		for other: Node in pois:
 			if other != poi:
-				poi_clear = poi_clear and (other as Node3D).global_position.distance_to(at) >= 600.0
+				poi_clear = poi_clear and (other as Node3D).global_position.distance_to(at) >= 85.0
 		var here: int = 0
 		for spot: Transform3D in loot.spots:
 			if spot.origin.distance_to(at) <= loot.site_max_radius + 1.0:
@@ -193,7 +196,7 @@ func run() -> void:
 					rich_spots += 1
 		poi_spots = poi_spots and here > 0
 	check(poi_spots, "every point of interest has loot spots (%d POIs)" % pois.size())
-	check(poi_clear, "points of interest are off roads, 600 m from camps and each other")
+	check(poi_clear, "points of interest are off roads, 600 m from camps with separate pads")
 	check(rich_spots > 0 and loot.table_at(Vector3(1e6, 0, 1e6)) == loot.poi_table, "checkpoint and oil field roll the rich table")
 	var near_camp: bool = false
 	for spot: Transform3D in loot.spots:

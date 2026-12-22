@@ -10,14 +10,14 @@ var heightfield: IslandHeightfield
 ## How far each surface sits above the ground under it, in metres. Every surface
 ## has its own step, so where two roads cross exactly one of them is on top
 ## instead of both being drawn into the same depth.
-var paved_lift: float = 0.03
+var paved_lift: float = 0.012
 var gravel_lift: float = 0.04
 var dirt_lift: float = 0.05
 var rut_lift: float = 0.065
 ## Spacing of the ribbon vertices along and across the road, in metres.
 var ribbon_step: float = 2.5
 
-var _asphalt: Material
+var _concrete: Material
 var _gravel: Material
 var _dirt: Material
 var _rut: Material
@@ -26,13 +26,13 @@ const PAVED_CELL := 40.0
 
 var _paved_grid: Dictionary = {}
 var _paved: Array[Dictionary] = []
-## Width of the gravel strip beside paved and gravel roads, in metres.
+## Width of the loose strip beside gravel roads, in metres.
 var shoulder_width: float = 1.8
 ## Kept below the road's own lift, so the road edge draws on top of it.
 var shoulder_lift: float = 0.02
 
 @export_group("Look")
-var asphalt_color: Color = Color(0.17, 0.17, 0.18)
+var concrete_color: Color = Color(0.68, 0.695, 0.725)
 var gravel_color: Color = Color(0.46, 0.4, 0.32)
 var dirt_color: Color = Color(0.45, 0.35, 0.26)
 var rut_color: Color = Color(0.32, 0.24, 0.17)
@@ -56,7 +56,7 @@ func build(field: IslandHeightfield) -> void:
 		if int(road["surface"]) == IslandHeightfield.Surface.PAVED:
 			_build_road(road)
 			continue
-		# A lesser road that meets or crosses the asphalt stops at its edge
+		# A lesser road that meets or crosses the concrete stops at its edge
 		# instead of being painted over it.
 		for run in _outside_paved(road["points"]):
 			var piece := road.duplicate()
@@ -65,7 +65,7 @@ func build(field: IslandHeightfield) -> void:
 
 
 ## Splits a road's centreline into the runs that lie outside every paved road,
-## each ended exactly at the asphalt's edge.
+## each ended exactly at the concrete's edge.
 func _outside_paved(points: PackedVector3Array) -> Array[PackedVector3Array]:
 	var runs: Array[PackedVector3Array] = []
 	var current := PackedVector3Array()
@@ -129,7 +129,7 @@ func _paved_clearance(point: Vector3) -> float:
 	return best
 
 
-## The point between `a` and `b` where the line meets the asphalt's edge.
+## The point between `a` and `b` where the line meets the concrete's edge.
 func _edge_between(a: Vector3, b: Vector3, a_outside: bool) -> Vector3:
 	var low := 0.0
 	var high := 1.0
@@ -145,7 +145,7 @@ func _edge_between(a: Vector3, b: Vector3, a_outside: bool) -> Vector3:
 
 func _make_materials() -> void:
 	# The stylized road shaders, with the old flat colours as the fallback.
-	_asphalt = IslandMaterials.load_or(IslandMaterials.ROAD_ASPHALT, _make_material(asphalt_color))
+	_concrete = IslandMaterials.load_or(IslandMaterials.ROAD_CONCRETE, _make_material(concrete_color))
 	_gravel = IslandMaterials.load_or(IslandMaterials.ROAD_GRAVEL, _make_material(gravel_color))
 	_dirt = IslandMaterials.load_or(IslandMaterials.ROAD_DIRT, _make_material(dirt_color))
 	_rut = IslandMaterials.load_or(IslandMaterials.ROAD_RUT, _make_material(rut_color))
@@ -169,8 +169,7 @@ func _build_road(road: Dictionary) -> void:
 
 	match surface:
 		IslandHeightfield.Surface.PAVED:
-			_add_ribbon(points, width, paved_lift, 0.0, _asphalt)
-			_add_shoulders(points, width)
+			_add_ribbon(points, width, paved_lift, 0.0, _concrete)
 		IslandHeightfield.Surface.GRAVEL:
 			_add_ribbon(points, width, gravel_lift, 0.0, _gravel)
 			_add_shoulders(points, width)
@@ -218,6 +217,12 @@ func _add_ribbon(
 	if count < 2:
 		return
 
+	# Fit whole paint repeats around a closed loop.
+	if material == _concrete and centres[0].is_equal_approx(centres[-1]):
+		var scale_factor := roundf(along[-1] / 12.0) * 12.0 / along[-1]
+		for row in count:
+			along[row] *= scale_factor
+
 	var columns := maxi(1, int(ceil(width / ribbon_step)))
 	var half := width * 0.5
 
@@ -255,22 +260,31 @@ func _add_ribbon(
 			var uv_d := Vector2(u1, along[row + 1])
 			_add_quad(surface, [a, b, c, d], [uv_a, uv_b, uv_c, uv_d], [colors[ia], colors[ia + 1], colors[ic], colors[ic + 1]])
 
+		if (row + 1) % 160 == 0 or row == count - 2:
+			_finish_strip(surface, material)
+			surface = SurfaceTool.new()
+			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+
+func _finish_strip(surface: SurfaceTool, material: Material) -> void:
 	var mesh := surface.commit()
 	if mesh == null:
 		return
 
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
+	instance.visibility_range_end = 1050.0
 	instance.material_override = material
 	# Road decals project onto this layer as well as the default one.
-	instance.layers = 1 | IslandDetails.DECAL_LAYER
+	if material != _concrete:
+		instance.layers = 1 | IslandDetails.DECAL_LAYER
 	add_child(instance)
 
 	# Ribbons are rendered just above the physical terrain. A dedicated query
 	# shape identifies the topmost visible surface for smoke color and marks.
 	if material != _rut:
 		var kind: TireSurface.Kind = (
-			TireSurface.Kind.ASPHALT if material == _asphalt else TireSurface.Kind.DIRT
+			TireSurface.Kind.ASPHALT if material == _concrete else TireSurface.Kind.DIRT
 		)
 		TireSurface.add_proxy(instance, mesh.create_trimesh_shape(), kind)
 
@@ -338,6 +352,9 @@ func _resample(points: PackedVector3Array, step: float) -> Dictionary:
 func _lateral(points: PackedVector3Array, index: int) -> Vector3:
 	var previous := points[maxi(index - 1, 0)]
 	var following := points[mini(index + 1, points.size() - 1)]
+	if (index == 0 or index == points.size() - 1) and points[0].is_equal_approx(points[-1]):
+		previous = points[-2]
+		following = points[1]
 	var direction := following - previous
 	direction.y = 0.0
 	if direction.length_squared() < 0.0001:
@@ -363,11 +380,11 @@ func _add_quad(surface: SurfaceTool, corners: Array, uvs: Array, colors: Array) 
 		normal = -normal
 
 	_add_vertex(surface, a, normal, uvs[0], colors[0])
-	_add_vertex(surface, b, normal, uvs[1], colors[1])
 	_add_vertex(surface, c, normal, uvs[2], colors[2])
 	_add_vertex(surface, b, normal, uvs[1], colors[1])
+	_add_vertex(surface, b, normal, uvs[1], colors[1])
+	_add_vertex(surface, c, normal, uvs[2], colors[2])
 	_add_vertex(surface, d, normal, uvs[3], colors[3])
-	_add_vertex(surface, c, normal, uvs[2], colors[2])
 
 
 func _add_vertex(surface: SurfaceTool, vertex: Vector3, normal: Vector3, uv: Vector2, color: Color) -> void:

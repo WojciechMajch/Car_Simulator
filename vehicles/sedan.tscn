@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://cqudf52g21y1h"]
 
 [ext_resource type="Script" uid="uid://ujbpoynat3sr" path="res://carscript.gd" id="1_car"]
-[ext_resource type="PackedScene" uid="uid://d0c2cld6itg7i" path="res://Models/Car_model.glb" id="2_model"]
+[ext_resource type="PackedScene" path="res://Models/Car_model.glb" id="2_model"]
 [ext_resource type="Resource" path="res://resources/vehicles/sedan.tres" id="3_stats"]
 [ext_resource type="Resource" path="res://resources/engines/inline_6.tres" id="4_specs"]
 [ext_resource type="PackedScene" path="res://scripts/vehicle/drivetrain.tscn" id="5_dtrn"]
@@ -34,7 +34,13 @@ hard_acceleration_audio = NodePath("HardAccelerationAudio")
 paired_wheel_source = NodePath("car_model/FBX_Root/Car/wheels")
 
 [node name="car_model" parent="." unique_id=2004015470 instance=ExtResource("2_model")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.27766466, 2.2054844, -0.20644188)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.2940884, 0)
+
+[node name="Physical_Sky" parent="car_model/FBX_Root"]
+visible = false
+
+[node name="Plane" parent="car_model/FBX_Root"]
+visible = false
 
 [node name="MountPoints" type="Node3D" parent="." unique_id=212687648]
 
@@ -66,3 +72,5 @@ script = ExtResource("10_seat")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 5)
 script = ExtResource("9_cam")
 offset = Vector3(0, 4, 5)
+
+[editable path="car_model"]

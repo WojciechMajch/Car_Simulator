@@ -77,6 +77,12 @@ void ground_tone(vec3 color, out int nearest, out int alternative) {
 }
 
 void vertex() {
+	// Match the streamer's horizontal distance to the chunk centre. Only
+	// streamed terrain carries a parent height delta and switch distance.
+	if (UV.y > 0.0) {
+		float range_m = distance(CAMERA_POSITION_WORLD.xz, MODEL_MATRIX[3].xz);
+		VERTEX.y += UV.x * smoothstep(UV.y - 180.0, UV.y, range_m);
+	}
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	face_color = COLOR;
 	face_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);

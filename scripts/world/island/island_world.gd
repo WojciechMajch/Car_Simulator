@@ -1,27 +1,12 @@
 @tool
 class_name IslandWorld
 extends Node3D
-## Builds the official island map from `data/island_layout.json`.
-##
-## The world is generated deterministically: the same layout, cell size and seed
-## always produce the same island. Everything is a child of this node, named by
-## system, so the terrain, the perimeter range, the roads, the highway furniture,
-## the camp sites and the scatter can be found and adjusted in the scene tree.
-##
-## The island is normally loaded from a baked scene: `tools/build_island_map.gd`
-## runs this generator once from the editor and writes every mesh, material and
-## collision shape to `res://scenes/island_map.tscn`, which can be opened and
-## edited on its own. That scene is what the game uses, so nothing has to be
-## generated at run time and the editor does not rebuild the island every time
-## the project is opened.
-##
-## If the baked scene is missing, this node falls back to generating the island
-## from `layout_path`, which is how the map was first made and how the bake tool
-## itself builds it.
+## The live scene streams terrain generated from the layout. Optional baked
+## scenes are static previews and keep the original spawn-anchor contract.
 
 @export_file("*.json") var layout_path: String = "res://data/island_layout.json"
 ## The baked map. Cleared, the island is generated every time instead.
-@export_file("*.tscn") var generated_scene_path: String = "res://scenes/island_map.tscn"
+@export_file("*.tscn") var generated_scene_path: String = ""
 
 @export_group("Grid")
 ## Sample spacing of the height field, in metres. Divides both axes evenly.
@@ -67,15 +52,15 @@ extends Node3D
 @export var parked_vehicles: Array[Node3D] = []
 ## How far above the ground a parked car is released, in metres.
 @export var parked_drop: float = 0.12
-## Where along the highway the car starts, as `0..1` from the western cliff.
-@export_range(0.0, 1.0) var spawn_along_highway: float = 0.14
+## Fraction along the highway from the junkyard gate.
+@export_range(0.0, 1.0) var spawn_along_highway: float = 0.0
 
 @export_group("Abandoned Wrecks")
 ## Wrecks along the roads and in the open; each point of interest adds one more.
 @export_range(0, 100, 1) var wreck_count: int = 44
 @export_range(0, 100, 0.5) var paved_wreck_weight: float = 75
-@export_range(0, 100, 0.5) var dirt_wreck_weight: float = 23
-@export_range(0, 100, 0.5) var sand_wreck_weight: float = 2
+@export_range(0, 100, 0.5) var dirt_wreck_weight: float = 0
+@export_range(0, 100, 0.5) var sand_wreck_weight: float = 25
 @export var wreck_model_variations: Array[PackedScene] = [
 	preload("res://scenes/salvage/wreck_saloon.tscn"),
 	preload("res://scenes/salvage/wreck_utility.tscn"),
@@ -206,6 +191,9 @@ func _generate() -> void:
 	_build_clouds()
 
 	_build_bounds()
+	if not Engine.is_editor_hint() and not baking:
+		var terrain := get_node("Terrain") as IslandTerrain
+		terrain.register_details(self)
 
 	var elapsed := Time.get_ticks_msec() - started
 	print("[IslandWorld] %s built in %d ms (%d x %d samples, %d roads)" % [
@@ -243,9 +231,8 @@ func _build_terrain() -> void:
 	terrain.lod_distance = lod_distance
 	terrain.far_cell_size = far_cell_size
 	add_child(terrain)
-	# The editor camera is culled by the same visibility ranges as the game camera,
-	# so the editor gets the map without them; the bake gets the LOD.
-	terrain.build(heightfield, Engine.is_editor_hint() and not baking)
+	# Preview and baked scenes have no runtime streamer.
+	terrain.build(heightfield, Engine.is_editor_hint() or baking)
 
 
 ## The ranges beyond the map, so the skyline over the perimeter is more desert
@@ -357,7 +344,7 @@ func _build_details() -> void:
 	details.build(heightfield, _road_index)
 
 
-## Invisible walls on the edges of the 8 x 5 km world, behind and above the
+## Invisible walls on the edges of the world, behind and above the
 ## perimeter range. The rock is the barrier the player actually meets; these only
 ## catch something that somehow got over a crest, so a vehicle cannot leave the
 ## map entirely.
@@ -365,7 +352,7 @@ func _build_bounds() -> void:
 	var half_width := layout.width * 0.5
 	var half_depth := layout.depth * 0.5
 	var bottom := -400.0
-	var top := 1100.0
+	var top := 10000.0
 	var height := top - bottom
 	var center_y := (top + bottom) * 0.5
 
@@ -410,7 +397,43 @@ func _place_spawns() -> void:
 			anchor.global_position + anchor.global_basis.x * 7.0 + Vector3.UP * 0.2
 		)
 
-	_settle_parked_vehicles()
+	if heightfield == null:
+		return
+	var yard := heightfield.find_site("Route 9 Auto Wreckers")
+	if not yard.is_empty():
+		_starter_workshop(yard)
+		if player != null:
+			player.global_position = to_global(Vector3(yard.x + 39, yard.height + 0.2, yard.z))
+			if player is PlayerController and player.camera is PlayerCamera:
+				player.camera.prepare_exit(Vector3.LEFT)
+	_settle_parked_vehicles(yard)
+
+
+# Development bay belongs to the world, so construction saves never duplicate it.
+func _starter_workshop(yard: Dictionary) -> void:
+	var shop := ConstructionSite.new()
+	shop.name = "StarterWorkshop"
+	shop.setup(ConstructionSite.Piece.SHOP)
+	shop.paid = ConstructionSite.COST[shop.kind]
+	shop.position = Vector3(yard.x + 47, yard.height, yard.z - 23)
+	add_child(shop)
+	shop.reserve()
+	(shop.model as MeshInstance3D).material_override = IslandMaterials.prop(Color.WHITE, 0.9)
+	var trim := IslandMeshes.begin()
+	JunkyardMeshes.box(trim, Vector3(0, 4.52, 5.38), Vector3(8.35, 0.76, 0.26), IslandPois.RED)
+	for x in [-3.6, 3.6]:
+		JunkyardMeshes.box(trim, Vector3(x, 4.52, 5.53), Vector3(0.65, 0.18, 0.1), IslandPois.CREAM)
+	var fascia := MeshInstance3D.new()
+	fascia.mesh = trim.commit()
+	fascia.material_override = SalvageMeshes.material()
+	shop.add_child(fascia)
+	var sign := Label3D.new()
+	sign.text = "ROUTE 9   /   WORKSHOP"
+	sign.font_size = 60
+	sign.pixel_size = 0.007
+	sign.position = Vector3(0, 4.5, 5.53)
+	sign.visibility_range_end = 180.0
+	shop.add_child(sign)
 
 
 func _place_junkyards() -> void:
@@ -447,13 +470,16 @@ func _place_junkyard(junkyard: Junkyard) -> void:
 ## Drops each parked car onto the highest ground under its footprint. Their
 ## origins sit at the bottom of the wheels, so this is the ground height plus a
 ## small drop for the suspension to settle.
-func _settle_parked_vehicles() -> void:
+func _settle_parked_vehicles(yard: Dictionary) -> void:
 	if heightfield == null:
 		return
 	for parked in parked_vehicles:
 		if parked == null:
 			continue
 		var at := parked.global_position
+		if not yard.is_empty():
+			at.x = yard.x + 48
+			at.z = yard.z + 14 + parked_vehicles.find(parked) * 7
 		var ground := -INF
 		for offset: Vector2 in [
 			Vector2.ZERO, Vector2(2.5, 0.0), Vector2(-2.5, 0.0), Vector2(0.0, 2.5), Vector2(0.0, -2.5),

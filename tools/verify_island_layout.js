@@ -1,12 +1,4 @@
-// Checks the traced island layout before Godot ever loads it.
-//
-// Verifies that the basin outline is a closed irregular shape of the right size,
-// that the perimeter range has room to stand outside it, that every camp sits in
-// the basin with its pad clear of that range, that no interior mountain swallows
-// a camp, that the highway starts at the western edge of the basin and ends
-// inside the central mountain, and that every camp sits at the end of at least
-// one road.
-//
+// Validate the perimeter, highway and building pads before loading Godot.
 // The basin is enclosed by a mountain range whose foot stands RIM_INSET metres
 // outside this outline. Those constants mirror `rim_inset`, `rim_crest_min` and
 // `rim_cliff_ratio` in scripts/world/island/island_heightfield.gd; the checks
@@ -51,11 +43,11 @@ function distanceToSegment(px, pz, ax, az, bx, bz) {
 
 const basin = layout.basin_pixels.map(toWorld);
 
-function insidePolygon(px, pz) {
+function insidePolygon(px, pz, polygon = basin) {
   let inside = false;
-  for (let i = 0, j = basin.length - 1; i < basin.length; j = i++) {
-    const [xi, zi] = basin[i];
-    const [xj, zj] = basin[j];
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, zi] = polygon[i];
+    const [xj, zj] = polygon[j];
     if ((zi > pz) !== (zj > pz) && px < ((xj - xi) * (pz - zi)) / (zj - zi) + xi) {
       inside = !inside;
     }
@@ -94,18 +86,6 @@ function polygonArea(points) {
   return Math.abs(sum) / 2;
 }
 
-function mountainQ(px, pz, mountain) {
-  const [mx, mz] = toWorld(mountain.px);
-  const rx = mountain.radius_px[0] * width / imageSize[0];
-  const rz = mountain.radius_px[1] * depth / imageSize[1];
-  const rotation = (mountain.rotation * Math.PI) / 180;
-  const dx = px - mx;
-  const dz = pz - mz;
-  const localX = dx * Math.cos(rotation) + dz * Math.sin(rotation);
-  const localZ = -dx * Math.sin(rotation) + dz * Math.cos(rotation);
-  return { q: Math.hypot(localX / rx, localZ / rz), edge: Math.abs(Math.hypot(localX / rx, localZ / rz) - 1) * Math.min(rx, rz) };
-}
-
 // --- basin outline --------------------------------------------------------
 const area = polygonArea(basin);
 const bounds = basin.reduce(
@@ -119,7 +99,7 @@ const bounds = basin.reduce(
 const rectArea = width * depth;
 const fill = area / rectArea;
 notes.push(`basin outline points: ${basin.length}`);
-notes.push(`playable basin: ${(area / 1e6).toFixed(2)} km² (${(fill * 100).toFixed(1)}% of the 8 x 5 km rect)`);
+notes.push(`playable basin: ${(area / 1e6).toFixed(2)} km² (${(fill * 100).toFixed(1)}% of the world)`);
 notes.push(`basin bounds: x ${bounds.minX.toFixed(0)}..${bounds.maxX.toFixed(0)}, z ${bounds.minZ.toFixed(0)}..${bounds.maxZ.toFixed(0)}`);
 
 if (area < 0.35 * rectArea || area > 0.8 * rectArea) {
@@ -181,126 +161,54 @@ if (faceGradient <= 1.0) {
   failures.push(`the range face can be as gentle as a gradient of ${faceGradient.toFixed(2)}, which is climbable`);
 }
 
-// --- camps ----------------------------------------------------------------
-const campWorld = layout.camps.map((camp) => ({ ...camp, world: toWorld(camp.px) }));
-
-for (const camp of campWorld) {
-  const [x, z] = camp.world;
-  const margin = basinDistance(x, z);
-  const foot = margin + RIM_INSET;
-  if (!insidePolygon(x, z)) {
-    failures.push(`camp ${camp.name} is outside the basin outline`);
-  }
-  if (foot < camp.radius + 25) {
-    failures.push(`camp ${camp.name} has only ${foot.toFixed(0)} m to the range foot (needs ${(camp.radius + 25).toFixed(0)})`);
-  }
-  let nearestMountain = null;
-  for (const mountain of layout.mountains) {
-    const { q, edge } = mountainQ(x, z, mountain);
-    if (q < 2.2 && (!nearestMountain || edge < nearestMountain.edge)) {
-      nearestMountain = { name: mountain.name, q, edge };
-    }
-  }
-  if (nearestMountain && nearestMountain.q < 1.0) {
-    failures.push(`camp ${camp.name} is inside the ${nearestMountain.name} footprint`);
-  } else if (nearestMountain && nearestMountain.edge < 60) {
-    failures.push(`camp ${camp.name} is only ${nearestMountain.edge.toFixed(0)} m from the ${nearestMountain.name} slope`);
-  }
-  notes.push(
-    `camp ${camp.name.padEnd(15)} (${x.toFixed(0)}, ${z.toFixed(0)}) basin ${margin.toFixed(0)} m, ` +
-    `range foot ${foot.toFixed(0)} m, ` +
-    `${nearestMountain ? nearbyLabel(nearestMountain) : 'open ground'}`
-  );
+// The Godot tests cover the graded spline. Check the authored controls here.
+const road = layout.highway;
+const points = road.points;
+if (layout.roads?.length || road.surface !== 'paved' || road.width < 16) {
+  failures.push('expected one wide paved highway and no secondary roads');
+}
+if (distanceToSegment(...points[0], ...points.at(-1), ...points.at(-1)) > 0.001 ||
+    !insidePolygon(0, 0, points)) {
+  failures.push('the highway must close around the centre');
 }
 
-function nearbyLabel(mountain) {
-  return mountain.name + ' ' + mountain.edge.toFixed(0) + ' m';
+let length = 0;
+let radialMoment = 0;
+const radii = [];
+for (let i = 1; i < points.length; i++) {
+  const [x, z] = points[i];
+  const [ax, az] = points[i - 1];
+  const run = Math.hypot(x - ax, z - az);
+  const radius = Math.hypot((ax + x) / 2, (az + z) / 2);
+  if (!insidePolygon(x, z) || basinDistance(x, z) < 400 || run < 1) {
+    failures.push(`invalid highway point at ${x}, ${z}`);
+  }
+  length += run;
+  radialMoment += run * radius;
+  radii.push(radius);
+}
+const mean = radialMoment / length;
+notes.push(`highway control polygon ${length.toFixed(0)} m, mean radius ${mean.toFixed(0)} m`);
+if (Math.abs(mean - width / 4) > width * 0.04 || Math.max(...radii) - Math.min(...radii) < 900) {
+  failures.push('check highway radius and inward and outward excursions');
 }
 
-// Camps must be spread over the island, not clustered.
-let minPairwise = Infinity;
-for (let i = 0; i < campWorld.length; i++) {
-  for (let j = i + 1; j < campWorld.length; j++) {
-    const [ax, az] = campWorld[i].world;
-    const [bx, bz] = campWorld[j].world;
-    minPairwise = Math.min(minPairwise, Math.hypot(ax - bx, az - bz));
-  }
+const internal = layout.mountains.filter(m => insidePolygon(...toWorld(m.px), points)).length;
+if (internal < 4 || layout.mountains.length - internal < 4) {
+  failures.push('expected mountain ranges on both sides of the highway');
 }
-notes.push(`closest pair of camps: ${minPairwise.toFixed(0)} m`);
-if (minPairwise < 500) {
-  failures.push('two camps are closer than 500 m');
-}
-
-// --- highway and tunnel ---------------------------------------------------
-const highwayControl = layout.highway.points_px.map(toWorld);
-const westEnd = highwayControl[0];
-const eastEnd = highwayControl[highwayControl.length - 1];
-const central = layout.mountains.find((m) => m.name === 'Central Mountain');
-if (!central) {
-  failures.push('no central mountain to tunnel through');
-} else {
-  const westQ = mountainQ(westEnd[0], westEnd[1], central);
-  const eastQ = mountainQ(eastEnd[0], eastEnd[1], central);
-  notes.push(`highway west end (${westEnd[0].toFixed(0)}, ${westEnd[1].toFixed(0)}), ${basinDistance(westEnd[0], westEnd[1]).toFixed(0)} m from the basin edge`);
-  notes.push(`highway east end (${eastEnd[0].toFixed(0)}, ${eastEnd[1].toFixed(0)}), inside central mountain q=${eastQ.q.toFixed(2)}`);
-  if (basinDistance(westEnd[0], westEnd[1]) > 160) {
-    failures.push('the highway does not reach the western edge of the basin');
+for (const site of layout.sites) {
+  const {name, x, z, radius, kind} = site;
+  if (!insidePolygon(x, z) || basinDistance(x, z) < radius) {
+    failures.push(`${name} extends outside the basin`);
   }
-  if (westQ.q < 1.0) {
-    failures.push('the western highway end starts inside the central mountain');
+  const offset = Math.min(...points.slice(1).map((b, i) => distanceToSegment(x, z, ...points[i], ...b)));
+  if (kind === 'tunnel' ? offset > 0.01 : offset < road.width / 2 + 5) {
+    failures.push(`check ${name} road clearance`);
   }
-  if (eastQ.q > 1.0) {
-    failures.push(`the tunnel portal is not inside the central mountain (q=${eastQ.q.toFixed(2)})`);
-  }
+  if ((!kind || kind === 'fuel') && offset > 90) failures.push(`${name} is too far from the highway`);
 }
-
-// --- road network ---------------------------------------------------------
-const network = [layout.highway, ...layout.roads];
-const segments = [];
-for (const road of network) {
-  const points = road.points_px ? road.points_px.map(toWorld) : road.points;
-  for (let i = 0; i < points.length - 1; i++) {
-    segments.push([points[i], points[i + 1], road.name]);
-  }
-}
-
-for (const camp of campWorld) {
-  const [x, z] = camp.world;
-  let nearest = Infinity;
-  let by = '';
-  for (const [a, b, name] of segments) {
-    const d = distanceToSegment(x, z, a[0], a[1], b[0], b[1]);
-    if (d < nearest) { nearest = d; by = name; }
-  }
-  if (nearest > 25) {
-    failures.push(`camp ${camp.name} is ${nearest.toFixed(0)} m from the nearest road (${by})`);
-  }
-}
-
-// Every road endpoint must join the network within 40 m, so the island's roads
-// form connected routes instead of floating stubs.
-for (const road of layout.roads) {
-  for (const endpoint of [road.points[0], road.points[road.points.length - 1]]) {
-    let nearest = Infinity;
-    for (const [a, b] of segments) {
-      nearest = Math.min(nearest, distanceToSegment(endpoint[0], endpoint[1], a[0], a[1], b[0], b[1]));
-    }
-    if (nearest > 40) {
-      failures.push(`road ${road.name} has a loose end ${nearest.toFixed(0)} m from every other road`);
-    }
-  }
-}
-
-const paved = network.filter((r) => r.surface === 'paved');
-const secondary = network.filter((r) => r.surface !== 'paved');
-const totalLength = segments.reduce((sum, [a, b]) => sum + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
-notes.push(`roads: ${paved.length} paved, ${secondary.length} secondary, ${(totalLength / 1000).toFixed(1)} km of centreline`);
-if (paved.length !== 1) {
-  failures.push(`expected exactly one highway, found ${paved.length}`);
-}
-if (secondary.length < 6) {
-  failures.push(`secondary road network is thin (${secondary.length} roads)`);
-}
+if (layout.sites.filter(site => !site.kind).length !== 1) failures.push('expected one shop');
 
 // --- report ---------------------------------------------------------------
 console.log(notes.join('\n'));

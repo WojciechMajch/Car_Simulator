@@ -1,19 +1,12 @@
 class_name IslandPois
 extends Node3D
-## Points of interest on the layout's sites that have a `kind`: a diner, a motel,
-## a quarry, a mine entrance, a radio relay, a military checkpoint and an oil
-## field. The height field already flattened each pad and keeps scatter off it;
-## this builds the low-poly structures with cover for gunfights (walls, wrecks,
-## containers), their collision and one abandoned wreck each.
-##
-## Each POI node is in GROUP with meta "loot_tier" ("common" or "rich"), so the
-## LootService puts part pickups there. Site space: origin on the pad, +Z faces
-## the road.
+## Static site geometry is batched in local space with +Z facing out.
+## Gameplay wrecks and loot targets outlive changes to the visual meshes.
 
 const GROUP: StringName = &"loot_sites"
 ## Kinds that get the better loot table.
 const RICH_KINDS: Array[String] = ["checkpoint", "oil_field"]
-const VIEW_RANGE: float = 700.0
+const VIEW_RANGE: float = 4500.0
 const DETAIL_RANGE: float = 160.0
 
 const SAND := Color(0.82, 0.7, 0.54, 0.0)
@@ -54,10 +47,21 @@ func build(field: IslandHeightfield, wrecks: Array[PackedScene]) -> void:
 		_rng.seed = hash(String(site["name"]))
 		_begin_site(site, kind)
 		match kind:
+			"house": _house(Vector3.ZERO, 5, KHAKI, true)
+			"ship": _ship()
+			"town": _town()
+			"mill": _mill()
+			"fuel": _fuel()
+			"pileup":
+				_wreck(Vector3(-42, 0, -5), 0.24)
+				_wreck(Vector3(-40, 0, 0), 1.33)
+				_wreck(Vector3(-41, 0, 5), -0.5)
+				_container(Vector3(-4, 0, -2), 1.24, OLIVE)
+				_barrels(Vector3(-6, 0, 6), 3)
 			"diner": _build_diner()
 			"motel": _build_motel()
 			"quarry": _build_quarry()
-			"mine": _build_mine()
+			"mine", "tunnel", "bunker": _passage(kind)
 			"radio": _build_radio()
 			"checkpoint": _build_checkpoint()
 			"oil_field": _build_oil_field()
@@ -76,7 +80,10 @@ func _begin_site(site: Dictionary, kind: String) -> void:
 	_site.set_meta(&"poi_name", String(site["name"]))
 	_site.set_meta(&"loot_tier", "rich" if kind in RICH_KINDS else "common")
 	add_child(_site)
-	_site.add_to_group(GROUP, true)
+	if kind == "fuel":
+		_site.add_to_group(&"salvage_landmarks", true)
+	elif kind != "tunnel":
+		_site.add_to_group(GROUP, true)
 	_body = StaticBody3D.new()
 	_body.name = "Collision"
 	_site.add_child(_body)
@@ -150,23 +157,386 @@ func _build_quarry() -> void:
 	_wreck(Vector3(8, 0, 2), 2.0)
 
 
-func _build_mine() -> void:
-	# A rock mound with a timbered portal, rails out to the yard, ore carts.
-	IslandMeshes.add_blob(_st, _rng, Vector3(0, 3, -19), Vector3(16, 9, 9), 0.25, ROCK.darkened(0.1), ROCK)
-	_collide(Vector3(0, 4, -20), Vector3(26, 8, 10))
-	_box(Vector3(0, 2.0, -11.2), Vector3(3.6, 4.0, 1.0), Color(0.03, 0.03, 0.03, 0.0), false)
-	for x: float in [-2.1, 2.1]:
-		_box(Vector3(x, 2.2, -10.6), Vector3(0.45, 4.4, 0.45), JunkyardMeshes.WOOD)
-	_box(Vector3(0, 4.5, -10.6), Vector3(5.2, 0.5, 0.6), JunkyardMeshes.WOOD)
-	_label("Name", "OLD BONANZA", Vector3(0, 4.5, -10.25), 0.0, 56, 0.012)
-	for x: float in [-0.55, 0.55]:
-		JunkyardMeshes.rod(_st, Vector3(x, 0.08, -11), Vector3(x, 0.08, 6), 0.05, JunkyardMeshes.IRON)
-	for z: float in [-5.0, 1.5]:
-		_box(Vector3(0, 0.75, z), Vector3(1.4, 1.1, 2.0), JunkyardMeshes.IRON)
-	_shed(Vector3(-11, 0, -4), Vector3(5, 3.2, 4), Color(0.55, 0.45, 0.35, 0.7))
-	_crates(Vector3(8, 0, -6), 4)
-	_crates(Vector3(-6, 0, 6), 3)
-	_wreck(Vector3(9, 0, 5), 0.9)
+# Successive contours form a continuous rock roof. Leave the low middle
+# panels out of the front (and rear on the highway) for the actual bore.
+func _ridge(span: float, front: float, rear: float, width: float, ceiling: float, through: bool) -> void:
+	var rock := IslandMeshes.begin()
+	var last := PackedVector3Array()
+	var middle := (front + rear) * 0.5
+	var scale := (front - rear) * 0.5
+	var bands := [0.0, 0.12, 0.28, 0.54, 0.65, 0.9, 1.0]
+	var offsets := [-1.0, -0.78, -0.57, -0.36, -0.18, -width/span, width/span, 0.21, 0.34, 0.54, 0.71, 0.88, 1.0]
+	var peak := span * (0.74 if through else 0.6)
+	var contour := PackedFloat32Array()
+	for u: float in offsets:
+		contour.append(_rng.randf_range(0.65, 1.1) * (1.0 - absf(u) * 0.85))
+	for j in bands.size():
+		var row := PackedVector3Array()
+		for i in offsets.size():
+			var u: float = offsets[i]
+			var edge := i == 0 or i == offsets.size() - 1
+			var mouth := i in [5, 6]
+			var x := u * span
+			var z := middle + scale * (1.0 - 2.0 * float(bands[j]))
+			var y := ceiling + 1.0 + peak * sin(PI * float(bands[j])) * contour[i]
+			if not mouth:
+				x += _rng.randf_range(-0.035, 0.035) * span
+				z += _rng.randf_range(-0.09, 0.09) * scale
+				y *= _rng.randf_range(0.72, 1.23)
+			if edge:
+				y = -3.0
+			row.append(Vector3(x, y, z))
+		if j > 0:
+			for i in row.size() - 1:
+				_face(rock, last[i], last[i+1], row[i+1], row[i], Color("c9764a"), Vector3.UP)
+		if j == 0 or j == bands.size() - 1:
+			var normal := Vector3.BACK if j == 0 else Vector3.FORWARD
+			for i in row.size() - 1:
+				if i == 5 and (through or j == 0):
+					continue
+				var a := row[i]
+				var b := row[i+1]
+				var c := Vector3(b.x, -2, b.z)
+				var d := Vector3(a.x, -2, a.z)
+				d += normal * (0.85 if i in [5, 6] else span * 0.09)
+				c += normal * (0.85 if i in [4, 5] else span * 0.09)
+				_face(rock, a, b, c, d, Color("a3573a"), normal)
+		last = row
+	var shell := MeshInstance3D.new()
+	shell.mesh = rock.commit()
+	shell.material_override = IslandMaterials.load_or(IslandMaterials.TERRAIN, null)
+	_site.add_child(shell)
+	IslandCollision.add_trimesh(_site, "Outcrop", shell.mesh.get_faces())
+
+
+func _face(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, tint: Color, normal: Vector3) -> void:
+	IslandMeshes._tri(st, a, b, c, tint, normal)
+	IslandMeshes._tri(st, a, c, d, tint.darkened(0.055), normal)
+
+
+func _passage(kind: String) -> void:
+	var highway := kind == "tunnel"
+	var mine := kind == "mine"
+	var copper := _site.name == &"Copperhead"
+	var w := 13.0 if highway else (3.4 if copper else 2.8)
+	var h := 10.0 if highway else 4.4
+	var entry := 90 if highway else -10
+	var end := -90 if highway else -58
+	var spacing := 10 if highway else 4
+	var frame := JunkyardMeshes.WOOD if mine and not copper else JunkyardMeshes.IRON
+	var lining := ROCK.darkened(0.4) if mine else CONCRETE.darkened(0.4)
+	_ridge(166 if highway else 52, entry, end if highway else end - 7, w, h, highway)
+	for z in range(end, entry, spacing):
+		var mid := z + spacing * 0.5
+		var tint := lining.darkened(_rng.randf_range(0.02, 0.17))
+		_box(Vector3(0, h + 0.53, mid), Vector3(w * 2 + 2, 1.06, spacing), tint)
+		for side: int in [-1, 1]:
+			_box(Vector3(side * (w + 0.5), h * 0.5, mid), Vector3(1, h, spacing), tint)
+			_box(Vector3(side * (w - 0.17), h * 0.5, z), Vector3(0.38, h, 0.42), frame)
+			JunkyardMeshes.rod(_st, Vector3(side * (w - 0.2), h * 0.73, z),
+				Vector3(side * (w - h * 0.25), h - 0.18, z), 0.2, frame, 4)
+			if highway:
+				_box(Vector3(side * (w - 0.035), 1.35, mid), Vector3(0.09, 0.32, spacing), RED, false)
+				_box(Vector3(side * (w - 0.62), 0.16, mid), Vector3(1.25, 0.32, spacing), CONCRETE)
+		_box(Vector3(0, h - 0.15, z), Vector3(w * 2, 0.32, 0.45), frame)
+		if (z - end) % (spacing * 2) == 0:
+			_fixture(Vector3(0, h - 0.38, mid), highway)
+	for y in [0.52, 0.74]:
+		JunkyardMeshes.rod(_st, Vector3(w - 0.43, y, end), Vector3(w - 0.43, y, entry), 0.09, frame)
+	for side: int in [-1, 1]:
+		var z := end if side < 0 else entry
+		if side < 0 and not highway:
+			_box(Vector3(0, h * 0.5, z), Vector3(w * 2, h, 0.5), lining)
+			_crates(Vector3(-1, 0, z + 2), 3)
+			continue
+		var trim := frame if mine else CONCRETE
+		if highway:
+			for flank: int in [-1, 1]:
+				for i in 4:
+					var height := 9.5 - i * 1.95
+					var at := Vector3(flank * (w + 3.4 + i * 2.4), height * 0.5, z + side * (0.6 + i * 0.6))
+					_box(at, Vector3(2.4, height, 3.2), CONCRETE.darkened(0.12 * (i % 2)))
+					_box(at + Vector3.UP * height * 0.5, Vector3(2.46, 0.32, 3.48), JunkyardMeshes.IRON, false)
+		for flank: int in [-1, 1]:
+			_box(Vector3(flank * (w + 0.8), h * 0.5, z), Vector3(2.6, h, 3.2), trim)
+			_box(Vector3(flank * (w + 0.8), 0.6, z), Vector3(3.1, 1.2, 3.7), JunkyardMeshes.IRON)
+			for k in 5:
+				_box(Vector3(flank * w, 1.5 + k * 0.43, z + side * 1.65), Vector3(0.7, 0.28, 0.14),
+					JunkyardMeshes.HAZARD if k % 2 == 0 else JunkyardMeshes.DARK, false)
+		_box(Vector3(0, h + 0.64, z), Vector3(w * 2 + 5, 2, 3.3), trim)
+		_box(Vector3(0, h + 1.73, z), Vector3(w * 2 + 6, 0.32, 4), frame)
+		_box(Vector3(0, h + 0.57, z + side * 1.72), Vector3(7, 1.31, 0.2), OLIVE, false)
+		_label("Portal", String(_site.get_meta(&"poi_name")).to_upper(), Vector3(0, h + 0.57, z + side * 1.85),
+			PI if side < 0 else 0.0, 54, 0.012)
+	if mine:
+		_mine_yard(copper)
+	elif highway:
+		for z in [-62, 33, 72]:
+			_box(Vector3(-12.2, 1.23, z), Vector3(0.95, 1.82, 1.5), OLIVE)
+			_box(Vector3(-11.7, 1.38, z), Vector3(0.12, 0.56, 1), JunkyardMeshes.IRON, false)
+			_crates(Vector3(10.3, 0, z - 2), 1)
+	else:
+		_container(Vector3(-10, 0, 4), 0.56, OLIVE)
+		_sandbags(Vector3(3, 0, 4), Vector3(10, 0, 4))
+		_barrels(Vector3(1.3, 0, -32), 2)
+
+
+func _fixture(at: Vector3, highway: bool) -> void:
+	_box(at, Vector3(2.3, 0.25, 0.62), JunkyardMeshes.IRON, false)
+	_box(at + Vector3.DOWN * 0.15, Vector3(2, 0.1, 0.48), JunkyardMeshes.CREAM, false)
+	var light := OmniLight3D.new()
+	light.position = at + Vector3.DOWN * 0.58
+	light.light_color = Color("ffcb83")
+	light.light_energy = 5 if highway else 2
+	light.omni_range = 16 if highway else 6
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 135
+	_site.add_child(light)
+
+
+func _mine_yard(copper: bool) -> void:
+	for z in range(-56, 24):
+		_box(Vector3(0, 0.045, z), Vector3(1.84, 0.09, 0.24), JunkyardMeshes.WOOD, false)
+	for side: int in [-1, 1]:
+		_box(Vector3(side * 0.56, 0.13, -16), Vector3(0.1, 0.12, 80), JunkyardMeshes.IRON, false)
+	for z in [3, 5.6, -40]:
+		var center := Vector3(0, 0, z)
+		var rust := Color(0.58, 0.28, 0.14, 0.85)
+		_box(center + Vector3.UP * 0.58, Vector3(1.4, 0.22, 2), JunkyardMeshes.IRON, false)
+		_collide(center + Vector3.UP * 0.82, Vector3(1.42, 1.6, 2))
+		for s: int in [-1, 1]:
+			for x: int in [-1, 1]:
+				var hub := center + Vector3(0.56 * x, 0.39, 0.65 * s)
+				JunkyardMeshes.rod(_st, hub - Vector3.RIGHT * 0.1, hub + Vector3.RIGHT * 0.1, 0.23, JunkyardMeshes.DARK, 10)
+			_box(center + Vector3(s * 0.67, 1.12, 0), Vector3(0.08, 1, 2), rust, false)
+			_box(center + Vector3(0, 1.12, s * 0.97), Vector3(1.4, 1, 0.08), rust, false)
+			_box(center + Vector3(s * 0.68, 1.62, 0), Vector3(0.14, 0.1, 2.1), JunkyardMeshes.IRON, false)
+	_shed(Vector3(-14, 0, 6), Vector3(8, 4, 6), KHAKI)
+	_crates(Vector3(-9, 0, 9), 4)
+	_barrels(Vector3(8, 0, -3), 3)
+	for i in 12:
+		var at := Vector3(_rng.randf_range(12, 22), 0, _rng.randf_range(-5, 5))
+		IslandMeshes.add_cone(_st, at, _rng.randf_range(1, 3), _rng.randf_range(1, 3), 7, ROCK, SAND)
+	if copper:
+		var crane := MeshInstance3D.new()
+		crane.mesh = JunkyardMeshes.crane(RED, 7, 10, 3)
+		crane.position = Vector3(7, 0, 10)
+		crane.material_override = _material
+		_site.add_child(crane)
+		_collide(Vector3(7, 3, 10), Vector3(2, 6, 2))
+	else:
+		_container(Vector3(11, 0, 14), 0.35, TEAL)
+	_wreck(Vector3(-9, 0, 18), 0.9)
+
+
+func _house(base: Vector3, half: float, tint: Color, damaged: bool) -> void:
+	var depth := 3.0 + half * 0.24
+	var eaves := 3.25
+	var roof := JunkyardMeshes.IRON if damaged else RED
+	_box(base + Vector3(0, 0.05, 0), Vector3(half * 2 + 0.5, 0.1, depth * 2 + 0.6), CONCRETE)
+	_box(base + Vector3(0, 1.65, -depth), Vector3(half * 2, 3.3, 0.2), tint)
+	for side: int in [-1, 1]:
+		var x := side * half
+		_box(base + Vector3(x, 1.65, 0), Vector3(0.2, 3.3, depth * 2), tint)
+		var lower := base + Vector3(x, eaves, -depth)
+		var upper := base + Vector3(0, eaves + 1.6, -depth)
+		var slope := (upper - lower).normalized()
+		var outward := Vector3(-slope.y * signf(slope.x), absf(slope.x), 0)
+		var length := lower.distance_to(upper)
+		var roof_angle := atan2(slope.y, slope.x)
+		var roof_shape := CollisionShape3D.new()
+		var roof_panel := BoxShape3D.new()
+		roof_panel.size = Vector3(length + 0.42, 0.1, depth * 2 + 1)
+		roof_shape.shape = roof_panel
+		roof_shape.rotation.z = roof_angle
+		roof_shape.position = lower.lerp(upper, 0.5) + Vector3.BACK * depth - slope * 0.2
+		_body.add_child(roof_shape)
+		var count := ceili(depth * 1.55)
+		var sheet := (depth * 2 + 1.0) / count
+		for i in count:
+			if damaged and side > 0 and i in [1, 2]:
+				continue
+			var start := lower + Vector3.BACK * (sheet * i - 0.5) - slope * 0.45
+			JunkyardMeshes.sheet(_st, start, Vector3.BACK, slope, outward, sheet, length + 0.5,
+				roof.darkened(_rng.randf_range(0.0, 0.22)))
+			_face(_st, start, start + Vector3.BACK * sheet, start + Vector3.BACK * sheet + slope * (length + 0.5),
+				start + slope * (length + 0.5), JunkyardMeshes.WOOD, -outward)
+		for z in [-depth, 0.0, depth]:
+			JunkyardMeshes.rod(_st, base + Vector3(x, eaves, z), base + Vector3(0, eaves + 1.6, z),
+				0.15, JunkyardMeshes.WOOD, 4)
+		# Lintel and sill leave an open window on either side of the door.
+		var front := base + Vector3(side * (half + 0.8) * 0.5, 0, depth)
+		_box(front + Vector3.UP * 0.58, Vector3(half - 0.8, 1.16, 0.2), tint)
+		_box(front + Vector3.UP * 2.92, Vector3(half - 0.8, 0.76, 0.2), tint)
+		for flank: int in [-1, 1]:
+			var panel := (half - 2.8) * 0.5
+			_box(front + Vector3(flank * (1 + panel * 0.5), 1.85, 0), Vector3(panel, 1.38, 0.2), tint)
+			_box(front + Vector3(flank, 1.85, 0), Vector3(0.13, 1.55, 0.31), roof, false)
+		for y in [1.16, 2.54]:
+			_box(front + Vector3.UP * y, Vector3(2.28, 0.13, 0.36), roof, false)
+		if damaged and side < 0:
+			JunkyardMeshes.rod(_st, front + Vector3(-1, 1.2, 0.25), front + Vector3(1, 2.4, 0.25), 0.19, JunkyardMeshes.WOOD, 4)
+		_box(base + Vector3(side * 0.8, 1.32, depth), Vector3(0.16, 2.64, 0.34), roof, false)
+		_box(base + Vector3(x, 1.66, depth + 1.65), Vector3(0.17, 3.32, 0.17), JunkyardMeshes.WOOD)
+		_box(base + Vector3(x, 1.66, depth), Vector3(0.26, 3.32, 0.26), roof, false)
+		var gable := base + Vector3(0, eaves, depth * side)
+		IslandMeshes._tri(_st, gable + Vector3.LEFT * half, gable + Vector3.RIGHT * half,
+			gable + Vector3.UP * 1.6, tint, Vector3.BACK * side)
+	_box(base + Vector3(0, 2.92, depth), Vector3(1.6, 0.76, 0.22), tint)
+	_box(base + Vector3(0, eaves, depth + 0.9), Vector3(half * 2 + 0.7, 0.16, 2.1), roof)
+	_box(base + Vector3(0, 4.86, 0), Vector3(0.28, 0.16, depth * 2 + 1.2), roof, false)
+	_box(base + Vector3(half * 0.55, 2.72, -depth + 1), Vector3(0.75, 5.44, 0.84), ROCK)
+	_box(base + Vector3(half * 0.55, 5.43, -depth + 1), Vector3(0.9, 0.3, 1), JunkyardMeshes.IRON, false)
+	_crates(base + Vector3(-half + 1.2, 0.1, -depth + 1.2), 3)
+	_box(base + Vector3(0, 0.95, -depth + 0.65), Vector3(2.4, 0.15, 1), JunkyardMeshes.WOOD)
+	for side: int in [-1, 1]:
+		_box(base + Vector3(side, 0.52, -depth + 0.65), Vector3(0.13, 0.84, 0.6), JunkyardMeshes.IRON, false)
+
+
+func _town() -> void:
+	if _site.name == &"KilnRow":
+		_house(Vector3(-16, 0, -6), 6, KHAKI, true)
+		_house(Vector3(4, 0, -9), 4, CREAM, false)
+		_shed(Vector3(20, 0, -5), Vector3(9, 5, 12), OLIVE)
+		_pole_sign(Vector3(17, 0, 4), "FEED", 6)
+		_pylon(Vector3(-30, 0, 9))
+	else:
+		_house(Vector3(-5, 0, -13), 7, TEAL, false)
+		_house(Vector3(12, 0, 4), 4.6, SAND, true)
+		_container(Vector3(-15, 0, 7), -0.75, RED)
+		_barrels(Vector3(7, 0, -15), 5)
+	_low_wall(Vector3(-18, 0, 14), Vector3(-4, 0, 14), 1.1)
+	_wreck(Vector3(1, 0, 6), 0.52)
+
+
+func _fuel() -> void:
+	_house(Vector3(0, 0, -11), 6, CREAM, true)
+	_box(Vector3(0, 5.34, 5), Vector3(18, 0.46, 9), RED)
+	_box(Vector3(0, 5.05, 5), Vector3(17.8, 0.18, 8.8), CREAM, false)
+	for x in [-5, 5]:
+		_box(Vector3(x, 2.5, 5), Vector3(0.4, 5, 0.4), TEAL)
+		_box(Vector3(x, 0.14, 5), Vector3(1.7, 0.28, 6), CONCRETE)
+		for z in [3, 7]:
+			_box(Vector3(x, 1.18, z), Vector3(0.98, 1.8, 0.58), RED)
+			_box(Vector3(x, 1.8, z), Vector3(1.1, 0.79, 0.64), CREAM, false)
+			_box(Vector3(x, 1.87, z + 0.34), Vector3(0.86, 0.35, 0.07), JunkyardMeshes.GLASS, false)
+			var last := Vector3(x + 0.54, 1.9, z)
+			for next: Vector3 in [Vector3(x+0.9, 1.1, z), Vector3(x+0.82, 0.5, z), Vector3(x+0.52, 1.3, z)]:
+				JunkyardMeshes.rod(_st, last, next, 0.045, JunkyardMeshes.RUBBER)
+				last = next
+	_pole_sign(Vector3(12, 0, 11), "GAS", 8)
+	_barrels(Vector3(-9, 0, -6), 3)
+	_wreck(Vector3(-13, 0, 3), -0.4)
+
+
+func _pylon(at: Vector3) -> void:
+	for i in 4:
+		var a := Vector3(1 if i < 2 else -1, 0, 1 if i in [1, 2] else -1)
+		var b := a.rotated(Vector3.UP, PI * 0.5)
+		for j in 6:
+			var bottom := at + Vector3.UP * j * 4
+			var r := 3 - j * 0.4
+			JunkyardMeshes.rod(_st, bottom + a*r, bottom + Vector3.UP*4 + a*(r-0.4), 0.16, JunkyardMeshes.IRON, 4)
+			JunkyardMeshes.rod(_st, bottom + a*r, bottom + Vector3.UP*4 + b*(r-0.4), 0.1, JunkyardMeshes.IRON, 4)
+			JunkyardMeshes.rod(_st, bottom + a*r, bottom + b*r, 0.1, JunkyardMeshes.IRON, 4)
+		_collide(at + a * 2.8 + Vector3.UP*2, Vector3(0.5, 4, 0.5))
+	for y in [18, 22]:
+		_box(at + Vector3.UP*y, Vector3(12, 0.3, 0.6), JunkyardMeshes.IRON, false)
+		for side in [-1, 1]:
+			var end := at + Vector3(5.7*side, y, 0)
+			JunkyardMeshes.rod(_st, end, at + Vector3.UP*(y+2), 0.12, JunkyardMeshes.IRON)
+			JunkyardMeshes.rod(_st, end, end + Vector3.DOWN, 0.2, TEAL)
+
+
+func _siding() -> void:
+	# A broken freight spur alongside the mill loading dock.
+	for i in range(-38, 42):
+		if i not in [-33, -29, 21, 33]:
+			_box(Vector3(33, 0.06, i), Vector3(2.9, 0.12, 0.28), JunkyardMeshes.WOOD, false)
+	for side: int in [-1, 1]:
+		_box(Vector3(33 + side * 0.85, 0.2, 1.5), Vector3(0.13, 0.18, 79), JunkyardMeshes.IRON, false)
+	_box(Vector3(28, 0.64, -7), Vector3(5, 1.28, 23), CONCRETE)
+	for z in [-15, -3]:
+		var car := Vector3(33, 0, z)
+		_box(car + Vector3.UP * 1.21, Vector3(3.2, 0.3, 10.8), JunkyardMeshes.IRON, false)
+		_collide(car + Vector3.UP * 0.68, Vector3(3, 1.36, 10.8))
+		for s: int in [-1, 1]:
+			for offset in [-0.73, 0.73]:
+				var axle := car + Vector3(0, 0.68, 3.5 * s + offset)
+				JunkyardMeshes.rod(_st, axle + Vector3.LEFT, axle + Vector3.RIGHT, 0.12, JunkyardMeshes.IRON)
+				for x in [-1, 1]:
+					JunkyardMeshes.rod(_st, axle + Vector3.RIGHT * x * 0.74, axle + Vector3.RIGHT * x, 0.42, JunkyardMeshes.DARK, 10)
+		if z == -15:
+			_container(car + Vector3.UP * 1.36, PI / 2, RED)
+		else:
+			for i in 3:
+				JunkyardMeshes.rod(_st, car + Vector3(i - 1, 1.84, -4), car + Vector3(i - 1, 1.84, 4), 0.47, JunkyardMeshes.IRON, 10)
+			_collide(car + Vector3.UP * 1.8, Vector3(3, 0.9, 8))
+	for x in [32, 34]:
+		JunkyardMeshes.rod(_st, Vector3(x, 0, -38), Vector3(x, 1.2, -36), 0.18, JunkyardMeshes.IRON, 4)
+	_box(Vector3(33, 1.15, -36), Vector3(3.4, 0.38, 0.45), RED)
+
+
+func _mill() -> void:
+	_siding()
+	_pylon(Vector3(-22, 0, 12))
+	_house(Vector3(-13, 0, -6), 4.5, SAND, true)
+	_shed(Vector3(7, 0, -11), Vector3(18, 8, 15), KHAKI)
+	for i in 6:
+		_box(Vector3(-1 + 3*i, 6, -3.4), Vector3(2.5, 2, 0.18), JunkyardMeshes.GLASS, false)
+		_box(Vector3(-1 + 3*i, 6, -3.26), Vector3(0.12, 2, 0.15), CONCRETE, false)
+		_box(Vector3(-2.5 + 3*i, 4, -3.18), Vector3(0.35, 8, 0.55), JunkyardMeshes.IRON)
+	for i in 2:
+		var base := Vector3(3 + 8*i, 0, -24)
+		IslandMeshes.add_prism(_st, base, base + Vector3.UP * 28, 2.5, 1.25, 12, ROCK, JunkyardMeshes.IRON)
+		_collide(base + Vector3.UP*7, Vector3(4, 14, 4))
+		for y in [19, 23, 27]:
+			JunkyardMeshes.rod(_st, base + Vector3.UP*y, base + Vector3.UP*(y+1), 2.66 - y * 0.045, CREAM, 12)
+		var tank := Vector3(21, 0, -5 - 8*i)
+		JunkyardMeshes.rod(_st, tank, tank + Vector3.UP*10, 3.2, CONCRETE, 12)
+		_collide(tank + Vector3.UP*5, Vector3(5.5, 10, 5.5))
+		for y in [2, 8]:
+			JunkyardMeshes.rod(_st, tank + Vector3.UP*y, tank + Vector3.UP*(y+0.3), 3.3, RED, 12)
+			JunkyardMeshes.rod(_st, tank + Vector3.UP*y, tank + Vector3(-6, y, 0), 0.35, JunkyardMeshes.IRON)
+	_container(Vector3(10, 0, 9), -0.15, TEAL)
+	_wreck(Vector3(-7, 0, 8), 0.6)
+
+
+func _ship() -> void:
+	# Battered ferry with flared bow, raised wheelhouse and a broken mast.
+	var sections := [Vector3(-19, 2, 3), Vector3(-14, 5, 4.6), Vector3(8, 5, 4.6),
+		Vector3(14, 5.5, 3.5), Vector3(21, 7, 0)]
+	var hull := IslandMeshes.begin()
+	for i in sections.size() - 1:
+		var a: Vector3 = sections[i]
+		var b: Vector3 = sections[i+1]
+		for s: int in [-1, 1]:
+			var p := Vector3(a.x, a.y, a.z*s)
+			var q := Vector3(b.x, b.y, b.z*s)
+			var u := Vector3(a.x * 0.88, -0.4, a.z*s*0.52)
+			var v := Vector3(b.x * 0.88, -0.4, b.z*s*0.52)
+			_face(hull, p, q, v, u, TEAL, Vector3.BACK*s)
+			JunkyardMeshes.rod(_st, p, q, 0.27, CREAM)
+			JunkyardMeshes.rod(_st, p.lerp(u, 0.23), q.lerp(v, 0.23), 0.13, RED)
+		_face(hull, a, b, Vector3(b.x,b.y,-b.z), Vector3(a.x,a.y,-a.z), JunkyardMeshes.WOOD, Vector3.UP)
+	_face(hull, sections[0], Vector3(-19,2,-3), Vector3(-16.72,-0.4,-1.56), Vector3(-16.72,-0.4,1.56), TEAL, Vector3.LEFT)
+	var body := MeshInstance3D.new()
+	body.mesh = hull.commit()
+	body.material_override = _material
+	_site.add_child(body)
+	IslandCollision.add_trimesh(_site, "Hull", body.mesh.get_faces())
+	_box(Vector3(-5, 7, 0), Vector3(11, 4, 7), CREAM)
+	_box(Vector3(-5, 9.2, 0), Vector3(12, 0.42, 8), TEAL)
+	for side in [-1, 1]:
+		for i in 5:
+			_box(Vector3(-9 + i*2, 7.8, side*3.54), Vector3(1.6, 1.36, 0.15), JunkyardMeshes.GLASS, false)
+		for i in 9:
+			JunkyardMeshes.rod(_st, Vector3(-13+2.5*i, 5, side*4.5), Vector3(-13+2.5*i, 6, side*4.5), 0.06, JunkyardMeshes.IRON)
+		JunkyardMeshes.rod(_st, Vector3(-13, 6, side*4.5), Vector3(7, 6, side*4.5), 0.07, JunkyardMeshes.IRON)
+	JunkyardMeshes.rod(_st, Vector3(-6, 9, 0), Vector3(-6, 13, 0), 1.2, RED, 10)
+	JunkyardMeshes.rod(_st, Vector3(5, 5, 0), Vector3(3, 17, 0), 0.26, JunkyardMeshes.IRON)
+	JunkyardMeshes.rod(_st, Vector3(3.5, 14, -4), Vector3(3.5, 14, 4), 0.16, JunkyardMeshes.IRON)
+	_crates(Vector3(3, 5, 1), 3)
 
 
 func _build_radio() -> void:
@@ -270,10 +640,14 @@ func _shed(base: Vector3, size: Vector3, color: Color) -> void:
 		var a: Vector3 = corners[i]
 		var b: Vector3 = corners[(i + 1) % 4]
 		var u := (b - a).normalized()
-		var n := Vector3(u.z, 0, -u.x)
+		var n := Vector3(-u.z, 0, u.x)
 		JunkyardMeshes.sheet(_st, a, u, Vector3.UP, n, a.distance_to(b), size.y, color)
 	JunkyardMeshes.box(_st, base + Vector3(0, size.y + 0.1, 0), Vector3(size.x + 0.6, 0.2, size.z + 0.6), color.darkened(0.2))
-	JunkyardMeshes.box(_st, base + Vector3(0, 1.1, h.z + 0.08), Vector3(1.1, 2.2, 0.06), JunkyardMeshes.DARK)
+	JunkyardMeshes.box(_st, base + Vector3(0, 1.1, h.z + 0.08), Vector3(1.1, 2.2, 0.06), JunkyardMeshes.IRON)
+	for x in [-0.62, 0.62]:
+		JunkyardMeshes.box(_st, base + Vector3(x, 1.16, h.z + 0.15), Vector3(0.13, 2.32, 0.16), CREAM)
+	JunkyardMeshes.box(_st, base + Vector3(0, 2.32, h.z + 0.15), Vector3(1.38, 0.13, 0.16), CREAM)
+	JunkyardMeshes.box(_st, base + Vector3(0.36, 1.1, h.z + 0.2), Vector3(0.14, 0.15, 0.12), JunkyardMeshes.HAZARD)
 	_collide(base + Vector3(0, size.y * 0.5, 0), size)
 
 
@@ -320,18 +694,28 @@ func _low_wall(from: Vector3, to: Vector3, height: float) -> void:
 
 func _barrels(at: Vector3, count: int) -> void:
 	for i in count:
-		var spot := at + Vector3(_rng.randf_range(-1.2, 1.2), 0, _rng.randf_range(-1.2, 1.2))
+		var spot := at + Vector3((i % 3 - 1) * 0.72, 0, (i >> 1) * 0.71)
+		spot += Vector3(_rng.randf_range(-0.04, 0.04), 0, _rng.randf_range(-0.04, 0.04))
 		var color: Color = [RED, TEAL, OLIVE, Color(0.2, 0.3, 0.55, 0.4)][_rng.randi() % 4]
 		IslandMeshes.add_prism(_st, spot, spot + Vector3(0, 0.9, 0), 0.29, 0.29, 10, color, color.darkened(0.25))
-	_collide(at + Vector3(0, 0.45, 0), Vector3(2.0, 0.9, 2.0))
+		for y in [0.19, 0.72]:
+			JunkyardMeshes.rod(_st, spot + Vector3.UP * y, spot + Vector3.UP * (y + 0.04), 0.31, JunkyardMeshes.IRON, 10)
+		_collide(spot + Vector3.UP * 0.45, Vector3(0.56, 0.9, 0.56))
 
 
 func _crates(at: Vector3, count: int) -> void:
+	var tops := Vector2.ZERO
 	for i in count:
-		var size := Vector3.ONE * _rng.randf_range(0.8, 1.2)
-		var spot := at + Vector3((i % 2) * 1.2, size.y * 0.5 + (1.0 if i >= 2 else 0.0), 0)
-		JunkyardMeshes.box(_st, spot, size, JunkyardMeshes.WOOD.darkened(_rng.randf_range(0.0, 0.2)), _rng.randf_range(-0.2, 0.2))
-	_collide(at + Vector3(0.6, 1.0, 0), Vector3(2.4, 2.0, 1.4))
+		var column := i % 2
+		var size := _rng.randf_range(0.88, 1.04)
+		var spot := at + Vector3(column * 1.2, tops[column] + size * 0.5, 0)
+		tops[column] += size
+		var wood := JunkyardMeshes.WOOD.darkened(_rng.randf_range(0.0, 0.2))
+		var yaw := _rng.randf_range(-0.12, 0.12)
+		_box(spot, Vector3.ONE * size, wood, true, yaw)
+		for edge: float in [-0.36, 0.36]:
+			var center := spot + Basis(Vector3.UP, yaw) * Vector3.RIGHT * edge * size
+			_box(center, Vector3(0.062, size + 0.012, size + 0.024), JunkyardMeshes.IRON, false, yaw)
 
 
 ## A billboard on two posts on the roof.

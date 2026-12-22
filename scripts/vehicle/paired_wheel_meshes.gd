@@ -6,7 +6,9 @@ extends RefCounted
 
 static func build(root: Node3D, source: Node3D, pivots: Array[Vector3]) -> Array[Node3D]:
 	var wheels: Array[Node3D] = []
+	var bounds: Array[AABB] = []
 	for pivot: Vector3 in pivots:
+		bounds.append(AABB())
 		var wheel := Node3D.new()
 		wheel.position = pivot
 		root.add_child(wheel)
@@ -19,6 +21,8 @@ static func build(root: Node3D, source: Node3D, pivots: Array[Vector3]) -> Array
 			continue
 
 		var pose: Transform3D = root.global_transform.affine_inverse() * original.global_transform
+		var axle_center: Vector3 = pose * original.mesh.get_aabb().get_center()
+		var axle: int = 0 if axle_center.z < axle_midpoint else 2
 		var pair: Array[ArrayMesh] = [ArrayMesh.new(), ArrayMesh.new()]
 		for surface in original.mesh.get_surface_count():
 			var arrays: Array = original.mesh.surface_get_arrays(surface)
@@ -39,13 +43,19 @@ static func build(root: Node3D, source: Node3D, pivots: Array[Vector3]) -> Array
 				if sides[side].is_empty():
 					continue
 
+				# The shared vertex array includes the opposite wheel. Only
+				# referenced vertices belong in this side's hub bounds.
+				var box := bounds[axle + side]
+				if not box.has_surface():
+					box.position = pose * vertices[sides[side][0]]
+				for index in sides[side]:
+					box = box.expand(pose * vertices[index])
+				bounds[axle + side] = box
 				arrays[Mesh.ARRAY_INDEX] = sides[side]
 				var mesh: ArrayMesh = pair[side]
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 				mesh.surface_set_material(mesh.get_surface_count() - 1, original.get_active_material(surface))
 
-		var center: Vector3 = pose * original.mesh.get_aabb().get_center()
-		var axle: int = 0 if center.z < axle_midpoint else 2
 		for side in pair.size():
 			if pair[side].get_surface_count() == 0:
 				continue
@@ -54,7 +64,11 @@ static func build(root: Node3D, source: Node3D, pivots: Array[Vector3]) -> Array
 			var instance := MeshInstance3D.new()
 			instance.mesh = pair[side]
 			parent.add_child(instance)
-			instance.transform = Transform3D(pose.basis, pose.origin - parent.position)
+			instance.transform = pose
 		original.hide()
 
+	# Move tire, rim and trim together so spinning never orbits the axle.
+	for index in wheels.size():
+		for part: Node3D in wheels[index].get_children():
+			part.position -= bounds[index].get_center()
 	return wheels
