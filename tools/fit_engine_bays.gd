@@ -29,6 +29,7 @@ const CARS := {
 	"volkswerk_passant": [&"i4", &"i3", &"i6"],
 	"crawford_homestead": [&"i6", &"i4", &"v6"],
 	"kingsley_eldoro": [&"i6", &"v6", &"v8"],
+	"kingsley_boulevard": [&"v8", &"v6", &"i6"],
 	"chevelle_impaler": [&"v6", &"i6", &"v8"],
 	"chevelle_outrider": [&"v8", &"v6"],
 	"duke_contender": [&"v8", &"v6"],

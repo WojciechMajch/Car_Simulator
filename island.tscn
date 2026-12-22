@@ -23,6 +23,7 @@
 [ext_resource type="Resource" path="res://resources/economy/pricing/ridge_pass_junk.tres" id="30_price_ridge"]
 [ext_resource type="Resource" path="res://resources/economy/pricing/dune_sea_breakers.tres" id="32_price_dune"]
 [ext_resource type="PackedScene" path="res://vehicles/chevelle_impaler.tscn" id="31_impaler"]
+[ext_resource type="PackedScene" path="res://vehicles/kingsley_boulevard.tscn" id="33_boulevard"]
 [ext_resource type="Script" uid="uid://buslsapx72gkv" path="res://scripts/loot/loot_service.gd" id="loot_service"]
 [ext_resource type="Script" uid="uid://dljwprwgipnm" path="res://scripts/vehicle_parts/vehicle_parts_service.gd" id="parts_service"]
 [ext_resource type="Resource" path="res://resources/loot/poi_loot.tres" id="poi_loot"]
@@ -103,7 +104,7 @@ shadow_max_distance = 300.0
 script = ExtResource("1_isl")
 vehicle = NodePath("../Car")
 player = NodePath("../Player")
-parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath("../KingsleyEldoro"), NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender"), NodePath("../ChevelleOutrider"), NodePath("../ChevelleImpaler")]
+parked_vehicles = [NodePath("../Rancher"), NodePath("../Billiard"), NodePath("../KingsleyEldoro"), NodePath("../VolkswerkPassant"), NodePath("../CrawfordHomestead"), NodePath("../DukeContender"), NodePath("../ChevelleOutrider"), NodePath("../ChevelleImpaler"), NodePath("../KingsleyBoulevard")]
 scrap_spawns = NodePath("ScrapSpawns")
 junkyards = [NodePath("../JunkyardRoute9"), NodePath("../JunkyardDryWash"), NodePath("../JunkyardRidgePass"), NodePath("../JunkyardDuneSea")]
 build_in_editor = false
@@ -169,6 +170,9 @@ transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3107, 35, 66)
 
 [node name="ChevelleImpaler" parent="." unique_id=2010040350 instance=ExtResource("31_impaler")]
 transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3097, 35, 44)
+
+[node name="KingsleyBoulevard" parent="." unique_id=1736205418 instance=ExtResource("33_boulevard")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3087, 35, 66)
 
 [node name="JunkyardRoute9" parent="." unique_id=1730452102 instance=ExtResource("27_junkyard")]
 pricing = ExtResource("29_price_r9")

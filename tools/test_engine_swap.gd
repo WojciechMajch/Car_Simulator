@@ -13,7 +13,7 @@ extends SceneTree
 
 const Fit := preload("res://tools/fit_engine_bays.gd")
 const CARS: Array[String] = ["billiard", "volkswerk_passant", "crawford_homestead", "kingsley_eldoro",
-	"chevelle_impaler", "chevelle_outrider", "duke_contender", "rancher"]
+	"chevelle_impaler", "chevelle_outrider", "duke_contender", "rancher", "kingsley_boulevard"]
 const ENGINES := {
 	&"i3": "res://resources/items/engines/engine_i3.tres", &"i4": "res://resources/items/engines/engine_i4.tres",
 	&"i6": "res://resources/items/engines/engine_i6.tres", &"v6": "res://resources/items/engines/engine_v6.tres",
