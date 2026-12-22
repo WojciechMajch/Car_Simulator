@@ -602,7 +602,7 @@ func run() -> void:
 				else:
 					display_parts.set_condition(id, saved[id])
 			cars_checked += 1
-	check(cars_checked == 4 and no_profit, "buy then sell never makes money (%d display cars, worn, intact, stripped)" % cars_checked)
+	check(cars_checked >= 6 and no_profit, "buy then sell never makes money (%d display cars, worn, intact, stripped)" % cars_checked)
 	check(cheaper_when_worn, "worn display cars cost less than intact ones")
 	var tag_car: Node3D = yard.get_bay_vehicle(0)
 	var tag := tag_car.get_node(^"JunkyardPriceTag") as JunkyardPriceTag

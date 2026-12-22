@@ -1,7 +1,12 @@
 extends SceneTree
 ## Run with godot --headless --path . --fixed-fps 60 -s tools/test_junkyard.gd
 ##
-## The Route 9 shop, display cars, handover zone, vendor and seeded decor.
+## Buying and selling parts, scrap and cars at the junkyard, insufficient
+## funds, a full inventory, vehicle hand-over both ways, the display/spawn
+## system and item icons; then the four yards on the map: placement, clean
+## footprints, independent bays and timers, per-yard prices, scrap sales at
+## each; the dressing of every yard (clear zones, shack, gate sign, lamps,
+## seeded variation). Single player only.
 
 var failures: int = 0
 var checks: int = 0
@@ -155,6 +160,10 @@ func run() -> void:
 	check(not kit.is_shop_open(), "E closes the shop again")
 	interaction._unhandled_input(press_e)
 	check(kit.is_shop_open(), "E reopens the shop")
+	var vendor_seeds: Dictionary = {}
+	for each: Junkyard in yards:
+		vendor_seeds[(each.get_node(^"Counter/Vendor") as JunkyardVendor).resolved_seed] = true
+	check(vendor_seeds.size() == yards.size(), "each yard has its own vendor look")
 	camera.look_at(face + yard.global_basis.z * 6.0)
 	await frames(1)
 	interaction._update_offered_seat()
@@ -276,15 +285,22 @@ func check_network(scene: Node, island: IslandWorld, yards: Array[Junkyard],
 	var roads := IslandRoadIndex.new()
 	roads.build(field)
 	var spawn: Vector3 = (scene.find_child("SpawnAnchor", true, false) as Node3D).global_position
-	check(yards.size() == 1, "one junkyard on the map")
+	check(yards.size() == 4, "four junkyards on the map")
 	var names: Array[String] = []
 	for a in yards.size():
 		var yard: Junkyard = yards[a]
 		check(not names.has(yard.site_name) and not field.find_site(yard.site_name).is_empty(),
 			"%s has its own layout site" % yard.display_name)
 		names.append(yard.site_name)
-		check(Vector2(yard.global_position.x - spawn.x, yard.global_position.z - spawn.z).length() < 90.0,
-			"%s beside the spawn" % yard.display_name)
+		var from_spawn: float = Vector2(yard.global_position.x - spawn.x, yard.global_position.z - spawn.z).length()
+		if a == 0:
+			check(from_spawn < 90.0, "%s beside the spawn" % yard.display_name)
+		else:
+			check(from_spawn > 900.0, "%s far from the spawn" % yard.display_name)
+		for b in range(a + 1, yards.size()):
+			var gap: float = Vector2(yard.global_position.x, yard.global_position.z).distance_to(
+				Vector2(yards[b].global_position.x, yards[b].global_position.z))
+			check(gap > 1200.0, "%s and %s far apart (%.0f m)" % [yard.display_name, yards[b].display_name, gap])
 		var sign_text: String = (yard.get_node(^"Landmark/Board/Name") as Label3D).text
 		check(sign_text == yard.display_name.to_upper(), "%s landmark shows its name" % yard.display_name)
 		var board_top: Vector3 = (yard.get_node(^"Landmark/Board") as Node3D).global_position
@@ -312,14 +328,28 @@ func check_network(scene: Node, island: IslandWorld, yards: Array[Junkyard],
 	# Prices follow each yard's multipliers.
 	var scrap: ItemDefinition = MetalScrapPickup.ITEM
 	var central: Junkyard = yards[0]
-	check(central.item_sell_price(scrap) == 25, "Route 9 scrap price")
-	var sample: Node3D = central.get_bay_vehicle(0)
+	var dry: Junkyard = yards[1]
+	var ridge: Junkyard = yards[2]
+	var dune: Junkyard = yards[3]
+	check(dry.item_sell_price(scrap) == 35 and central.item_sell_price(scrap) == 25
+		and ridge.item_sell_price(scrap) == 21 and dune.item_sell_price(scrap) == 24,
+		"scrap price per yard (35 / 25 / 21 / 24)")
+	# Whatever one yard sells, no yard buys back for as much.
+	var dearest_offer: bool = true
+	for item: ItemDefinition in central.catalog.items_for_sale:
+		for seller: Junkyard in yards:
+			for buyer: Junkyard in yards:
+				dearest_offer = dearest_offer and buyer.item_sell_price(item) < seller.item_buy_price(item)
+	check(dearest_offer, "no profit from hauling new parts between yards")
+	var sample: Node3D = ridge.get_bay_vehicle(0)
 	# Multipliers only: the sample with intact engine parts (part wear is
 	# covered by test_vehicle_parts).
 	var sample_parts := VehiclePartsState.of(sample)
 	if sample_parts != null:
 		for slot: VehiclePartSlot in sample_parts.get_slots():
 			sample_parts.set_condition(slot.id, 100.0)
+	check(ridge.vehicle_price(sample) == roundi(ridge.catalog.vehicle_buy_price(sample) * 0.8),
+		"Ridge Pass sells cars 20% cheaper")
 	check(central.vehicle_price(sample) == roundi(central.catalog.vehicle_buy_price(sample) * 1.1),
 		"Route 9 prices the same car higher")
 
@@ -336,14 +366,22 @@ func check_network(scene: Node, island: IslandWorld, yards: Array[Junkyard],
 	# Each yard trades only its own cars, with its own red zone and timers.
 	wallet.balance = 20000
 	var central_car: Node3D = central.get_bay_vehicle(1)
+	check(ridge.buy_vehicle(wallet, me, central_car) != "" and VehicleOwnership.is_for_sale(central_car),
+		"a yard cannot sell another yard's car")
 	central.respawn_delay = 0.5
+	ridge.respawn_delay = 0.5
 	check(central.buy_vehicle(wallet, me, central_car) == "", "car bought at Route 9")
-	check(central.is_in_transaction_zone(central_car.global_position), "Route 9 handover")
-	check(central.sellable_vehicle_for(me) == central_car, "Route 9 buyback")
+	check(central.is_in_transaction_zone(central_car.global_position)
+		and not ridge.is_in_transaction_zone(central_car.global_position), "handed over in Route 9's own red zone")
+	check(ridge.vehicles_in_transaction_zone().is_empty() and ridge.get_bay_vehicle(1) != null,
+		"Ridge Pass zone and bays untouched")
+	check(ridge.sellable_vehicle_for(me) == null and central.sellable_vehicle_for(me) == central_car,
+		"only the yard holding the car offers to buy it")
+	check(ridge.buy_vehicle(wallet, me, ridge.get_bay_vehicle(2)) == "", "Ridge Pass sells while Route 9's zone is full")
 	var player := scene.get_node(^"Player") as PlayerController
 	player.teleport_to(spawn + Vector3(0, 1, 0))
 	await frames(60)
-	check(central.get_bay_vehicle(1) != null, "each yard restocks its own bay")
+	check(central.get_bay_vehicle(1) != null and ridge.get_bay_vehicle(2) != null, "each yard restocks its own bay")
 
 
 ## Static colliders and areas on the way from the gate to the road.
@@ -434,12 +472,16 @@ func check_selling(yards: Array[Junkyard], kit: PlayerEquipment, interaction: Ve
 ## the same seed builds the same yard.
 func check_decor(scene: Node, yards: Array[Junkyard]) -> void:
 	var space := yards[0].get_world_3d().direct_space_state
+	var corners: Dictionary = {}
+	var palettes: Dictionary = {}
 	for yard: Junkyard in yards:
 		var decor := yard.get_node_or_null(^"Decor") as JunkyardDecor
 		check(decor != null, "%s has dressing" % yard.display_name)
 		if decor == null:
 			continue
 		check(decor.layout_problems().is_empty(), "%s dressing outside clear zones %s" % [yard.display_name, decor.layout_problems()])
+		corners[decor.crane_corner] = true
+		palettes[decor._palette] = true
 		# Physics agrees: no dressing collider in a clear zone.
 		var body := decor.get_node(^"DecorCollision") as CollisionObject3D
 		var blocked: Array[String] = []
@@ -501,7 +543,11 @@ func check_decor(scene: Node, yards: Array[Junkyard]) -> void:
 		var floor_mesh := yard.get_node(^"Model").find_child("Cube", true, false) as MeshInstance3D
 		check(floor_mesh.get_surface_override_material(0) is ShaderMaterial, "%s has a dirt floor" % yard.display_name)
 
+	check(corners.size() > 1, "crane corners vary between yards")
+	check(palettes.size() == yards.size(), "each yard has its own palette")
 	var a := yards[0].get_node(^"Decor") as JunkyardDecor
+	var b := yards[1].get_node(^"Decor") as JunkyardDecor
+	check(a.footprints != b.footprints, "yards are laid out differently")
 	# Same seed, same yard.
 	var copy := (load("res://scenes/junkyard/junkyard.tscn") as PackedScene).instantiate() as Junkyard
 	copy.site_name = yards[0].site_name

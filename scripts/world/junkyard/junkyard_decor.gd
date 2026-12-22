@@ -17,8 +17,9 @@ const OUTER_Z := 45.15
 const WALL_TOP := 7.3
 const GATE_HALF := 9.06
 const FLOOR_Y := 0.15
-## Mixed into the yard seed so the three yards get different palettes and crane corners.
-const SEED_SALT := 4
+## Mixed into the yard seed so the four yards get four palettes and both crane corners
+## (checked by tools/test_junkyard.gd).
+const SEED_SALT := 15
 
 ## The corrugated office hall (x/z) around the counter, west of the red zone
 ## where the old orange building stood. Door and big window are z ranges on
@@ -56,6 +57,9 @@ const PALETTES: Array = [
 	# Painted odds and ends.
 	[Color(0.6, 0.68, 0.85, 0.55), Color(0.92, 0.8, 0.6, 0.5), Color(0.95, 0.52, 0.3, 0.9),
 		Color(1.0, 0.5, 0.4, 0.6), Color(0.82, 0.8, 0.75, 0.4)],
+	# Sun-bleached turquoise and mustard.
+	[Color(0.45, 0.72, 0.7, 0.5), Color(0.9, 0.7, 0.32, 0.6), Color(0.88, 0.84, 0.74, 0.4),
+		Color(0.95, 0.52, 0.3, 0.9), Color(0.62, 0.78, 0.76, 0.45)],
 ]
 const MACHINE_PAINT: Array[Color] = [
 	Color(1.0, 0.74, 0.28, 0.6), Color(0.95, 0.5, 0.26, 0.75), Color(1.0, 0.88, 0.66, 0.6),
@@ -88,6 +92,7 @@ var _body: StaticBody3D
 var _instances: Dictionary = {}
 var _wreck_keys: Array[Vector3i] = []
 var _wreck_size := Vector3(2.0, 1.6, 4.6)
+## The corrugated sheet colours of this yard, one of PALETTES.
 var _palette: Array = []
 var _lens: StandardMaterial3D
 var _lit: bool = false
