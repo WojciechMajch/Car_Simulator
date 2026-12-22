@@ -137,6 +137,8 @@ var _built: bool = false
 # Road carving state; see `_build_and_carve_roads()`.
 var _uncut_heights: PackedFloat32Array = PackedFloat32Array()
 var _carve_weight: PackedFloat32Array = PackedFloat32Array()
+# Distance from each grid point to the nearest road's level bed, in metres.
+var _bed_gap: PackedFloat32Array = PackedFloat32Array()
 var _segment_grid: Dictionary = {}
 var _plains_noise := FastNoiseLite.new()
 var _ridge_noise := FastNoiseLite.new()
@@ -188,10 +190,13 @@ func build() -> void:
 	_facet_mountains()
 	_flatten_sites()
 	_blend_portals()
-	_build_and_carve_roads()
-	_fill_dry_lakes()
+	# Before the roads, so the tracks through the passes are graded on the pass
+	# floor and keep their own bed.
 	for path in layout.passes:
 		_carve_pass(_spline(path))
+	_build_and_carve_roads()
+	_restore_pads()
+	_fill_dry_lakes()
 
 
 # Follow the lowest climbable profile from both mouths. Smooth the
@@ -565,41 +570,47 @@ func _build_basin_field() -> void:
 
 
 func _sample_natural_heights() -> void:
-	var stride := cols + 1
+	# Each row depends on nothing but the noise and the basin field, so the rows
+	# are sampled on all cores and joined here.
+	var lines: Array[PackedFloat32Array] = []
+	lines.resize(rows + 1)
+	var group := WorkerThreadPool.add_group_task(_sample_row.bind(lines), rows + 1)
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	heights.clear()
+	for line in lines:
+		heights.append_array(line)
 
-	for j in rows + 1:
-		var z := -depth * 0.5 + float(j) * cell_z
-		for i in cols + 1:
-			var x := -width * 0.5 + float(i) * cell_x
-			var index := j * stride + i
-			heights[index] = _natural_height(x, z, basin[index])
+
+func _sample_row(j: int, lines: Array[PackedFloat32Array]) -> void:
+	var stride := cols + 1
+	var line := PackedFloat32Array()
+	line.resize(stride)
+	var z := -depth * 0.5 + float(j) * cell_z
+	for i in stride:
+		line[i] = _natural_height(-width * 0.5 + float(i) * cell_x, z, basin[j * stride + i])
 
 	for mass: Dictionary in mountains:
 		var reach: float = mass.reach
-		var col := (float(mass.x) + width * 0.5) / cell_x
 		var row := (float(mass.z) + depth * 0.5) / cell_z
-		for j in range(maxi(0, floori(row - reach / cell_z)), mini(rows + 1, ceili(row + reach / cell_z))):
-			var z := j * cell_z - depth * 0.5
-			for i in range(maxi(0, floori(col - reach / cell_x)), mini(cols + 1, ceili(col + reach / cell_x))):
-				var x := i * cell_x - width * 0.5
-				var index := j * stride + i
-				heights[index] = _apply_mountain(heights[index], x, z, mass)
+		if j < floori(row - reach / cell_z) or j >= ceili(row + reach / cell_z):
+			continue
+		var col := (float(mass.x) + width * 0.5) / cell_x
+		for i in range(maxi(0, floori(col - reach / cell_x)), mini(cols + 1, ceili(col + reach / cell_x))):
+			line[i] = _apply_mountain(line[i], i * cell_x - width * 0.5, z, mass)
 
 	# Cut the meandering gorge through the southern divide.
-	for j in rows + 1:
-		var z := j * cell_z - depth * 0.5
-		var channel := -420.0 + sin(z * 0.003) * 195.0 + sin(z * 0.009) * 36.0
-		for i in cols + 1:
-			var x := i * cell_x - width * 0.5
-			var index := j * stride + i
-			var bank := smoothstep(32.0, 135.0, absf(x - channel))
-			var gorge := smoothstep(450.0, 900.0, z) * (1.0 - smoothstep(1770.0, 2180.0, z))
-			heights[index] = lerpf(heights[index], plateau_level - 33.0, gorge * (1.0 - bank))
-			# The north-west saddle climbs between the red peaks.
-			var saddle := Vector2((x + 2940) / 1840.0, (z + 1980) / 1580.0)
-			heights[index] += (1.0 - smoothstep(0.06, 1.0, saddle.length())) * 105
-			var shore := Vector2((x - 650.0) / 625.0, (z + 240.0) / 380.0).length()
-			heights[index] = lerpf(lake_level, heights[index], smoothstep(0.7, 1.16, shore))
+	var channel := -420.0 + sin(z * 0.003) * 195.0 + sin(z * 0.009) * 36.0
+	var gorge := smoothstep(450.0, 900.0, z) * (1.0 - smoothstep(1770.0, 2180.0, z))
+	for i in stride:
+		var x := i * cell_x - width * 0.5
+		var bank := smoothstep(32.0, 135.0, absf(x - channel))
+		line[i] = lerpf(line[i], plateau_level - 33.0, gorge * (1.0 - bank))
+		# The north-west saddle climbs between the red peaks.
+		var saddle := Vector2((x + 2940) / 1840.0, (z + 1980) / 1580.0)
+		line[i] += (1.0 - smoothstep(0.06, 1.0, saddle.length())) * 105
+		var shore := Vector2((x - 650.0) / 625.0, (z + 240.0) / 380.0).length()
+		line[i] = lerpf(lake_level, line[i], smoothstep(0.7, 1.16, shore))
+	lines[j] = line
 
 
 ## The natural ground: the basin floor and its own mountain masses, plus whatever
@@ -808,11 +819,14 @@ func _flatten_sites() -> void:
 		var x := float(entry["x"])
 		var z := float(entry["z"])
 		var radius := float(entry["radius"])
-		var target := _mean_height(x, z, radius * 0.75)
+		# A pad cut into the foot of a slope names its height; others take the mean.
+		var target: float = entry["pad_height"] if not is_nan(entry["pad_height"]) else _mean_height(x, z, radius * 0.75)
 		var site := entry.duplicate()
 		site["height"] = target
 		sites.append(site)
-		_apply_pad(x, z, radius, radius + float(entry["blend"]), target)
+		# A cliff edge keeps its drop: the road's own bed is the only level ground.
+		if entry["kind"] != "cliff_end":
+			_apply_pad(x, z, radius, radius + float(entry["blend"]), target)
 		# Half a cell more, so the mask (read at the nearest grid point) covers
 		# the whole pad.
 		_mark(camp_mask, x, z, radius + cell_x * 0.5)
@@ -822,19 +836,23 @@ func _flatten_sites() -> void:
 # the road and gallery floor flat all the way through each opening.
 func _blend_portals() -> void:
 	for site: Dictionary in sites:
-		if site.kind not in ["tunnel", "mine", "bunker"]:
+		if site.kind not in ["tunnel", "mine", "bunker", "sealed_tunnel"]:
 			continue
 		var through: bool = site.kind == "tunnel"
+		var yaw := deg_to_rad(float(site.rotation))
 		var reach := 470 if through else 148
 		var center := Vector2(site.x, site.z)
 		var grid := (center + Vector2(width, depth) * 0.5) / Vector2(cell_x, cell_z)
 		var radius := ceili(reach / cell_size)
 		for j in range(maxi(0, int(grid.y) - radius), mini(rows, int(grid.y) + radius)):
 			for i in range(maxi(0, int(grid.x) - radius), mini(cols, int(grid.x) + radius)):
-				var x := (i - grid.x) * cell_x
-				var z := (j - grid.y) * cell_z
+				# Site space: +Z faces out of the opening.
+				var offset := Vector2((i - grid.x) * cell_x, (j - grid.y) * cell_z)
+				var local := offset.rotated(yaw)
+				var x := local.x
+				var z := local.y
 				var index := j * (cols + 1) + i
-				var noise := _warp_noise.get_noise_2d(x + center.x, z + center.y)
+				var noise := _warp_noise.get_noise_2d(offset.x + center.x, offset.y + center.y)
 				var rise: float
 				if through:
 					var taper := 1.0 - smoothstep(230, reach, absf(x))
@@ -848,6 +866,46 @@ func _blend_portals() -> void:
 					rise *= taper * (58 + noise * 25)
 				if rise > 0.0:
 					heights[index] = maxf(heights[index], float(site.height) + rise)
+
+
+# A road's embankment reaches over the rim of the pads beside it, and its graded
+# bed rarely has the pad's own height. Level the pads again, at the height of the
+# road that serves them, everywhere but on the road's own bed.
+func _restore_pads() -> void:
+	var half := Vector2(width, depth) * 0.5
+	for pad: Dictionary in camps + sites:
+		if pad.get("kind", "") in ["tunnel", "sealed_tunnel", "cliff_end", "mine", "bunker"]:
+			continue
+		var center := Vector2(pad["x"], pad["z"])
+		var road_height := _road_height_near(center, float(pad["radius"]) + 5.0)
+		if not is_nan(road_height):
+			pad["height"] = road_height
+		var inner := float(pad["radius"]) + cell_size
+		var outer := inner + 25.0
+		var low := Vector2i(((center + half - Vector2(outer, outer)) / Vector2(cell_x, cell_z)).floor())
+		var high := Vector2i(((center + half + Vector2(outer, outer)) / Vector2(cell_x, cell_z)).ceil())
+		for j in range(maxi(0, low.y), mini(rows, high.y) + 1):
+			for i in range(maxi(0, low.x), mini(cols, high.x) + 1):
+				var index := j * (cols + 1) + i
+				var distance := (Vector2(i * cell_x, j * cell_z) - half).distance_to(center)
+				var weight := 1.0 - smoothstep(inner, outer, distance)
+				weight *= smoothstep(0.0, cell_size, _bed_gap[index])
+				heights[index] = lerpf(heights[index], float(pad["height"]), weight)
+
+
+# Bed height of the nearest road whose level bed comes within `reach` metres of a
+# point, or NAN.
+func _road_height_near(at: Vector2, reach: float) -> float:
+	var best := reach
+	var height := NAN
+	for entry: Vector2i in _segment_grid.get(Vector2i((at / SEGMENT_CELL).floor()), []):
+		var road: Dictionary = roads[entry.x]
+		var points: PackedVector3Array = road["points"]
+		var hit := _segment_hit(at.x, at.y, points[entry.y], points[entry.y + 1])
+		if hit.x - float(road["flat"]) < best:
+			best = hit.x - float(road["flat"])
+			height = lerpf(points[entry.y].y, points[entry.y + 1].y, hit.y)
+	return height
 
 
 func find_site(site_name: String) -> Dictionary:
@@ -918,16 +976,18 @@ func _mark(mask: PackedByteArray, x: float, z: float, radius: float) -> void:
 ## used to leave the highway ribbon under the terrain at junctions.
 func _build_and_carve_roads() -> void:
 	roads.clear()
-	var entries: Array[Dictionary] = []
-	if not layout.highway.is_empty():
-		entries.append(layout.highway)
-	entries.append_array(layout.roads)
+	var entries: Array[Dictionary] = layout.roads.duplicate()
 	entries.sort_custom(_road_comes_first)
+	# The highway leads the other paved roads: its bed decides at every junction.
+	if not layout.highway.is_empty():
+		entries.push_front(layout.highway)
 
 	_uncut_heights = heights.duplicate()
 	_carve_weight = PackedFloat32Array()
 	_carve_weight.resize(heights.size())
 	_carve_weight.fill(0.0)
+	_bed_gap.resize(heights.size())
+	_bed_gap.fill(INF)
 	_segment_grid.clear()
 
 	for entry: Dictionary in entries:
@@ -940,6 +1000,8 @@ func _build_and_carve_roads() -> void:
 		var points := _grade(control, max_grade)
 		var flat := _flat_radius(width_value)
 		_pin_to_earlier_roads(points, width_value * 0.5)
+		if not roads.is_empty():
+			points = _limit_grade(points, max_grade)
 		var surface_name := String(entry["surface"])
 
 		var road := {
@@ -951,6 +1013,7 @@ func _build_and_carve_roads() -> void:
 			"flat": flat,
 			"blend": float(entry["blend"]),
 			"paved": surface_name == "paved",
+			"highway": entry == layout.highway,
 		}
 		roads.append(road)
 		_carve_road(road)
@@ -968,7 +1031,9 @@ func _flat_radius(road_width: float) -> float:
 
 
 func _road_comes_first(a: Dictionary, b: Dictionary) -> bool:
-	return _surface_index(String(a["surface"])) < _surface_index(String(b["surface"]))
+	var first := _surface_index(String(a["surface"]))
+	var second := _surface_index(String(b["surface"]))
+	return first < second or (first == second and String(a["name"]) < String(b["name"]))
 
 
 func _control_points(entry: Dictionary) -> PackedVector3Array:
@@ -1157,13 +1222,15 @@ func _carve_road(road: Dictionary) -> void:
 	var mask_radius := maxf(float(road["bench"]), float(road["width"]) * 0.5 + cell_size * 0.5)
 	# Keep the entire supporting grid untouched. Outside it, spread highway
 	# cuts across several cells so a small height difference cannot make a lip.
-	var paved: bool = road["paved"]
-	var reach := flat + (maxf(blend, 105.0) if paved else blend)
+	var wide: bool = road["highway"]
+	var reach := flat + (maxf(blend, 105.0) if wide else blend)
 	var stride := cols + 1
 
 	var nearest := PackedFloat32Array()
 	nearest.resize(heights.size())
 	nearest.fill(INF)
+	# What earlier, better roads already pull: a lesser road never overrides it.
+	var taken := _carve_weight.duplicate()
 	for index in range(points.size() - 1):
 		var a := points[index]
 		var b := points[index + 1]
@@ -1194,11 +1261,12 @@ func _carve_road(road: Dictionary) -> void:
 				if distance >= nearest[cell]:
 					continue
 				nearest[cell] = distance
+				_bed_gap[cell] = minf(_bed_gap[cell], distance - flat)
 				var target := lerpf(a.y, b.y, hit.y)
 				var rise := absf(_uncut_heights[cell] - target)
 				var embankment := clampf(EMBANKMENT_MIN + rise * 1.5, EMBANKMENT_MIN, maxf(blend, EMBANKMENT_MIN))
 				var weight := 1.0 - smoothstep(flat, flat + embankment, distance)
-				if paved and distance > flat:
+				if wide and distance > flat:
 					# Keep existing building pads and tunnel portals anchored.
 					var influence := 1.0
 					for site in nearby:
@@ -1208,7 +1276,7 @@ func _carve_road(road: Dictionary) -> void:
 						influence = minf(influence, smoothstep(cell_size, 50.0, gap))
 					var taper := smoothstep(flat, reach, distance)
 					weight = lerpf(weight, 1.0 - taper * taper, influence)
-				if weight >= _carve_weight[cell]:
+				if weight > taken[cell]:
 					_carve_weight[cell] = weight
 					heights[cell] = lerpf(_uncut_heights[cell], target, weight)
 				if distance <= mask_radius:
