@@ -15,7 +15,7 @@ var _sign_material: Material
 var _mast_material: Material
 
 @export_group("Look")
-var pad_color: Color = Color("f2d6aa")
+var pad_color: Color = Color("d6a878")
 ## Weathered timber, not painted white: the stakes and posts are the brightest
 ## thing on a camp and used to read as snow at a distance.
 var post_color: Color = Color(0.78, 0.64, 0.46)
@@ -36,7 +36,12 @@ func build(field: IslandHeightfield) -> void:
 
 
 func _init_materials() -> void:
-	_pad_material = _make_material(pad_color, 0.98)
+	# Plain and unsnapped: the palette's sand reads greenish on a disc this wide.
+	var ground := StandardMaterial3D.new()
+	ground.albedo_color = pad_color
+	ground.roughness = 1.0
+	ground.metallic_specular = 0.0
+	_pad_material = ground
 	_post_material = _make_material(post_color, 0.8)
 	_sign_material = _make_material(sign_color, 0.95)
 	_mast_material = _make_material(mast_color, 0.7)
