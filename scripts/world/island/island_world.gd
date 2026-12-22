@@ -57,10 +57,10 @@ extends Node3D
 
 @export_group("Abandoned Wrecks")
 ## Wrecks along the roads and in the open; each point of interest adds one more.
-@export_range(0, 100, 1) var wreck_count: int = 44
-@export_range(0, 100, 0.5) var paved_wreck_weight: float = 75
-@export_range(0, 100, 0.5) var dirt_wreck_weight: float = 0
-@export_range(0, 100, 0.5) var sand_wreck_weight: float = 25
+@export_range(0, 100, 1) var wreck_count: int = 66
+@export_range(0, 100, 0.5) var paved_wreck_weight: float = 40
+@export_range(0, 100, 0.5) var dirt_wreck_weight: float = 30
+@export_range(0, 100, 0.5) var sand_wreck_weight: float = 30
 @export var wreck_model_variations: Array[PackedScene] = [
 	preload("res://scenes/salvage/wreck_saloon.tscn"),
 	preload("res://scenes/salvage/wreck_utility.tscn"),
@@ -120,6 +120,9 @@ func build() -> void:
 		_place_spawns()
 		if scrap_spawns != null and heightfield != null:
 			scrap_spawns.start(heightfield)
+		var idle := IdleVehicles.new()
+		idle.name = "IdleVehicles"
+		add_child(idle)
 
 
 ## Instantiates the baked map when there is one.

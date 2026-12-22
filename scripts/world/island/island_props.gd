@@ -8,7 +8,7 @@ extends Node3D
 ## - oil drums around the wrecks and the points of interest,
 ## - two oil pumpjacks that keep nodding, each with a rusty storage tank.
 ##
-## Wrecks can intrude into one side of a road. Camps stay clear. Wrecks, drums, poles, pumpjacks and
+## Wrecks lie beside the roads, never on them. Camps stay clear. Wrecks, drums, poles, pumpjacks and
 ## tanks have collision; skulls, bones, fences and wires are drawn only, so a
 ## car can drive through a rotten fence. Small things are drawn as MultiMesh in
 ## square cells with a visibility range, like the scatter.
@@ -26,7 +26,7 @@ var footprints: Array[Vector3] = []
 @export var pole_spacing: float = 48.0
 @export var pole_offset: float = 11.0
 @export var wire_sag: float = 1.3
-@export var wreck_count: int = 34
+@export var wreck_count: int = 66
 var wreck_variations: Array[PackedScene] = []
 var wreck_weights := Vector3(75, 23, 2)
 var wreck_exclusions: Array[Vector3] = []
@@ -194,7 +194,7 @@ func _build_wrecks() -> void:
 		for attempt in counts[kind] * 80:
 			if placed[kind] >= counts[kind]:
 				break
-			var sample: Vector4 = _wreck_spot(kind, roads)
+			var sample: Vector3 = _wreck_spot(kind, roads)
 			var at := Vector2(sample.x, sample.y)
 			if not at.is_finite() or not _wreck_clear(at, spots):
 				continue
@@ -212,11 +212,11 @@ func _build_wrecks() -> void:
 			var heading := Vector3(sin(sample.z), 0.0, cos(sample.z)).slide(normal).normalized()
 			var basis := Basis(normal.cross(heading), normal, heading)
 			var roll: float = _rng.randf_range(-0.15, 0.15)
-			if not bool(sample.w) and _rng.randf() < 0.18:
+			if _rng.randf() < 0.18:
 				roll += _rng.randf_range(0.55, 1.7) * (-1.0 if _rng.randf() < 0.5 else 1.0)
 			basis *= Basis(Vector3.BACK, roll)
 			wreck.configure(_rng.randi_range(0, 2), _rng.randi_range(0, 5), _rng.randf_range(0, 30))
-			var burial: float = _rng.randf_range(0.20, 0.53) if not bool(sample.w) and _rng.randf() < 0.29 else 0.04
+			var burial: float = _rng.randf_range(0.20, 0.53) if _rng.randf() < 0.29 else 0.04
 			wreck.transform = Transform3D(basis, Vector3(at.x, wreck.ground_offset(heightfield, at, basis) - burial, at.y))
 			wreck.set_meta(&"wreck_region", kind)
 			add_child(wreck)
@@ -224,57 +224,46 @@ func _build_wrecks() -> void:
 			spots.append(at)
 			footprints.append(Vector3(at.x, at.y, 3.0))
 			placed[kind] += 1
-			if not bool(sample.w):
-				drum_sites.append(at + Vector2(cos(sample.z), -sin(sample.z)) * 5.3)
+			drum_sites.append(at + Vector2(cos(sample.z), -sin(sample.z)) * 5.3)
 	for site: Vector2 in drum_sites:
 		if _rng.randf() < 0.7:
 			_barrel_cluster(site, _rng.randi_range(1, 3))
 	print("[IslandProps] %s wrecks (paved / dirt and gravel / sand)" % placed)
 
 
-## X/Z position, yaw and whether the shell occupies part of the driving surface.
-func _wreck_spot(kind: int, roads: Array[int]) -> Vector4:
+## X/Z position and yaw, always beside the driving surface.
+func _wreck_spot(kind: int, roads: Array[int]) -> Vector3:
 	if kind == 2:
 		var x: float = _rng.randf_range(-heightfield.width * 0.46, heightfield.width * 0.46)
 		var z: float = _rng.randf_range(-heightfield.depth * 0.46, heightfield.depth * 0.46)
 		if road_index.clearance(x, z) < 55.0:
-			return Vector4(INF, INF, 0, 0)
-		return Vector4(x, z, _rng.randf_range(0, TAU), 0)
+			return Vector3(INF, INF, 0)
+		return Vector3(x, z, _rng.randf_range(0, TAU))
 	if roads.is_empty():
-		return Vector4(INF, INF, 0, 0)
+		return Vector3(INF, INF, 0)
 	var index: int = roads[_rng.randi_range(0, roads.size() - 1)]
 	var road: Dictionary = heightfield.roads[index]
 	var points: PackedVector3Array = road["points"]
 	if points.size() < 4:
-		return Vector4(INF, INF, 0, 0)
+		return Vector3(INF, INF, 0)
 	var segment: int = _rng.randi_range(1, points.size() - 3)
 	var a: Vector3 = points[segment]
 	var b: Vector3 = points[segment + 1]
 	var direction := Vector2(b.x - a.x, b.z - a.z).normalized()
 	if direction.is_zero_approx():
-		return Vector4(INF, INF, 0, 0)
+		return Vector3(INF, INF, 0)
 	var half_width: float = float(road["width"]) * 0.5
 	var yaw_delta: float = _rng.randf_range(-0.35, 0.35)
-	var on_road: bool = _rng.randf() < 0.27
-	var lateral_reach: float = 1.08 * absf(cos(yaw_delta)) + 2.5 * absf(sin(yaw_delta))
-	# Keep a clear passing corridor even on a single-track dirt road.
-	var on_offset: float = maxf(half_width - 0.23, 3.25 + lateral_reach - half_width)
-	var lateral: float = on_offset if on_road else half_width + _rng.randf_range(4.5, 13.0)
-	if on_road and lateral + lateral_reach > half_width + 0.26 and kind == 0:
-		# The paved route has a guardrail close to the edge.
-		lateral = half_width - lateral_reach - 0.22
-	on_road = on_road and lateral > 0 and lateral - lateral_reach < half_width
-	if not on_road:
-		lateral = half_width + _rng.randf_range(4.5, 13.0)
-		if _rng.randf() < 0.25:
-			yaw_delta += _rng.randf_range(-1.3, 1.3)
+	var lateral: float = half_width + _rng.randf_range(4.5, 13.0)
+	if _rng.randf() < 0.25:
+		yaw_delta += _rng.randf_range(-1.3, 1.3)
 	var center := Vector2(a.x, a.z).lerp(Vector2(b.x, b.z), _rng.randf())
 	var side: float = -1.0 if _rng.randf() < 0.5 else 1.0
 	var at: Vector2 = center + Vector2(-direction.y, direction.x) * side * lateral
 	if road_index.clearance(at.x, at.y, index) < 5.0:
-		return Vector4(INF, INF, 0, 0)
-	return Vector4(at.x, at.y, atan2(direction.x, direction.y) + yaw_delta
-		+ (PI if _rng.randf() < 0.5 else 0.0), 1.0 if on_road else 0.0)
+		return Vector3(INF, INF, 0)
+	return Vector3(at.x, at.y, atan2(direction.x, direction.y) + yaw_delta
+		+ (PI if _rng.randf() < 0.5 else 0.0))
 
 
 func _wreck_clear(at: Vector2, spots: Array[Vector2]) -> bool:

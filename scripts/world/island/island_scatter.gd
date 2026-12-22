@@ -29,29 +29,42 @@ const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 ## Vegetation keeps this far from the foot of the perimeter range, in metres.
 @export var rim_clearance: float = 40.0
 ## Side of one scatter cell, in metres.
-@export var cell_size: float = 250.0
+@export var cell_size: float = 400.0
 
 @export_group("Counts")
-@export var thorn_bush_count: int = 216
-@export var small_thorn_count: int = 200
+@export var thorn_bush_count: int = 2600
+@export var small_thorn_count: int = 2400
 ## Dry grass grows only in clusters: `grass_count` cluster centres, each with
 ## `grass_clump_size` more tufts within `grass_clump_radius`.
-@export var grass_count: int = 750
+@export var grass_count: int = 5500
 @export var grass_clump_size: int = 10
 @export var grass_clump_radius: float = 3.0
 ## Half the side of the grass tyre-surface quad around each clump centre, in
 ## metres at scale 1 (the clumps spread 3 m; the dense core is reported).
 @export var grass_surface_half_size: float = 1.6
-@export var saguaro_count: int = 58
-@export var barrel_cactus_count: int = 75
-@export var prickly_pear_count: int = 58
-@export var dead_tree_count: int = 20
-@export var joshua_tree_count: int = 50
-@export var rock_count: int = 266
-@export var boulder_count: int = 43
-@export var stump_count: int = 21
-@export var log_count: int = 16
-@export var tumbleweed_count: int = 11
+@export var saguaro_count: int = 700
+@export var barrel_cactus_count: int = 900
+@export var prickly_pear_count: int = 700
+@export var dead_tree_count: int = 230
+@export var joshua_tree_count: int = 600
+@export var rock_count: int = 3200
+@export var boulder_count: int = 520
+@export var stump_count: int = 260
+@export var log_count: int = 200
+@export var tumbleweed_count: int = 140
+
+## Cover rocks: a cluster every `cover_spacing` metres along each road (on a
+## random side, at `cover_offset` metres beyond the road edge), a ring of
+## clusters around each camp and a few at each landmark.
+@export var cover_spacing: float = 130.0
+@export var cover_offset: Vector2 = Vector2(6.0, 11.0)
+@export var cover_per_camp: int = 6
+@export var cover_per_landmark: int = 2
+
+## Share of every layer that grows within `roadside_reach` metres of a road,
+## where it is seen. The rest is spread over the whole basin.
+@export_range(0.0, 1.0, 0.05) var roadside_share: float = 0.7
+@export var roadside_reach: float = 160.0
 
 @export_group("Draw distance")
 ## How far each layer is drawn from the camera, in metres. The cell visibility
@@ -66,6 +79,7 @@ const TUMBLEWEED_MATERIAL := "res://resources/materials/tumbleweed.tres"
 @export var boulder_distance: float = 1300.0
 @export var deadwood_distance: float = 450.0
 @export var tumbleweed_distance: float = 300.0
+@export var cover_distance: float = 900.0
 
 @export_group("Look")
 ## Zone tints, as `(desert, steppe, forest, coast)` sRGB colours: golds,
@@ -89,6 +103,9 @@ var clear_spots: Array[Vector3] = []
 ## Exact road edges; the grid road mask alone can miss a road's edge by a metre.
 var road_index: IslandRoadIndex
 
+const ZONE_CELL := 60.0
+var _zone_grid: Dictionary[Vector2i, Array] = {}
+
 var _foliage_material: Material
 ## Colour jitter only: kept apart from the placement generators so the tint can
 ## change without moving a single instance.
@@ -106,6 +123,7 @@ func build(field: IslandHeightfield) -> void:
 	heightfield = field
 	_tint_rng.seed = scatter_seed + 31337
 	_init_materials()
+	_index_zones()
 
 	_build_bushes()
 	_build_grass()
@@ -115,7 +133,7 @@ func build(field: IslandHeightfield) -> void:
 	_build_boulders()
 	_build_deadwood()
 	_build_tumbleweeds()
-
+	_build_cover()
 
 
 func _init_materials() -> void:
@@ -261,6 +279,78 @@ func _build_deadwood() -> void:
 	_emit("Logs", IslandMeshes.fallen_log(73), logs, _vegetation_material, deadwood_distance, true)
 
 
+## Large rocks, chest to head high, as cover for gunfights: in small clusters
+## beside the roads, around the camps and at the landmarks. Never on a road or
+## inside a camp. Collision is the drawn rock triangles, like the boulders. A
+## separate random generator keeps every other layer where it was.
+func _build_cover() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = scatter_seed + 7777
+	var transforms: Array[Transform3D] = []
+	var colors: Array[Color] = []
+	var placed := {"transforms": transforms, "colors": colors}
+
+	for road: Dictionary in heightfield.roads:
+		var points: PackedVector3Array = road["points"]
+		var half := float(road["width"]) * 0.5
+		var travelled := rng.randf_range(0.0, cover_spacing)
+		for index in range(points.size() - 1):
+			var a := points[index]
+			var b := points[index + 1]
+			var flat := Vector2(b.x - a.x, b.z - a.z)
+			var length := flat.length()
+			if length < 0.05:
+				continue
+			travelled += length
+			if travelled < cover_spacing:
+				continue
+			travelled = rng.randf_range(-0.25, 0.25) * cover_spacing
+			var side := -1.0 if rng.randf() < 0.5 else 1.0
+			var lateral := Vector2(-flat.y, flat.x) / length * side
+			var at := Vector2(b.x, b.z) + lateral * (half + rng.randf_range(cover_offset.x, cover_offset.y))
+			_cover_cluster(rng, at, placed)
+
+	for camp: Dictionary in heightfield.camps:
+		var radius: float = camp["radius"]
+		for index in cover_per_camp:
+			var angle := TAU * (float(index) + rng.randf_range(-0.3, 0.3)) / float(cover_per_camp)
+			var reach := radius + heightfield.camp_blend * 0.6 + rng.randf_range(4.0, 12.0)
+			_cover_cluster(rng, Vector2(float(camp["x"]), float(camp["z"])) + Vector2(cos(angle), sin(angle)) * reach, placed)
+
+	for zone: Vector3 in exclusions:
+		for index in cover_per_landmark:
+			var angle := rng.randf_range(0.0, TAU)
+			_cover_cluster(rng, Vector2(zone.x, zone.y) + Vector2(cos(angle), sin(angle)) * (zone.z + rng.randf_range(3.0, 8.0)), placed)
+
+	_tint_by_zone(placed, rock_tints)
+	var mesh := IslandMeshes.rock(97, Vector3(1.5, 1.25, 1.3), 0.2, 1.0)
+	_emit("CoverRocks", mesh, placed, _vegetation_material, cover_distance, true, true)
+	var triangles := IslandCollision.instance_triangles(mesh, transforms)
+	IslandCollision.add_trimesh(self, "CoverRocksCollision", triangles)
+	print("[IslandScatter] %d cover rocks" % transforms.size())
+
+
+## Two or three cover rocks around `at`, each checked on its own.
+func _cover_cluster(rng: RandomNumberGenerator, at: Vector2, placed: Dictionary) -> void:
+	var transforms: Array[Transform3D] = placed["transforms"]
+	var colors: Array[Color] = placed["colors"]
+	var count := rng.randi_range(2, 3)
+	for index in count:
+		var x := at.x + rng.randf_range(-3.0, 3.0)
+		var z := at.y + rng.randf_range(-3.0, 3.0)
+		var scale_value := rng.randf_range(0.9, 1.3)
+		var yaw := rng.randf_range(0.0, TAU)
+		if heightfield.basin_distance(x, z) < 20.0 or heightfield.is_in_camp(x, z):
+			continue
+		if not _clear_of_roads(x, z, 3.5) or _excluded(Vector3(x, 0.0, z)):
+			continue
+		if 1.0 - heightfield.get_normal(x, z).y > 0.35:
+			continue
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale_value, scale_value * rng.randf_range(0.85, 1.1), scale_value))
+		transforms.append(Transform3D(basis, Vector3(x, heightfield.get_surface_height(x, z) + 0.85 * scale_value, z)))
+		colors.append(Color(1.0, 1.0, 1.0) * rng.randf_range(0.9, 1.08))
+
+
 ## Tumbleweeds on open, level ground. Each stands in the middle of the
 ## stretch it rolls along (see `tumbleweed.gdshader`), so the whole stretch,
 ## along the wind, must be level, off the roads, dry and clear of landmarks.
@@ -348,8 +438,7 @@ func _jitter(placed: Dictionary, amount: float) -> void:
 ## Rejection-samples `count` instances of one layer over the island and returns
 ## `{"transforms": Array[Transform3D], "colors": Array[Color]}`.
 ##
-## Without `zone_density` (all zero) the random sequence is exactly the one the
-## island has always used, so the rocks and boulders land where they always did.
+## Without `zone_density` (all zero) no zone thins the layer out.
 ## With it, an instance is kept with the probability `zone_density` gives for the
 ## zone weights at its position; that draw comes from a separate generator so it
 ## never shifts the main sequence. `road_clearance` also rejects points within
@@ -384,6 +473,10 @@ func _place(
 		attempts += 1
 		var x := rng.randf_range(-heightfield.width * 0.5 + 6.0, heightfield.width * 0.5 - 6.0)
 		var z := rng.randf_range(-heightfield.depth * 0.5 + 6.0, heightfield.depth * 0.5 - 6.0)
+		if zone_rng.randf() < roadside_share:
+			var spot := _roadside(zone_rng)
+			x = spot.x
+			z = spot.y
 
 		if heightfield.basin_distance(x, z) < rim_clearance:
 			continue
@@ -398,8 +491,6 @@ func _place(
 
 		var height := heightfield.get_surface_height(x, z)
 		var normal := heightfield.get_normal(x, z)
-		if seed_offset in [67, 83] and normal.y > 0.988:
-			continue
 		if 1.0 - normal.y > slope_max:
 			continue
 
@@ -420,6 +511,22 @@ func _place(
 		colors.append(Color(shade, shade, shade))
 
 	return {"transforms": transforms, "colors": colors}
+
+
+## A random point within `roadside_reach` metres of a road, denser towards it.
+func _roadside(rng: RandomNumberGenerator) -> Vector2:
+	if rng.randf() < 0.2:
+		# Around the sites, just outside their pads.
+		var places := heightfield.sites + heightfield.camps
+		var place: Dictionary = places[rng.randi() % places.size()]
+		return Vector2(place["x"], place["z"]) + Vector2.from_angle(rng.randf_range(0.0, TAU)) * (float(place["radius"]) + 8.0 + roadside_reach * rng.randf())
+	var road: Dictionary = heightfield.roads[rng.randi() % heightfield.roads.size()]
+	if rng.randf() < 0.5:
+		road = heightfield.roads[0]
+	var points: PackedVector3Array = road["points"]
+	var at := points[rng.randi() % points.size()]
+	var reach := float(road["width"]) * 0.5 + 3.0 + roadside_reach * pow(rng.randf(), 1.5)
+	return Vector2(at.x, at.z) + Vector2.from_angle(rng.randf_range(0.0, TAU)) * reach
 
 
 ## Adds `size` smaller tufts around every placed instance, so grass grows in
@@ -491,14 +598,21 @@ func _shade(placed: Dictionary, low: float, high: float) -> void:
 
 
 func _excluded(origin: Vector3) -> bool:
-	for zone: Vector3 in exclusions:
+	for zone: Vector3 in _zone_grid.get(Vector2i(floori(origin.x / ZONE_CELL), floori(origin.z / ZONE_CELL)), []):
 		if Vector2(origin.x - zone.x, origin.z - zone.y).length_squared() < zone.z * zone.z:
 			return true
-	for zone: Vector3 in clear_spots:
-		if Vector2(origin.x - zone.x, origin.z - zone.y).length_squared() < zone.z * zone.z:
-			return true
-
 	return false
+
+
+## Files every footprint under the grid cells it touches, so a plant only looks
+## at the few beside it.
+func _index_zones() -> void:
+	_zone_grid.clear()
+	for zones: Array[Vector3] in [exclusions, clear_spots]:
+		for zone: Vector3 in zones:
+			for j in range(floori((zone.y - zone.z) / ZONE_CELL), floori((zone.y + zone.z) / ZONE_CELL) + 1):
+				for i in range(floori((zone.x - zone.z) / ZONE_CELL), floori((zone.x + zone.z) / ZONE_CELL) + 1):
+					_zone_grid.get_or_add(Vector2i(i, j), []).append(zone)
 
 
 ## Deals the instances round-robin into `parts` layers.
