@@ -15,7 +15,7 @@ var _sign_material: Material
 var _mast_material: Material
 
 @export_group("Look")
-var pad_color: Color = Color(0.76, 0.62, 0.44)
+var pad_color: Color = Color("f2d6aa")
 ## Weathered timber, not painted white: the stakes and posts are the brightest
 ## thing on a camp and used to read as snow at a distance.
 var post_color: Color = Color(0.78, 0.64, 0.46)
@@ -84,6 +84,9 @@ func _build_camp(camp: Dictionary) -> void:
 	_build_stakes(node, radius)
 	_build_board(node, camp, radius, _access_bearing(center))
 	_build_mast(node, radius)
+	# The mast stays visible from far off; the small parts do not.
+	for part: GeometryInstance3D in node.find_children("*", "GeometryInstance3D", true, false):
+		part.visibility_range_end = 2500.0 if part.name == &"Mast" or part == pad else 700.0
 
 
 ## Yaw whose local +Z points from the camp towards the nearest road. The name
@@ -183,6 +186,7 @@ func _build_mast(node: Node3D, radius: float) -> void:
 	mast_mesh.radial_segments = 6
 
 	var mast := MeshInstance3D.new()
+	mast.name = "Mast"
 	mast.mesh = mast_mesh
 	mast.material_override = _mast_material
 	mast.position = Vector3(radius * 0.7, 3.5, radius * 0.7)
