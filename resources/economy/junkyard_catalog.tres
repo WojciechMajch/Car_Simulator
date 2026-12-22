@@ -28,6 +28,7 @@
 [ext_resource type="PackedScene" path="res://vehicles/duke_contender.tscn" id="v6"]
 [ext_resource type="PackedScene" path="res://vehicles/kingsley_eldoro.tscn" id="v7"]
 [ext_resource type="PackedScene" path="res://vehicles/chevelle_impaler.tscn" id="v8_impaler"]
+[ext_resource type="PackedScene" path="res://vehicles/kingsley_boulevard.tscn" id="v9_boulevard"]
 
 [sub_resource type="Resource" id="offer_billiard"]
 script = ExtResource("2")
@@ -84,8 +85,14 @@ scene = ExtResource("v8_impaler")
 buy_price = 2500
 sell_price = 1250
 
+[sub_resource type="Resource" id="offer_kingsley_boulevard"]
+script = ExtResource("2")
+scene = ExtResource("v9_boulevard")
+buy_price = 3200
+sell_price = 1600
+
 [resource]
 script = ExtResource("1")
-vehicles = Array[ExtResource("2")]([SubResource("offer_billiard"), SubResource("offer_volkswerk_passant"), SubResource("offer_sedan"), SubResource("offer_rancher"), SubResource("offer_crawford_homestead"), SubResource("offer_chevelle_outrider"), SubResource("offer_duke_contender"), SubResource("offer_kingsley_eldoro"), SubResource("offer_chevelle_impaler")])
+vehicles = Array[ExtResource("2")]([SubResource("offer_billiard"), SubResource("offer_volkswerk_passant"), SubResource("offer_sedan"), SubResource("offer_rancher"), SubResource("offer_crawford_homestead"), SubResource("offer_chevelle_outrider"), SubResource("offer_duke_contender"), SubResource("offer_kingsley_eldoro"), SubResource("offer_chevelle_impaler"), SubResource("offer_kingsley_boulevard")])
 items_for_sale = Array[ExtResource("3")]([ExtResource("i0"), ExtResource("i1"), ExtResource("i2"), ExtResource("i3"), ExtResource("i4"), ExtResource("i5"), ExtResource("i6"), ExtResource("i7"), ExtResource("i8"), ExtResource("i9")])
 engines_for_sale = Array[ExtResource("engine_script")]([ExtResource("engine_i3"), ExtResource("engine_i4"), ExtResource("engine_i6"), ExtResource("engine_v6"), ExtResource("engine_v8")])
