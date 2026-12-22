@@ -18,13 +18,12 @@ func _ready() -> void:
 	add_child(hud)
 	for label in [status, sight]:
 		hud.add_child(label)
-		label.add_theme_constant_override("outline_size", 5)
-		label.add_theme_color_override("font_color", Color("f6c888"))
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.hide()
-	status.position = Vector2(22, 30)
+	status.position = Vector2(16, 16)
+	status.theme_type_variation = &"HudLabel"
 	sight.text = "⊕"
-	sight.add_theme_font_size_override("font_size", 24)
+	sight.theme_type_variation = &"TitleLabel"
 	add_child(jet)
 	jet.hide()
 	for color in [Color("ff6809ea"), Color("ffdb65ef"), Color("39332ba0")]:

@@ -99,11 +99,11 @@ func run() -> void:
 	builder.camera.look_at(BASE)
 	await frames(5)
 	key(KEY_B)
-	check(builder.panel.visible and builder.panel.rows.get_child_count() == 5, "B opens five plans")
+	check(builder.panel.is_open and builder.panel.rows.get_child_count() == 5, "B opens five plans")
 	for button in builder.panel.rows.get_children():
 		check(button.icon != null, "catalog icon")
 	key(KEY_B)
-	check(not builder.panel.visible, "B closes")
+	check(not builder.panel.is_open, "B closes")
 	key(KEY_B)
 	builder.panel.rows.get_child(Piece.BENCH).pressed.emit()
 	await frames(3)
@@ -148,7 +148,7 @@ func run() -> void:
 	for i in 3:
 		bench.contribute(bag)
 	builder.use(bench)
-	check(builder.panel.visible and builder.panel.title.text.contains("CRAFTING"), "empty workbench")
+	check(builder.panel.is_open and builder.panel.title.text.contains("Crafting"), "empty workbench")
 	builder.close()
 	await frames(3)
 	var wall := site_at(Piece.WALL, BASE + Vector3(6, 0, 0))
@@ -225,7 +225,7 @@ func run() -> void:
 	builder.interaction._enter(car.get_node("DriverSeat"))
 	await frames(10)
 	key(KEY_B)
-	check(not builder.panel.visible and not shop.contains_vehicle(car), "outside, driving")
+	check(not builder.panel.is_open and not shop.contains_vehicle(car), "outside, driving")
 	for i in 135:
 		car.linear_velocity = Vector3(0, car.linear_velocity.y, -5)
 		await physics_frame

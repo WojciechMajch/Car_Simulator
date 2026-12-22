@@ -378,9 +378,13 @@ func check_selling(yards: Array[Junkyard], kit: PlayerEquipment, interaction: Ve
 		var all_button := panel._sell_list.get_node_or_null(^"SellAllScrap") as Button
 		check(all_button != null and not all_button.disabled and all_button.text.contains("24")
 			and all_button.text.contains(PlayerWallet.format(unit * 24)), "%s offers Sell all scrap (24 for %s)" % [name, PlayerWallet.format(unit * 24)])
-		var spins: Array[Node] = panel._sell_list.find_children("*", "SpinBox", true, false)
-		check(spins.size() == 2 and (spins[0] as SpinBox).max_value == 24 and (spins[1] as SpinBox).max_value == 2,
-			"%s amount selection up to what is held (24 scrap, 2 plugs)" % name)
+		panel.request_sell(plug, 1)
+		check(panel._amount.max_value == 2, "%s dialog offers both plugs" % name)
+		panel.request_sell(scrap, 1)
+		check(panel._amount.visible and panel._amount.max_value == 24, "%s dialog offers all 24 scrap" % name)
+		panel._amount.value = 5
+		check(panel.pending_total() == unit * 5 and wallet.balance == 1000, "%s slider sets the amount, nothing sold yet" % name)
+		panel.cancel()
 		# Asking shows price per item and total; nothing changes yet.
 		var question: String = panel.request_sell(scrap, 7)
 		check(question.contains("7 × Metal Scrap") and question.contains(PlayerWallet.format(unit) + " each")

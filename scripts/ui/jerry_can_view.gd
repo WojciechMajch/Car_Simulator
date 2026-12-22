@@ -14,4 +14,4 @@ func set_fuel_liters(fuel_liters: float, capacity_liters: float) -> void:
 	if not is_instance_valid(fill_label):
 		return
 	var percent: int = roundi(fuel_liters / capacity_liters * 100.0)
-	fill_label.text = "Jerry Can - %d%% - %.1f L" % [percent, fuel_liters]
+	fill_label.text = "%d%%  ·  %.1f L" % [percent, fuel_liters]

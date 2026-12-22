@@ -13,24 +13,20 @@ var title := Label.new()
 var status := Label.new()
 var notice := Label.new()
 var frame := PanelContainer.new()
+var is_open := false
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(frame)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("161918fa")
-	style.border_color = Color("a58661")
-	style.set_border_width_all(2)
-	style.set_content_margin_all(15)
-	frame.add_theme_stylebox_override("panel", style)
 	var column := VBoxContainer.new()
 	frame.add_child(column)
 	column.add_theme_constant_override("separation", 9)
 	column.add_child(title)
-	title.add_theme_color_override("font_color", Color("e0b17c"))
-	title.add_theme_font_size_override("font_size", 22)
+	title.theme_type_variation = &"TitleLabel"
+	column.add_child(HSeparator.new())
+	status.theme_type_variation = &"HintLabel"
 	column.add_child(status)
 	var scroll := ScrollContainer.new()
 	column.add_child(scroll)
@@ -39,10 +35,7 @@ func _ready() -> void:
 	scroll.add_child(rows)
 	rows.size_flags_horizontal = SIZE_EXPAND_FILL
 	column.add_child(notice)
-	notice.add_theme_color_override("font_color", Color("e1d7bc"))
-	var close := _button("Close    [Esc]")
-	column.add_child(close)
-	close.pressed.connect(dismissed.emit)
+	column.add_child(UiKit.close_row(dismissed.emit))
 	resized.connect(func():
 		scroll.custom_minimum_size = Vector2(minf(498, size.x - 42), clampf(size.y - 202, 74, 340)))
 	hide()
@@ -54,14 +47,6 @@ func _button(text: String) -> Button:
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size.y = 42
-	button.add_theme_font_size_override("font_size", 15)
-	for state in ["normal", "hover", "pressed"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color("262923") if state == "normal" else Color("42392c")
-		style.border_color = Color("737366") if state == "normal" else Color("e0b17c")
-		style.set_border_width_all(1)
-		style.set_content_margin_all(7)
-		button.add_theme_stylebox_override(state, style)
 	return button
 
 
@@ -72,11 +57,22 @@ func reset(heading: String, hint: String) -> void:
 	title.text = heading
 	status.text = hint
 	notice.text = ""
-	show()
+	is_open = true
+	UiKit.fade(self, true)
+
+
+func close() -> void:
+	if is_open:
+		is_open = false
+		UiKit.fade(self, false)
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(get_theme_color(&"dark", &"UI"), UiKit.SHADE_ALPHA))
 
 
 func catalog(bag: PlayerInventory) -> void:
-	reset("CONSTRUCTION", "Metal Scrap carried   %d" % bag.count_of(ConstructionSite.SCRAP))
+	reset("Construction", "Metal Scrap carried   %d" % bag.count_of(ConstructionSite.SCRAP))
 	for i in ConstructionSite.NAMES.size():
 		var label: String = ConstructionSite.NAMES[i]
 		var button := _button("  %s    ·    %d Metal Scrap\n  %s" % [label, ConstructionSite.COST[i], ConstructionSite.DESCRIPTIONS[i]])
@@ -87,7 +83,7 @@ func catalog(bag: PlayerInventory) -> void:
 
 
 func workbench() -> void:
-	reset("WORKBENCH   /   CRAFTING", "Available recipes")
+	reset("Workbench  ·  Crafting", "Available recipes")
 	var empty := Label.new()
 	empty.text = "No recipes available"
 	empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -96,7 +92,7 @@ func workbench() -> void:
 
 
 func garage(car: Node3D, message: String) -> void:
-	reset("WORKSHOP   /   VEHICLE PARTS", "Drive one vehicle fully into the bay.")
+	reset("Workshop  ·  Vehicle parts", "Drive one vehicle fully into the bay.")
 	if car == null:
 		notice.text = message
 		return
@@ -109,13 +105,18 @@ func garage(car: Node3D, message: String) -> void:
 		var fitted := state.has_part(slot.id)
 		var action := "Remove   %d%%" % roundi(state.get_condition(slot.id)) if fitted else "Install from inventory"
 		var button := _button("%s    ·    %s" % [slot.get_display_name(), action])
+		button.icon = slot.item.icon if slot.item != null else null
+		button.add_theme_constant_override("icon_max_width", 28)
+		var condition := state.get_condition(slot.id) if fitted else -1.0
+		button.tooltip_text = UiKit.tooltip(slot.get_display_name(), condition,
+			UiKit.value_text(slot.item, {"condition": condition} if fitted else {}) if slot.item != null else "")
 		button.pressed.connect(service_requested.emit.bind(slot.id))
 		rows.add_child(button)
 	notice.text = message
 
 
 func attachments(rig: VehicleAttachments) -> void:
-	reset("WORKSHOP   /   ATTACHMENTS", "Parked   ·   %s" % rig.car.name)
+	reset("Workshop  ·  Attachments", "Parked   ·   %s" % rig.car.name)
 	var titles := ["Armor Plates", "Mounted Flamethrower", "Explosive Spears", "Front Ram"]
 	var ids := [0, VehicleAttachments.Mount.BURNER, VehicleAttachments.Mount.RACK, VehicleAttachments.Mount.RAM]
 	var detail := ["Only missing plates   ·   %d / 6 fitted" % rig.armor.size(), "Fill with a Jerry Can after assembly",

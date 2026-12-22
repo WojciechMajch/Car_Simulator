@@ -132,16 +132,8 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	var panel: TrunkInventoryPanel = kit._trunk_panel
-	var columns: int = mini(trunk.inventory.slot_count, panel.TRUNK_COLUMNS)
-	var rows: int = ceili(float(trunk.inventory.slot_count) / panel.TRUNK_COLUMNS)
-	var grid_height: float = rows * panel.SLOT_SIZE + (rows - 1) * panel.GAP
-	var player_width: float = 5 * (panel.SLOT_SIZE + panel.GAP) - panel.GAP
-	var left: float = (panel.size.x - player_width - 90.0 - (columns * (panel.SLOT_SIZE + panel.GAP) - panel.GAP)) * 0.5
-	var top: float = (panel.size.y - grid_height - 50.0) * 0.5
-	var player_slot := func(index: int) -> Vector2:
-		return Vector2(left + index * (panel.SLOT_SIZE + panel.GAP) + 29.0, top + (grid_height - panel.SLOT_SIZE) * 0.5 + 29.0)
-	var trunk_slot := func(index: int) -> Vector2:
-		return Vector2(left + player_width + 90.0 + index * (panel.SLOT_SIZE + panel.GAP) + 29.0, top + 29.0)
+	var player_slot := func(index: int) -> Vector2: return panel.slot_rect(false, index).get_center()
+	var trunk_slot := func(index: int) -> Vector2: return panel.slot_rect(true, index).get_center()
 	_click(panel, MOUSE_BUTTON_RIGHT, true, player_slot.call(0))
 	_click(panel, MOUSE_BUTTON_RIGHT, false, trunk_slot.call(1))
 	check(inventory.count_at(0) == 4 and trunk.inventory.count_at(1) == 5, "right-drag splits half into the trunk (9 -> 4 + 5)")
@@ -150,7 +142,15 @@ func run() -> void:
 	check(inventory.count_at(0) == 9 and trunk.inventory.item_at(1) == null, "drag onto the same item merges back")
 	_click(panel, MOUSE_BUTTON_LEFT, true, player_slot.call(0), true)
 	check(inventory.item_at(0) == null and trunk.inventory.count_at(0) == 9, "shift-click moves the whole stack")
-	interaction._unhandled_input(shift_e)
+	check(panel._get_tooltip(trunk_slot.call(0)).begins_with("Metal Scrap"), "hovering a slot names the item")
+	var escape := InputEventKey.new()
+	escape.physical_keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape)
+	check(not kit.is_trunk_open(), "Esc closes the trunk")
+	for i in 20:
+		await process_frame
+	check(not panel.visible, "closed trunk fades out")
 
 	# Hotbar shows the count.
 	check(kit._hud.inventory == inventory and inventory.count_at(0) == 0, "hotbar reads the inventory counts")

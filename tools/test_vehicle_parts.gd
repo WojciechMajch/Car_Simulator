@@ -167,7 +167,7 @@ func run() -> void:
 	var filter_meshes: Array[Node] = car.find_child("EngineMount", true, false).find_children("*", "MeshInstance3D", true, false).filter(
 		func(node: Node) -> bool: return String(node.name).matchn("oil_filter*"))
 	check(not filter_meshes.is_empty() and (filter_meshes[0] as MeshInstance3D).material_overlay == null, "closed hood: nothing glows")
-	check(not interaction._parts_panel.visible, "closed hood: no parts panel")
+	check(not interaction._parts_panel.is_open, "closed hood: no parts panel")
 	Input.action_press(&"interact")
 	interaction._unhandled_input(press)
 	await frames(int(service.remove_seconds * 60.0) + 6)
@@ -183,7 +183,7 @@ func run() -> void:
 	aim.call(&"oil_filter")
 	await frames(2)
 	interaction._update_offered_seat()
-	check(interaction.prompt_label.text.contains("Hold F to remove Oil Filter") and interaction._parts_panel.visible,
+	check(interaction.prompt_label.text.contains("Hold F to remove Oil Filter") and interaction._parts_panel.is_open,
 		"open hood: target, prompt and panel back")
 	Input.action_press(&"interact")
 	interaction._unhandled_input(press)
@@ -270,7 +270,7 @@ func run() -> void:
 	hood.toggle()
 	await frames(2)
 	interaction._update_offered_seat()
-	check(not interaction._parts_panel.visible or interaction._parts_panel.state == null, "parts panel hides with closed hoods")
+	check(not interaction._parts_panel.is_open or interaction._parts_panel.state == null, "parts panel hides with closed hoods")
 
 	# --- Empty slots are easy to see ----------------------------------------------
 	var ghost_mesh := car.find_child("EngineMount", true, false).find_child("spark_plug_2", true, false) as MeshInstance3D
@@ -325,7 +325,7 @@ func run() -> void:
 	check(oil_mesh.material_overlay == rig._worn and radiator_mesh.material_overlay == rig._bad, "worn parts marked yellow, very worn red")
 	# Panel rows: clicking one highlights its slot in the bay.
 	var panel: VehiclePartsPanel = interaction._parts_panel
-	check(panel.visible and panel.state == state, "panel shows this car")
+	check(panel.is_open and panel.state == state, "panel shows this car")
 	var row_index: int = state.get_slots().find(state.get_slot(&"oil_filter"))
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT

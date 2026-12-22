@@ -1,0 +1,5 @@
+- [x] 1.1 Shared slots, tooltips, fade and close row in `UiKit`
+- [x] 1.2 Trunk panel
+- [x] 1.3 Shop with tabs, cards and dialog
+- [x] 1.4 Engine parts panel and construction menus
+- [x] 1.5 Tests adapted, screenshots (`tools/render_menus.gd`)

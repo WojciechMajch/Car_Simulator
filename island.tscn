@@ -28,6 +28,8 @@
 [ext_resource type="Resource" path="res://resources/loot/wreck_loot.tres" id="wreck_loot"]
 
 [ext_resource type="Script" path="res://scripts/building/construction.gd" id="construction"]
+[ext_resource type="Script" path="res://scripts/ui/interaction_prompt.gd" id="ui_prompt"]
+[ext_resource type="Script" path="res://scripts/ui/message_toasts.gd" id="ui_toasts"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.35
@@ -106,6 +108,7 @@ build_in_editor = false
 [node name="ScrapSpawns" parent="IslandWorld" unique_id=2024031615 instance=ExtResource("scrap_spawns")]
 
 [node name="Dashboard" type="CanvasLayer" parent="." unique_id=575582670]
+layer = 3
 
 [node name="Instruments" type="Control" parent="Dashboard" unique_id=1974083092]
 visible = false
@@ -131,37 +134,14 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="PromptLabel" type="Label" parent="Dashboard/Interaction" unique_id=941041]
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -240.0
-offset_top = -96.0
-offset_right = 240.0
-offset_bottom = -64.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_font_sizes/font_size = 22
-horizontal_alignment = 1
+layout_mode = 3
+mouse_filter = 2
+script = ExtResource("ui_prompt")
 
 [node name="MessageLabel" type="Label" parent="Dashboard/Interaction" unique_id=941042]
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -320.0
-offset_top = -136.0
-offset_right = 320.0
-offset_bottom = -104.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_colors/font_color = Color(1, 0.72, 0.55, 1)
-theme_override_font_sizes/font_size = 20
-horizontal_alignment = 1
+layout_mode = 3
+mouse_filter = 2
+script = ExtResource("ui_toasts")
 
 [node name="Rancher" parent="." unique_id=1552428991 instance=ExtResource("19_rancher")]
 transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, -3167.4343, 38.272568, 55.382507)
