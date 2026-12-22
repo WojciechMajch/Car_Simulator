@@ -1,10 +1,26 @@
 class_name IslandHighway
 extends Node3D
-## Guardrails and debris along the graded concrete loop.
+## Dresses the abandoned highway and its paved spurs: the broken lane markings, the
+## cracks, the damaged guardrails and the debris.
+##
+## The road surface itself belongs to `IslandRoads`, its bench to
+## `IslandHeightfield`, and the ruins beside it to `IslandPois`.
 
 var heightfield: IslandHeightfield
 
 @export var world_seed: int = 424242
+
+@export_group("Markings")
+var marking_width: float = 0.18
+var dash_length: float = 3.4
+var dash_gap: float = 9.0
+## Chance that a dash is missing, as a stand-in for worn and broken paint.
+@export_range(0.0, 0.9) var missing_dash_chance: float = 0.28
+## Height of the paint above the ground, in metres. Low enough to read as paint,
+## high enough to stay clear of the asphalt ribbon under it.
+var marking_lift: float = 0.08
+## Distance at which the paint is no longer drawn, in metres.
+var marking_range: float = 700.0
 
 @export_group("Guardrail")
 var rail_height: float = 0.78
@@ -27,16 +43,24 @@ var rail_end_length: float = 3.0
 
 @export_group("Debris")
 var debris_count: int = 110
+## Cracks per kilometre of asphalt.
+var crack_density: float = 23.0
 
 @export_group("Look")
+var marking_color: Color = Color(0.96, 0.94, 0.86)
 var rail_color: Color = Color(0.8, 0.76, 0.68)
 var concrete_color: Color = Color(0.84, 0.79, 0.7)
+var dark_color: Color = Color(0.05, 0.05, 0.07)
 var rock_color: Color = Color(0.7, 0.46, 0.36)
 
 var _rng := RandomNumberGenerator.new()
 var _road: Dictionary = {}
+## The asphalt to paint, from `IslandRoads.paved_runs`.
+var paved_runs: Array[Dictionary] = []
 var prop_exclusions: Array[Vector3] = []
 
+var _marking: Material
+var _dark: Material
 var _rail: Material
 var _concrete: Material
 var _rock: Material
@@ -66,8 +90,18 @@ func build(field: IslandHeightfield) -> void:
 	_build_guardrails(points, width)
 	_build_debris(points, width)
 
+	# Paint has its own generator: the rails and debris, which have collision,
+	# stay where they are when the markings change.
+	_rng.seed = world_seed + 1
+	for run: Dictionary in paved_runs:
+		_build_centre_line(run["points"])
+		_build_edge_lines(run["points"], run["width"])
+		_build_cracks(run["points"], run["width"])
+
 
 func _init_materials() -> void:
+	_marking = _make_material(marking_color, 0.85)
+	_dark = _make_material(dark_color, 1.0)
 	_rail = _make_material(rail_color, 0.6, true)
 	_concrete = _make_material(concrete_color, 0.95)
 	_rock = _make_material(rock_color, 0.98)
@@ -76,6 +110,74 @@ func _init_materials() -> void:
 ## A toon-shaded prop material (see `IslandMaterials.prop`).
 func _make_material(color: Color, roughness: float, metallic: bool = false) -> Material:
 	return IslandMaterials.prop(color, roughness, 0.55 if metallic else 0.0)
+
+
+func _build_centre_line(points: PackedVector3Array) -> void:
+	_add_dashes(points, 0.0, dash_length, dash_gap, marking_width, _marking, missing_dash_chance)
+
+
+func _build_edge_lines(points: PackedVector3Array, width: float) -> void:
+	var offset := width * 0.5 - 1.1
+	for side: float in [-1.0, 1.0]:
+		_add_dashes(points, side * offset, 11.0, 1.6, marking_width * 0.9, _marking, 0.32)
+
+
+## Walks the road and lays short painted strips, skipping some so the line reads
+## as worn and broken rather than freshly stencilled.
+func _add_dashes(
+	points: PackedVector3Array,
+	offset: float,
+	dash: float,
+	gap: float,
+	width: float,
+	material: Material,
+	missing_chance: float
+) -> void:
+	var transforms: Array[Transform3D] = []
+	var period := dash + gap
+	var travelled := 0.0
+	var current_dash := -1
+	var dash_present := false
+
+	for index in range(points.size() - 1):
+		var a := points[index]
+		var b := points[index + 1]
+		var flat := Vector2(b.x - a.x, b.z - a.z)
+		var length := flat.length()
+		if length < 0.05:
+			continue
+
+		var direction := Vector3(flat.x, 0.0, flat.y) / length
+		var lateral := Vector3(-direction.z, 0.0, direction.x)
+		var local := 0.0
+		while local < length:
+			if fmod(travelled + local, period) < dash:
+				# A dash is laid as 1 m pieces, each pitched to the ground under
+				# it, so a long line follows a grade instead of a single flat bar
+				# whose ends dip into the asphalt. Whether paint is missing is
+				# decided once per dash, as before.
+				var dash_index := int(floor((travelled + local) / period))
+				if dash_index != current_dash:
+					current_dash = dash_index
+					dash_present = _rng.randf() >= missing_chance
+				if dash_present:
+					var center := a.lerp(b, local / length) + lateral * offset
+					var back := center - direction * 0.5
+					var front := center + direction * 0.5
+					back.y = heightfield.get_surface_height(back.x, back.z)
+					front.y = heightfield.get_surface_height(front.x, front.z)
+					center.y = maxf(back.y, front.y) + marking_lift
+					var pitch := atan2(front.y - back.y, 1.0)
+					var basis := Basis(Vector3.UP, atan2(direction.x, direction.z))
+					basis = basis * Basis(Vector3.RIGHT, -pitch)
+					transforms.append(Transform3D(basis, center))
+			local += 1.0
+
+		travelled += length
+
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(width, 0.02, 1.02)
+	_add_multimesh("Markings%d" % int(offset * 10.0), mesh, material, transforms, marking_range)
 
 
 ## Guardrails stand only where a car needs them: beside a drop of more than
@@ -246,6 +348,29 @@ func _rail_plan(points: PackedVector3Array, width: float, side: float) -> Array[
 	return keep
 
 
+func _build_cracks(points: PackedVector3Array, width: float) -> void:
+	var transforms: Array[Transform3D] = []
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(1.0, 0.02, 0.14)
+
+	var length := road_length(points)
+	for index in roundi(length * 0.001 * crack_density):
+		var t := _rng.randf_range(0.02, 0.96)
+		var position := _point_at(points, t)
+		var direction := _direction_at(points, t)
+		var lateral := Vector3(-direction.z, 0.0, direction.x)
+		var offset := _rng.randf_range(-width * 0.42, width * 0.42)
+		position += lateral * offset
+		position.y = heightfield.get_surface_height(position.x, position.z) + marking_lift + 0.006
+		var yaw := atan2(direction.x, direction.z) + _rng.randf_range(-0.6, 0.6)
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(
+			_rng.randf_range(1.2, 5.0), 1.0, _rng.randf_range(0.7, 1.6)
+		))
+		transforms.append(Transform3D(basis, position))
+
+	_add_multimesh("Cracks", mesh, _dark, transforms, marking_range)
+
+
 func _build_debris(points: PackedVector3Array, width: float) -> void:
 	var rubble := SphereMesh.new()
 	rubble.radius = 0.55
@@ -289,6 +414,13 @@ func _build_debris(points: PackedVector3Array, width: float) -> void:
 	IslandCollision.add_trimesh(self, "DebrisCollision", debris_triangles)
 
 
+func road_length(points: PackedVector3Array) -> float:
+	var total := 0.0
+	for index in points.size() - 1:
+		total += points[index].distance_to(points[index + 1])
+	return total
+
+
 func _point_at(points: PackedVector3Array, t: float) -> Vector3:
 	if points.is_empty():
 		return Vector3.ZERO
@@ -315,7 +447,8 @@ func _add_multimesh(
 	node_name: String,
 	mesh: Mesh,
 	material: Material,
-	transforms: Array[Transform3D]
+	transforms: Array[Transform3D],
+	view_range: float = 1180.0
 ) -> void:
 	if transforms.is_empty():
 		return
@@ -327,10 +460,10 @@ func _add_multimesh(
 			cells[key] = []
 		cells[key].append(pose)
 	for key: Vector2i in cells:
-		_emit_cell(node_name, mesh, material, cells[key], Vector3(key.x * 400 + 200, 0, key.y * 400 + 200))
+		_emit_cell(node_name, mesh, material, cells[key], Vector3(key.x * 400 + 200, 0, key.y * 400 + 200), view_range)
 
 
-func _emit_cell(node_name: String, mesh: Mesh, material: Material, transforms: Array, center: Vector3) -> void:
+func _emit_cell(node_name: String, mesh: Mesh, material: Material, transforms: Array, center: Vector3, view_range: float) -> void:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
@@ -341,7 +474,7 @@ func _emit_cell(node_name: String, mesh: Mesh, material: Material, transforms: A
 	var instance := MultiMeshInstance3D.new()
 	instance.name = node_name
 	instance.position = center
-	instance.visibility_range_end = 1180
+	instance.visibility_range_end = view_range
 	instance.multimesh = multimesh
 	instance.material_override = material
 	add_child(instance)

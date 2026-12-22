@@ -254,6 +254,7 @@ func _build_roads() -> void:
 func _build_highway() -> void:
 	_highway = IslandHighway.new()
 	_highway.name = "Highway"
+	_highway.paved_runs = (get_node(^"Roads") as IslandRoads).paved_runs
 	add_child(_highway)
 	_highway.build(heightfield)
 

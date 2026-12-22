@@ -8,7 +8,7 @@ extends RefCounted
 ## still builds without them.
 
 const TERRAIN := "res://resources/materials/island_terrain.tres"
-const ROAD_CONCRETE := "res://resources/materials/road_concrete.tres"
+const ROAD_ASPHALT := "res://resources/materials/road_asphalt.tres"
 const ROAD_GRAVEL := "res://resources/materials/road_gravel.tres"
 const ROAD_DIRT := "res://resources/materials/road_dirt.tres"
 const ROAD_RUT := "res://resources/materials/road_rut.tres"
