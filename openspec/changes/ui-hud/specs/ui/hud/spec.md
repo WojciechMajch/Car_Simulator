@@ -2,7 +2,7 @@
 
 ### Requirement: Controls panel
 
-The HUD SHALL list the actions possible right now with their keys. Keys SHALL be read from the InputMap, and an action the panel does not know SHALL still be listed.
+The HUD SHALL list the most important actions possible right now with their keys. Keys SHALL be read from the InputMap, and an action the panel does not know SHALL still be listed.
 
 #### Scenario: Engine off
 - **WHEN** the player sits in a car with the engine off

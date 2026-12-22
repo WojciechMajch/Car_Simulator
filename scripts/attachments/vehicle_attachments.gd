@@ -36,10 +36,6 @@ func has_weapons() -> bool:
 	return fitted(Mount.BURNER) or fitted(Mount.RACK)
 
 
-func has_both_weapons() -> bool:
-	return fitted(Mount.BURNER) and fitted(Mount.RACK)
-
-
 func fitted(id: int) -> bool:
 	return models.has(id) and not plans.has(id)
 

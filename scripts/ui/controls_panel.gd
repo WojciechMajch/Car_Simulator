@@ -1,8 +1,8 @@
 class_name ControlsPanel
 extends PanelContainer
-## Key hints in the bottom-left corner: what the player can do right now, in
-## the car or on foot. Keys come from the InputMap, never from this file. An
-## action nobody listed here still shows up under its own name.
+## Key hints in the bottom-left corner: only the most important things the
+## player can do right now, in the car or on foot. Keys come from the InputMap,
+## never from this file. An action unknown here shows up under its own name.
 ##
 ## H folds the panel down to a single line. It starts open the first time the
 ## player gets into a car and folded afterwards, then keeps the player's choice.
@@ -15,6 +15,7 @@ const KEYS_ON_FOOT: float = 130.0
 const KEYS_IN_CAR: float = 76.0
 ## Changes worth showing even while folded.
 const IMPORTANT: Array[StringName] = [&"engine_start_stop", &"tow_vehicle"]
+## Every action known here. Only those added in the _rows functions are shown.
 const VEHICLE_ACTIONS: Array[StringName] = [
 	&"engine_start_stop", &"accelerate", &"reverse", &"steer_left", &"steer_right", &"handbrake", &"clutch",
 	&"shift_up", &"shift_down", &"toggle_acceleration_mode", &"tow_vehicle", &"reset_vehicle",
@@ -130,7 +131,6 @@ func rows() -> Array[Dictionary]:
 		_vehicle_rows(result)
 	else:
 		_foot_rows(result)
-	_add(result, [&"quit_game"], "Quit game")
 	_add(result, [TOGGLE], "Hide controls" if expanded else "Controls")
 	return result
 
@@ -146,26 +146,15 @@ func _vehicle_rows(result: Array[Dictionary]) -> void:
 			_add(result, [&"accelerate", &"reverse"], "Brake / reverse" if backwards else "Throttle / brake")
 		else:
 			_add(result, [&"accelerate" if backwards else &"reverse"], "Brake")
-		_add(result, [&"steer_left", &"steer_right"], "Steer")
 		_add(result, [&"handbrake"], "Handbrake")
 		# Every car has a manual gearbox so far; one without gears to pick has no transmission.
 		if drivetrain.transmission != null:
 			_add(result, [&"clutch"], "Clutch, hold to shift")
 			_add(result, [&"shift_up", &"shift_down"], "Shift up / down")
-		_add(result, [&"toggle_acceleration_mode"],
-			"Hard acceleration" if drivetrain.is_light_acceleration() else "Light acceleration")
-		# Untyped on purpose: naming VehicleAttachments here closes a load cycle
-		# through ConstructionSite's preloaded items, and no item script compiles.
-		var rig: Node = car.get_node_or_null(^"Attachments")
-		if rig != null and rig.call(&"has_weapons"):
-			_add(result, [&"weapon_fire"], "Fire")
-			if rig.call(&"has_both_weapons"):
-				_add(result, [&"inventory_previous", &"inventory_next"], "Switch weapon")
 		if interaction.get_towed_vehicle() != null:
 			_add(result, [&"tow_vehicle"], "Detach tow bar")
 		elif interaction.prompt_label.offers("T"):
 			_add(result, [&"tow_vehicle"], "Tow vehicle")
-		_add(result, [&"reset_vehicle"], "Reset car")
 	_add_unlisted(result, false)
 	if interaction.get_occupied_seat().get_speed_kmh() <= interaction.max_exit_speed_kmh:
 		_add(result, [&"interact"], "Exit vehicle")
@@ -174,21 +163,12 @@ func _vehicle_rows(result: Array[Dictionary]) -> void:
 func _foot_rows(result: Array[Dictionary]) -> void:
 	_add(result, [&"walk_forward", &"walk_left", &"walk_backward", &"walk_right"], "Move")
 	_add(result, [&"foot_run"], "Run")
-	_add(result, [&"foot_jump"], "Jump")
-	if interaction.prompt_label.offers("F"):
-		_add(result, [&"interact"], "Interact")
-	if interaction.prompt_label.offers("E") or interaction.prompt_label.offers("Shift + E"):
-		_add(result, [&"trunk_interact"], "Open / use")
 	var equipment: PlayerEquipment = interaction.get_equipment()
 	if equipment != null:
 		var gun := equipment.equipped_item as RevolverController
-		if gun != null:
-			_add(result, [&"weapon_fire"], "Fire")
-			_add(result, [&"weapon_aim"], "Aim")
-			if gun.rounds() < gun.definition.capacity:
-				_add(result, [&"weapon_reload"], "Reload")
+		if gun != null and gun.rounds() < gun.definition.capacity:
+			_add(result, [&"weapon_reload"], "Reload")
 		_add(result, PlayerEquipment.SLOT_ACTIONS, "Hotbar")
-		_add(result, [&"inventory_previous", &"inventory_next"], "Next / previous item")
 	_add_unlisted(result, true)
 
 

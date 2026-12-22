@@ -66,7 +66,7 @@ func run() -> void:
 
 	# --- On foot ---------------------------------------------------------------
 	check(not panel.expanded, "folded before the first ride")
-	for action: StringName in [&"walk_forward", &"walk_left", &"foot_run", &"foot_jump", &"inventory_1", &"inventory_next"]:
+	for action: StringName in [&"walk_forward", &"walk_left", &"foot_run", &"inventory_1"]:
 		check(actions().has(action), "%s listed on foot" % action)
 	for action: StringName in ControlsPanel.VEHICLE_ACTIONS:
 		check(not actions().has(action), "%s not listed on foot" % action)
@@ -88,10 +88,11 @@ func run() -> void:
 	drivetrain.engine.set_running(true)
 	await frames(10)
 	check(row_of(&"engine_start_stop")["text"] == "Stop engine", "engine on: stop offered")
-	for action: StringName in ControlsPanel.VEHICLE_ACTIONS:
-		if action != &"tow_vehicle":
-			check(actions().has(action), "%s listed in the car" % action)
-			check(row_of(action)["keys"].has(UiKit.key_name(action)), "%s shows its key" % action)
+	for action: StringName in [&"accelerate", &"reverse", &"handbrake", &"clutch", &"shift_up", &"shift_down"]:
+		check(actions().has(action), "%s listed in the car" % action)
+		check(row_of(action).get("keys", []).has(UiKit.key_name(action)), "%s shows its key" % action)
+	for action: StringName in [&"steer_left", &"toggle_acceleration_mode", &"reset_vehicle", &"quit_game"]:
+		check(not actions().has(action), "%s left out, only the essentials" % action)
 	check(not actions().has(&"tow_vehicle"), "towing only with a car in reach")
 	check(actions().has(&"interact"), "standing still: exit offered")
 	check(not actions().has(&"walk_forward"), "no walking in the car")
