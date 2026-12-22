@@ -24,6 +24,10 @@ window/stretch/aspect="expand"
 
 import/blender/enabled=false
 
+[gui]
+
+theme/custom="res://resources/ui/game_theme.tres"
+
 [input]
 
 accelerate={
