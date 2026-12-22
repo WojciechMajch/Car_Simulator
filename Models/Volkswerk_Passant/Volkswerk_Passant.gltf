@@ -18,7 +18,8 @@
 				7,
 				8,
 				9,
-				10
+				10,
+				11
 			]
 		}
 	],
@@ -76,16 +77,41 @@
 		},
 		{
 			"mesh":4,
-			"name":"Cylinder",
+			"name":"Gear",
 			"rotation":[
 				0,
 				0,
-				-0.7071068286895752,
-				0.7071068286895752
+				-0.70710688829422,
+				0.7071067094802856
+			],
+			"scale":[
+				0.9046358466148376,
+				0.9046358466148376,
+				0.9046357274055481
 			],
 			"translation":[
-				3.9821784496307373,
+				2.992809295654297,
+				-0.1908441185951233,
+				0
+			]
+		},
+		{
+			"mesh":4,
+			"name":"Gear.001",
+			"rotation":[
 				0,
+				0,
+				-0.70710688829422,
+				0.7071067094802856
+			],
+			"scale":[
+				0.9046358466148376,
+				0.9046358466148376,
+				0.9046357274055481
+			],
+			"translation":[
+				-3.1241414546966553,
+				-0.20707052946090698,
 				0
 			]
 		},
@@ -206,7 +232,7 @@
 		},
 		{
 			"doubleSided":true,
-			"name":"Material.003",
+			"name":"Material.005",
 			"pbrMetallicRoughness":{
 				"baseColorTexture":{
 					"index":4
@@ -285,7 +311,7 @@
 			]
 		},
 		{
-			"name":"Cylinder.002",
+			"name":"Gear",
 			"primitives":[
 				{
 					"attributes":{
@@ -376,8 +402,8 @@
 		},
 		{
 			"mimeType":"image/png",
-			"name":"logo Base Color",
-			"uri":"textures/logo%20Base%20Color.png"
+			"name":"Gear Base Color",
+			"uri":"textures/Gear%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
@@ -525,35 +551,35 @@
 		{
 			"bufferView":16,
 			"componentType":5126,
-			"count":296,
+			"count":1272,
 			"max":[
-				0.2866833209991455,
-				-0.9732841849327087,
-				0.09955864399671555
+				0.11778414249420166,
+				0.008128996007144451,
+				0.11778414249420166
 			],
 			"min":[
-				0.08756588399410248,
-				-0.9963249564170837,
-				-0.09955864399671555
+				-0.11778414249420166,
+				-0.00843212753534317,
+				-0.11778414249420166
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":17,
 			"componentType":5126,
-			"count":296,
+			"count":1272,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":18,
 			"componentType":5126,
-			"count":296,
+			"count":1272,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":19,
 			"componentType":5123,
-			"count":540,
+			"count":2676,
 			"type":"SCALAR"
 		},
 		{
@@ -724,74 +750,74 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":3552,
+			"byteLength":15264,
 			"byteOffset":82300,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":3552,
-			"byteOffset":85852,
+			"byteLength":15264,
+			"byteOffset":97564,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2368,
-			"byteOffset":89404,
+			"byteLength":10176,
+			"byteOffset":112828,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":1080,
-			"byteOffset":91772,
+			"byteLength":5352,
+			"byteOffset":123004,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":408,
-			"byteOffset":92852,
+			"byteOffset":128356,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":408,
-			"byteOffset":93260,
+			"byteOffset":128764,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":272,
-			"byteOffset":93668,
+			"byteOffset":129172,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":96,
-			"byteOffset":93940,
+			"byteOffset":129444,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":33024,
-			"byteOffset":94036,
+			"byteOffset":129540,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":33024,
-			"byteOffset":127060,
+			"byteOffset":162564,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":22016,
-			"byteOffset":160084,
+			"byteOffset":195588,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":9960,
-			"byteOffset":182100,
+			"byteOffset":217604,
 			"target":34963
 		}
 	],
@@ -803,7 +829,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":192060,
+			"byteLength":227564,
 			"uri":"Volkswerk_Passant.bin"
 		}
 	]

@@ -22,7 +22,8 @@
 				11,
 				12,
 				13,
-				14
+				14,
+				15
 			]
 		}
 	],
@@ -99,21 +100,6 @@
 		},
 		{
 			"mesh":5,
-			"name":"Cylinder",
-			"rotation":[
-				0,
-				0,
-				-0.7071068286895752,
-				0.7071068286895752
-			],
-			"translation":[
-				3.662929058074951,
-				0,
-				0
-			]
-		},
-		{
-			"mesh":6,
 			"name":"Cylinder.001",
 			"rotation":[
 				0,
@@ -128,7 +114,7 @@
 			]
 		},
 		{
-			"mesh":6,
+			"mesh":5,
 			"name":"Cylinder.002",
 			"rotation":[
 				0,
@@ -140,6 +126,46 @@
 				4.256800174713135,
 				0,
 				-1.5743939876556396
+			]
+		},
+		{
+			"mesh":6,
+			"name":"Gear",
+			"rotation":[
+				0,
+				0,
+				-0.70710688829422,
+				0.7071067094802856
+			],
+			"scale":[
+				0.9046358466148376,
+				0.9046358466148376,
+				0.9046357274055481
+			],
+			"translation":[
+				2.319453239440918,
+				-0.13235421478748322,
+				0
+			]
+		},
+		{
+			"mesh":6,
+			"name":"Gear.001",
+			"rotation":[
+				0,
+				0,
+				-0.70710688829422,
+				0.7071067094802856
+			],
+			"scale":[
+				0.9046358466148376,
+				0.9046358466148376,
+				0.9046357274055481
+			],
+			"translation":[
+				-2.4244704246520996,
+				-0.07486006617546082,
+				0
 			]
 		},
 		{
@@ -237,7 +263,7 @@
 		},
 		{
 			"doubleSided":true,
-			"name":"Material.005",
+			"name":"Material.003",
 			"pbrMetallicRoughness":{
 				"baseColorTexture":{
 					"index":2
@@ -248,7 +274,7 @@
 		},
 		{
 			"doubleSided":true,
-			"name":"Material.003",
+			"name":"Material.007",
 			"pbrMetallicRoughness":{
 				"baseColorTexture":{
 					"index":3
@@ -349,7 +375,7 @@
 			]
 		},
 		{
-			"name":"Cylinder.001",
+			"name":"Cylinder.002",
 			"primitives":[
 				{
 					"attributes":{
@@ -363,7 +389,7 @@
 			]
 		},
 		{
-			"name":"Cylinder.002",
+			"name":"Gear",
 			"primitives":[
 				{
 					"attributes":{
@@ -435,32 +461,32 @@
 		{
 			"mimeType":"image/png",
 			"name":"body Base Color",
-			"uri":"textures/body%20Base%20Color.png"
+			"uri":"body%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"rear_light Base Color",
-			"uri":"textures/rear_light%20Base%20Color.png"
-		},
-		{
-			"mimeType":"image/png",
-			"name":"logo Base Color",
-			"uri":"textures/logo%20Base%20Color.png"
+			"uri":"rear_light%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"light Base Color",
-			"uri":"textures/light%20Base%20Color.png"
+			"uri":"light%20Base%20Color.png"
+		},
+		{
+			"mimeType":"image/png",
+			"name":"Gear Base Color",
+			"uri":"Gear%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"hood Base Color",
-			"uri":"textures/hood%20Base%20Color.png"
+			"uri":"hood%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"wheel Base Color",
-			"uri":"textures/wheel%20Base%20Color.png"
+			"uri":"wheel%20Base%20Color.png"
 		}
 	],
 	"accessors":[
@@ -637,40 +663,6 @@
 		{
 			"bufferView":20,
 			"componentType":5126,
-			"count":238,
-			"max":[
-				0.2126789689064026,
-				-1.313018560409546,
-				0.09104251861572266
-			],
-			"min":[
-				0.030593929812312126,
-				-1.3492404222488403,
-				-0.09104251861572266
-			],
-			"type":"VEC3"
-		},
-		{
-			"bufferView":21,
-			"componentType":5126,
-			"count":238,
-			"type":"VEC3"
-		},
-		{
-			"bufferView":22,
-			"componentType":5126,
-			"count":238,
-			"type":"VEC2"
-		},
-		{
-			"bufferView":23,
-			"componentType":5123,
-			"count":450,
-			"type":"SCALAR"
-		},
-		{
-			"bufferView":24,
-			"componentType":5126,
 			"count":192,
 			"max":[
 				0.21210569143295288,
@@ -685,21 +677,55 @@
 			"type":"VEC3"
 		},
 		{
-			"bufferView":25,
+			"bufferView":21,
 			"componentType":5126,
 			"count":192,
 			"type":"VEC3"
 		},
 		{
-			"bufferView":26,
+			"bufferView":22,
 			"componentType":5126,
 			"count":192,
 			"type":"VEC2"
 		},
 		{
-			"bufferView":27,
+			"bufferView":23,
 			"componentType":5123,
 			"count":372,
+			"type":"SCALAR"
+		},
+		{
+			"bufferView":24,
+			"componentType":5126,
+			"count":1272,
+			"max":[
+				0.11778414249420166,
+				0.008128996007144451,
+				0.11778414249420166
+			],
+			"min":[
+				-0.11778414249420166,
+				-0.00843212753534317,
+				-0.11778414249420166
+			],
+			"type":"VEC3"
+		},
+		{
+			"bufferView":25,
+			"componentType":5126,
+			"count":1272,
+			"type":"VEC3"
+		},
+		{
+			"bufferView":26,
+			"componentType":5126,
+			"count":1272,
+			"type":"VEC2"
+		},
+		{
+			"bufferView":27,
+			"componentType":5123,
+			"count":2676,
 			"type":"SCALAR"
 		},
 		{
@@ -894,98 +920,98 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":2856,
+			"byteLength":2304,
 			"byteOffset":51776,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":2856,
-			"byteOffset":54632,
-			"target":34962
-		},
-		{
-			"buffer":0,
-			"byteLength":1904,
-			"byteOffset":57488,
-			"target":34962
-		},
-		{
-			"buffer":0,
-			"byteLength":900,
-			"byteOffset":59392,
-			"target":34963
-		},
-		{
-			"buffer":0,
 			"byteLength":2304,
-			"byteOffset":60292,
-			"target":34962
-		},
-		{
-			"buffer":0,
-			"byteLength":2304,
-			"byteOffset":62596,
+			"byteOffset":54080,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":1536,
-			"byteOffset":64900,
+			"byteOffset":56384,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":744,
-			"byteOffset":66436,
+			"byteOffset":57920,
+			"target":34963
+		},
+		{
+			"buffer":0,
+			"byteLength":15264,
+			"byteOffset":58664,
+			"target":34962
+		},
+		{
+			"buffer":0,
+			"byteLength":15264,
+			"byteOffset":73928,
+			"target":34962
+		},
+		{
+			"buffer":0,
+			"byteLength":10176,
+			"byteOffset":89192,
+			"target":34962
+		},
+		{
+			"buffer":0,
+			"byteLength":5352,
+			"byteOffset":99368,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":288,
-			"byteOffset":67180,
+			"byteOffset":104720,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":288,
-			"byteOffset":67468,
+			"byteOffset":105008,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":192,
-			"byteOffset":67756,
+			"byteOffset":105296,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":72,
-			"byteOffset":67948,
+			"byteOffset":105488,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":34560,
-			"byteOffset":68020,
+			"byteOffset":105560,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":34560,
-			"byteOffset":102580,
+			"byteOffset":140120,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":23040,
-			"byteOffset":137140,
+			"byteOffset":174680,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":9960,
-			"byteOffset":160180,
+			"byteOffset":197720,
 			"target":34963
 		}
 	],
@@ -997,7 +1023,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":170140,
+			"byteLength":207680,
 			"uri":"Volkswerk_Billiard.bin"
 		}
 	]
