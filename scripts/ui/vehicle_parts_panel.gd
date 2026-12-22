@@ -5,11 +5,17 @@ extends Control
 ## the aimed slot is marked. Hovering or clicking a row (with a visible cursor)
 ## puts that slot in `focused`, which the engine bay highlights.
 
-const ROW: float = 22.0
-const WIDTH: float = 260.0
-const HEADER: float = 62.0
+const ROW: float = 23.0
+const WIDTH: float = 310.0
+const HEADER: float = 74.0
+const PADDING: float = 14.0
+## Below the money in the corner.
+const TOP: float = 96.0
 
 var state: VehiclePartsState
+var is_open: bool = false
+## What is drawn: the last car, still there while the panel fades out.
+var _shown: VehiclePartsState
 var aimed: StringName = &""
 ## Slot picked with the mouse: hovered, or pinned by a click.
 var focused: StringName = &""
@@ -35,11 +41,15 @@ func show_state(value: VehiclePartsState, aimed_slot: StringName) -> void:
 			state.changed.connect(_on_changed)
 	aimed = aimed_slot
 	focused = _hovered if not _hovered.is_empty() else _pinned
-	visible = state != null
-	if visible:
-		size = Vector2(WIDTH, HEADER + 8.0 + state.get_slots().size() * ROW)
+	if (state != null) != is_open:
+		is_open = state != null
+		UiKit.fade(self, is_open)
+	if is_open:
+		_shown = state
+		size = Vector2(WIDTH, HEADER + 10.0 + state.get_slots().size() * ROW)
 		var area: Vector2 = get_parent_area_size()
-		position = Vector2(area.x - WIDTH - 24.0, maxf(8.0, (area.y - size.y) * 0.5))
+		var margin: float = get_theme_constant(&"margin", &"UI")
+		position = Vector2(area.x - WIDTH - margin, maxf(margin, minf(maxf(TOP, (area.y - size.y) * 0.5), area.y - size.y - margin)))
 		queue_redraw()
 
 
@@ -79,61 +89,64 @@ func _process(_delta: float) -> void:
 		queue_redraw()
 
 
+func _get_tooltip(at_position: Vector2) -> String:
+	var id: StringName = slot_at(at_position)
+	if id.is_empty():
+		return ""
+	var slot: VehiclePartSlot = state.get_slot(id)
+	var fitted: bool = state.has_part(id)
+	var condition: float = state.get_condition(id) if fitted else -1.0
+	var worth: String = UiKit.value_text(slot.item, {"condition": condition} if fitted else {}) if slot.item != null else ""
+	return UiKit.tooltip(slot.get_display_name() + ("" if fitted else " (missing)"), condition, worth)
+
+
 func _draw() -> void:
-	if state == null:
+	if not is_instance_valid(_shown):
 		return
-	var font: Font = get_theme_default_font()
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.07, 0.07, 0.86))
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#737366"), false, 1.0)
-	draw_string(font, Vector2(12, 22), "ENGINE PARTS", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e0b17c"))
-	_draw_temperature(font, Vector2(12, 46))
+	var font: Font = get_theme_font(&"font", &"Label")
+	draw_style_box(get_theme_stylebox(&"panel", &"PanelContainer"), Rect2(Vector2.ZERO, size))
+	draw_string(get_theme_font(&"font", &"TitleLabel"), Vector2(PADDING, 32), "Engine parts", HORIZONTAL_ALIGNMENT_LEFT, -1,
+		get_theme_font_size(&"font_size", &"TitleLabel"), _ui(&"text"))
+	draw_line(Vector2(PADDING, 43), Vector2(size.x - PADDING, 43), _ui(&"rim"))
+	_draw_temperature(font, Vector2(PADDING, 63))
 	var y: float = HEADER
-	for slot: VehiclePartSlot in state.get_slots():
+	for slot: VehiclePartSlot in _shown.get_slots():
 		var row := Rect2(Vector2(6, y), Vector2(WIDTH - 12, ROW - 2))
 		if slot.id == focused:
-			draw_rect(row, Color(0.55, 0.85, 1.0, 0.2))
+			draw_style_box(get_theme_stylebox(&"panel", &"SlotTargetPanel"), row)
 		elif slot.id == aimed:
-			draw_rect(row, Color(0.88, 0.69, 0.49, 0.18))
-		draw_string(font, Vector2(12, y + 15), slot.get_display_name(), HORIZONTAL_ALIGNMENT_LEFT, 128, 13, Color("#e1d7bc"))
-		var bar := Rect2(Vector2(146, y + 6), Vector2(66, 8))
-		if state.has_part(slot.id):
-			var condition: float = state.get_condition(slot.id)
-			draw_rect(bar, Color(0.16, 0.17, 0.16))
-			draw_rect(Rect2(bar.position, Vector2(bar.size.x * condition / 100.0, bar.size.y)), condition_color(condition))
-			draw_string(font, Vector2(218, y + 15), "%d%%" % roundi(condition), HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
-				condition_color(condition) if condition < VehiclePartsRig.WORN_CONDITION else Color("#e1d7bc"))
+			draw_rect(row, Color(_ui(&"accent"), 0.2))
+		if slot.item != null and slot.item.icon != null:
+			draw_texture_rect(slot.item.icon, Rect2(PADDING, y + 1, 19, 19), false)
+		draw_string(font, Vector2(PADDING + 26, y + 16), slot.get_display_name(), HORIZONTAL_ALIGNMENT_LEFT, 126, 14, _ui(&"text"))
+		if _shown.has_part(slot.id):
+			var condition: float = _shown.get_condition(slot.id)
+			UiKit.draw_condition(self, Rect2(172, y + 7, 80, 7), condition)
+			draw_string(font, Vector2(258, y + 16), "%d%%" % roundi(condition), HORIZONTAL_ALIGNMENT_RIGHT, WIDTH - PADDING - 258, 13, _ui(&"text"))
 		else:
-			draw_string(font, Vector2(146, y + 15), "MISSING", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#ff6a3d"))
+			draw_circle(Vector2(180, y + 10), 7, _ui(&"error"), true, -1.0, true)
+			draw_string(get_theme_font(&"font", &"TitleLabel"), Vector2(178, y + 15), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, _ui(&"dark"))
+			draw_string(font, Vector2(193, y + 16), "Missing", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, _ui(&"text"))
 		y += ROW
 
 
-## Engine temperature; a warning symbol once it climbs above normal.
+## Engine temperature; a warning sign once it climbs above normal.
 func _draw_temperature(font: Font, at: Vector2) -> void:
-	var temperature: float = state.temperature
-	var hot: bool = temperature >= VehiclePartsState.HOT_TEMP
-	var critical: bool = temperature >= VehiclePartsState.OVERHEAT_TEMP or state.is_overheated()
-	var color := Color("#a7bac8")
-	if critical:
-		color = Color("#ff754e")
-	elif hot:
-		color = Color("#ffc178")
+	var temperature: float = _shown.temperature
+	if temperature < VehiclePartsState.HOT_TEMP:
+		draw_string(font, at, "Engine %d°C" % roundi(temperature), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, _ui(&"muted"))
+		return
+	var critical: bool = temperature >= VehiclePartsState.OVERHEAT_TEMP or _shown.is_overheated()
+	var color: Color = _ui(&"error" if critical else &"warning")
 	if critical and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.3:
 		color = color.darkened(0.45)
-	var text: String = "Engine %d°C" % roundi(temperature)
-	if hot:
-		draw_line(at + Vector2(5, -12), at + Vector2(5, -1), color, 2.5, true)
-		draw_circle(at + Vector2(5, 1), 3.5, color, true, -1.0, true)
-		draw_line(at + Vector2(9, -10), at + Vector2(12, -10), color, 1.5, true)
-		draw_line(at + Vector2(9, -6), at + Vector2(12, -6), color, 1.5, true)
-		text = ("OVERHEATED %d°C" if critical else "HOT %d°C") % roundi(temperature)
-	draw_string(font, at + Vector2(20 if hot else 0, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
+	draw_line(at + Vector2(5, -12), at + Vector2(5, -1), color, 2.5, true)
+	draw_circle(at + Vector2(5, 1), 3.5, color, true, -1.0, true)
+	draw_line(at + Vector2(9, -10), at + Vector2(12, -10), color, 1.5, true)
+	draw_line(at + Vector2(9, -6), at + Vector2(12, -6), color, 1.5, true)
+	draw_string(font, at + Vector2(20, 0), ("Overheated %d°C" if critical else "Hot %d°C") % roundi(temperature),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 13, _ui(&"text"))
 
 
-static func condition_color(condition: float) -> Color:
-	if condition < VehiclePartsRig.BAD_CONDITION:
-		return Color("#ff5a3d")
-	if condition < VehiclePartsRig.WORN_CONDITION:
-		return Color("#ffc23d")
-	if condition >= 70.0:
-		return Color("#9cc27a")
-	return Color("#d9c27a")
+func _ui(key: StringName) -> Color:
+	return get_theme_color(key, &"UI")

@@ -74,9 +74,7 @@ func run() -> void:
 	assert(kit.is_trunk_open() and kit.equipped_item == null and player.controls_locked)
 	await frames(2)
 	var panel: TrunkInventoryPanel = kit._trunk_panel
-	var columns: int = mini(trunk.inventory.slot_count, panel.TRUNK_COLUMNS)
-	var left: float = (panel.size.x - (5 * 66.0 - 8.0) - 90.0 - (columns * 66.0 - 8.0)) * 0.5
-	var player_slot_one := Vector2(left + 29.0, panel.size.y * 0.5 - 25.0)
+	var player_slot_one: Vector2 = panel.slot_rect(false, 0).get_center()
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true

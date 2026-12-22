@@ -153,6 +153,11 @@ One theme for everything: `resources/ui/game_theme.tres`, set project-wide (`gui
 - Never write a key into new UI: use `UiKit.key_name(action)`. A new input action appears in the controls panel (`ControlsPanel`) on its own; list it there to give it a better name or a condition.
 - Bottom left: controls. Bottom centre: hotbar or instruments. Bottom right: held item. Top centre: messages. Top right: money.
 
+**Menus** (`docs/art/ui/phase2_*.png`, render them with `tools/render_menus.gd`)
+- Title (`TitleLabel`) with a separator below, content, then `UiKit.close_row()` at the bottom right. The world behind is dimmed.
+- Open and close with `UiKit.fade()`. A closing menu stays visible for a moment, so game code asks `is_open`, never `visible`. Esc closes the topmost layer.
+- Slots are drawn with `UiKit.draw_slot_content()`, tooltips are written with `UiKit.tooltip()` (name, condition, price).
+
 **Font**: Godot's built-in font, titles emboldened.
 
 ## Team checklist (new model)

@@ -102,9 +102,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _trunk_panel.visible and not is_instance_valid(_open_trunk):
+	if _trunk_panel.is_open and not is_instance_valid(_open_trunk):
 		close_trunk()
-	if _shop_panel.visible and not _shop_panel.is_usable():
+	if _shop_panel.is_open and not _shop_panel.is_usable():
 		close_shop()
 	if not _active or equipped_item == null or is_menu_open():
 		_primary_requested = false
@@ -201,6 +201,7 @@ func _build_display() -> void:
 	_trunk_panel.player_inventory = inventory
 	inventory.slots_changed.connect(_trunk_panel.queue_redraw)
 	_trunk_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_trunk_panel.close_requested.connect(close_trunk)
 	_trunk_panel.hide()
 	_layer.add_child(_trunk_panel)
 	_trunk_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -233,15 +234,13 @@ func open_trunk(trunk: VehicleTrunk) -> void:
 	if _player_controller != null:
 		_player_controller.controls_locked = true
 	_trunk_panel.show_trunk(trunk)
-	_trunk_panel.show()
-	_trunk_panel.queue_redraw()
 	_hud.hide()
 	_container.hide()
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
 
 func close_trunk() -> void:
-	if not _trunk_panel.visible:
+	if not _trunk_panel.is_open:
 		return
 	if is_instance_valid(_open_trunk):
 		_open_trunk.is_open = false
@@ -249,7 +248,6 @@ func close_trunk() -> void:
 	if _player_controller != null:
 		_player_controller.controls_locked = false
 	_trunk_panel.show_trunk(null)
-	_trunk_panel.hide()
 	if _active:
 		_hud.show()
 		_container.show()
@@ -276,7 +274,7 @@ func open_shop(junkyard: Junkyard, trader: VehicleInteraction) -> void:
 
 
 func close_shop() -> void:
-	if _shop_panel == null or not _shop_panel.visible:
+	if _shop_panel == null or not _shop_panel.is_open:
 		return
 	_shop_panel.close()
 	if _player_controller != null:
@@ -289,7 +287,7 @@ func close_shop() -> void:
 
 
 func is_shop_open() -> bool:
-	return _shop_panel != null and _shop_panel.visible
+	return _shop_panel != null and _shop_panel.is_open
 
 
 ## Gate weapon, seat and inventory controls while another interaction owns input.

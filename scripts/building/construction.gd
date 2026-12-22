@@ -54,19 +54,19 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if not player.active or equipment.is_shop_open() or equipment.is_trunk_open():
 		return
-	if player.controls_locked and not panel.visible:
+	if player.controls_locked and not panel.is_open:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		if key == KEY_B:
-			if panel.visible or preview:
+			if panel.is_open or preview:
 				close()
 			elif not player.controls_locked:
 				_menu()
 				panel.catalog(bag)
-		elif key == KEY_ESCAPE and (panel.visible or preview):
+		elif key == KEY_ESCAPE and (panel.is_open or preview):
 			close()
-		elif panel.visible:
+		elif panel.is_open:
 			if key == KEY_E:
 				close()
 			else:
@@ -120,7 +120,7 @@ func _menu() -> void:
 
 
 func begin(kind: int) -> void:
-	panel.hide()
+	panel.close()
 	player.controls_locked = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	equipment.set_building(true)
@@ -135,7 +135,7 @@ func close() -> void:
 	if preview:
 		preview.queue_free()
 		preview = null
-	panel.hide()
+	panel.close()
 	station = null
 	vehicle = null
 	holding = null
@@ -168,12 +168,12 @@ func _physics_process(delta: float) -> void:
 	if persistence and retry_in <= 0 and (dirty or (not pumps.is_empty() and last_save > 15)):
 		save()
 	if not player.active or equipment.is_shop_open() or equipment.is_trunk_open():
-		if panel.visible or preview:
+		if panel.is_open or preview:
 			close()
 		holding = null
 		prompt.hide()
 		return
-	if panel.visible:
+	if panel.is_open:
 		if station and aimed() != station:
 			close()
 		elif station and station.kind == Piece.SHOP and vehicle != bay_vehicle():
