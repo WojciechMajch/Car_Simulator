@@ -228,7 +228,7 @@
 			"translation":[
 				-5.475256443023682,
 				-0.04760003834962845,
-				0.0036083562299609184
+				-0.012473958544433117
 			]
 		},
 		{
@@ -539,37 +539,37 @@
 		{
 			"mimeType":"image/png",
 			"name":"body Base Color.001",
-			"uri":"body%20Base%20Color.001.png"
+			"uri":"textures/body%20Base%20Color.001.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"fender Base Color.001",
-			"uri":"fender%20Base%20Color.001.png"
+			"uri":"textures/fender%20Base%20Color.001.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"rear_light Base Color.001",
-			"uri":"rear_light%20Base%20Color.001.png"
+			"uri":"textures/rear_light%20Base%20Color.001.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"handle Base Color.001",
-			"uri":"handle%20Base%20Color.001.png"
+			"uri":"textures/handle%20Base%20Color.001.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"Front_Light Base Color.001",
-			"uri":"Front_Light%20Base%20Color.001.png"
+			"uri":"textures/Front_Light%20Base%20Color.001.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"king_logo Base Color",
-			"uri":"king_logo%20Base%20Color.png"
+			"uri":"textures/king_logo%20Base%20Color.png"
 		},
 		{
 			"mimeType":"image/png",
 			"name":"Wheel Base Color.001",
-			"uri":"Wheel%20Base%20Color.001.png"
+			"uri":"textures/Wheel%20Base%20Color.001.png"
 		}
 	],
 	"accessors":[
