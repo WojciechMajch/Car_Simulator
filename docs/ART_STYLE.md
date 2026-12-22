@@ -158,6 +158,12 @@ One theme for everything: `resources/ui/game_theme.tres`, set project-wide (`gui
 - Open and close with `UiKit.fade()`. A closing menu stays visible for a moment, so game code asks `is_open`, never `visible`. Esc closes the topmost layer.
 - Slots are drawn with `UiKit.draw_slot_content()`, tooltips are written with `UiKit.tooltip()` (name, condition, price).
 
+**Main menu** (`docs/art/ui/phase3_*.png`, render them with `tools/render_main_menu.gd`)
+- The game starts in `main_menu.tscn`; Play loads `island.tscn`. The title is **M Dead Miles**, and the M is the Roman numeral for 1000: `GameLogo` draws it with serifs and a bar above and below. Never set it in a normal font.
+- The background is a photo of the map. Render it again with `tools/render_menu_background.gd` when the map or the car changes.
+- Settings live in `GameSettings` (`user://settings.cfg`). A new one needs a default there and a row in `SettingsPanel`.
+- New engine sounds go on the `Engine` audio bus, so the engine volume reaches them.
+
 **Font**: Godot's built-in font, titles emboldened.
 
 ## Team checklist (new model)

@@ -115,6 +115,11 @@ func _buttons() -> void:
 	_button("Button", raised, rim, text)
 	theme.set_type_variation("AccentButton", "Button")
 	_button("AccentButton", accent, Color(P.color(P.SAND_LIGHT), 0.8), dark)
+	# On/off switch: only the pill, no button box behind it.
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		theme.set_stylebox(state, "CheckButton", StyleBoxEmpty.new())
+	theme.set_icon("checked", "CheckButton", _pill(accent, 32))
+	theme.set_icon("unchecked", "CheckButton", _pill(P.color(P.ASPHALT), 12))
 	# Tabs: the open one carries the accent.
 	for type: String in ["TabBar", "TabContainer"]:
 		theme.set_stylebox("tab_selected", type, _tab(raised, accent))
@@ -141,6 +146,12 @@ func _button(type: String, fill: Color, border: Color, font_color: Color) -> voi
 		theme.set_color(state, type, font_color)
 	theme.set_color("font_disabled_color", type, Color(muted, 0.5))
 	theme.set_font_size("font_size", type, 15)
+
+
+func _pill(fill: Color, knob: int) -> DPITexture:
+	return DPITexture.create_from_string(
+		('<svg xmlns="http://www.w3.org/2000/svg" width="44" height="24"><rect width="44" height="24" rx="12" fill="#%s"/>'
+		+ '<circle cx="%d" cy="12" r="9" fill="#%s"/></svg>') % [fill.to_html(false), knob, text.to_html(false)])
 
 
 func _tab(fill: Color, underline: Color) -> StyleBoxFlat:

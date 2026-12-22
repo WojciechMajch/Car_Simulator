@@ -71,6 +71,7 @@ func build(vehicle: Node3D, parts_state: VehiclePartsState, owner_service: Vehic
 	_starter.name = "StarterSound"
 	_starter.position = access.position
 	_starter.max_distance = 30.0
+	_starter.bus = &"Engine"
 	add_child(_starter)
 	var smoke := VehiclePartsSmoke.new()
 	smoke.name = VehiclePartsSmoke.NODE_NAME
